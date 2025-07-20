@@ -2976,7 +2976,8 @@ inline void PlugDataTextEditor::searchNext()
 
 struct TextEditorDialog final : public Component
     , public ChangeListener {
-    ResizableBorderComponent resizer;
+
+    MouseRateReducedComponent<ResizableBorderComponent> resizer;
     std::unique_ptr<Button> closeButton;
     ComponentDragger windowDragger;
     ComponentBoundsConstrainer constrainer;
