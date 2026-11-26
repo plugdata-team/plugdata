@@ -637,6 +637,13 @@ public:
         return true;
     }
 
+    // Use reciprocal factors for opposite zoom directions, clamp to prevent div-by-zero and sign flips
+    static constexpr float wheelZoomFactor(float const deltaY)
+    {
+        auto const step = std::clamp(deltaY, -0.5f, 0.5f);
+        return step > 0.0f ? 1.0f / (1.0f - step) : 1.0f + step;
+    }
+
     void mouseWheelMove(MouseEvent const& e, MouseWheelDetails const& wheel) override
     {
         moveAnimator.complete();
@@ -658,7 +665,7 @@ public:
         if (!wheel.isInertial && e.mods.isCommandDown()) {
             suppressWheelInertia = true;
 
-            auto const scrollFactor = 1.0f / (1.0f - wheel.deltaY);
+            auto const scrollFactor = wheelZoomFactor(wheel.deltaY);
 
             if (wheel.isSmooth) {
                 applyScale(
