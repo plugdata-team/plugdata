@@ -27,10 +27,12 @@ public:
 private:
     static KeyPress key(int const keyCode, ModifierKeys const mods = ModifierKeys()) { return KeyPress(keyCode, mods, 0); }
     static KeyPress character(juce_wchar const c) { return KeyPress(c, ModifierKeys(), c); }
+    static KeyPress backspace() { return KeyPress(KeyPress::backspaceKey, ModifierKeys(), KeyPress::backspaceKey); }
 
     void perform() override
     {
         beginTest("Open, edit, undo/redo, search, save and close");
+        exerciseSelectionBackspace();
         exerciseDocumentModel();
 
         dialog = std::make_unique<TextEditorDialog>(
@@ -184,6 +186,20 @@ private:
         // The close callback is delivered asynchronously (and can be slow under
         // headless CI), so poll for it rather than assuming a fixed delay.
         pollForClose(0);
+    }
+
+    // Selection spans rows but starts and ends in the same column
+    void exerciseSelectionBackspace()
+    {
+        PlugDataTextEditor editor;
+        editor.setText("first\nsecond\nthird");
+        editor.keyPressed(key(KeyPress::downKey, ModifierKeys::shiftModifier));
+        editor.keyPressed(key(KeyPress::downKey, ModifierKeys::shiftModifier));
+        editor.keyPressed(backspace());
+        expectEquals(editor.getText(), String("third"), "backspace must delete only the selected rows");
+
+        editor.performUndo();
+        expectEquals(editor.getText(), String("first\nsecond\nthird"), "undo must restore the selection");
     }
 
     void pollForClose(int const attempt)

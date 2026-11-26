@@ -2346,12 +2346,12 @@ inline Transaction Transaction::accountingForSpecialCharacters(TextDocument cons
         t.content = "    ";
     }
     if (content.getLastCharacter() == KeyPress::backspaceKey) {
-        if (s.head.y == s.tail.y) {
+        if (s.isSingular()) {
             document.prev(s.head);
         }
         t.content.clear();
     } else if (content.getLastCharacter() == KeyPress::deleteKey) {
-        if (s.head.y == s.tail.y) {
+        if (s.isSingular()) {
             document.next(s.head);
         }
         t.content.clear();
