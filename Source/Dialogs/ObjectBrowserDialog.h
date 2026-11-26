@@ -946,6 +946,10 @@ public:
             }
         };
 
+        // Open in search mode; the focus grab is retried once we're in the hierarchy
+        searchButton.setToggleState(true, dontSendNotification);
+        objectSearch.startSearching();
+
         categoriesList.changeCallback = [this](String const& category) {
             objectsList.showObjects(objectsByCategory[category]);
         };
@@ -1018,6 +1022,18 @@ public:
         categoriesList.initialise(categories);
         updater.addAnimator(fadeAnimator);
         fadeAnimator.complete();
+    }
+
+    void parentHierarchyChanged() override
+    {
+        // Don't pop up the on-screen keyboard as soon as the dialog appears
+        if (SettingsFile::getInstance()->isUsingTouchMode())
+            return;
+
+        MessageManager::callAsync([_this = SafePointer(this)] {
+            if (_this && _this->isShowing())
+                _this->objectSearch.startSearching();
+        });
     }
 
     void dismiss(bool const shouldFade)
