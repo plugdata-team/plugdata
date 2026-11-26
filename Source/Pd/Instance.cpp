@@ -78,9 +78,6 @@ public:
         } else {
             consoleMessages.emplace_back(object, message, type, CachedStringWidth<14>::calculateStringWidth(message) + 40, 1);
         }
-
-        if (consoleMessages.size() > 800)
-            consoleMessages.pop_front();
     }
 
     void logMessage(void* object, SmallString const& message)
@@ -175,6 +172,10 @@ public:
 
         // Check if any item got assigned
         if (numReceived) {
+            auto const maxMessages = static_cast<size_t>(std::max(1, SettingsFile::getInstance()->getProperty<int>("console_history_size")));
+            while (consoleMessages.size() > maxMessages)
+                consoleMessages.pop_front();
+
             instance->updateConsole(lastMessage, lastIsWarning, numReceived, newWarning);
         }
     }
