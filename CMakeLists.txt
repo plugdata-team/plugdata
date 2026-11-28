@@ -492,7 +492,6 @@ endforeach()
 
 if(NOT "${CMAKE_SYSTEM_NAME}" MATCHES "iOS")
 set(INSTRUMENT_NAME "plugdata")
-set(AU_EFFECT_TYPE kAudioUnitType_MusicEffect)
 juce_add_gui_app(plugdata_standalone
     PRODUCT_NAME                "plugdata"
     VERSION                     ${PLUGDATA_VERSION}
@@ -507,8 +506,6 @@ juce_add_gui_app(plugdata_standalone
     )
 else()
 set(INSTRUMENT_NAME "plugdata-instrument")
-set(AU_EFFECT_TYPE kAudioUnitType_Effect)
-
 juce_add_plugin(plugdata_standalone
     VERSION                     ${PLUGDATA_VERSION}
     PLUGIN_DESCRIPTION          "A plugin that loads Pure Data patches"
@@ -696,7 +693,7 @@ juce_add_plugin(plugdata_fx
                                 </plist>]]
     APP_GROUPS_ENABLED          TRUE
     APP_GROUP_IDS               group.com.plugdata.plugdata
-    AU_MAIN_TYPE                ${AU_EFFECT_TYPE}
+    AU_MAIN_TYPE                kAudioUnitType_MusicEffect
     VST3_CATEGORIES             Fx
     VST2_CATEGORY               kPlugCategEffect)
 
