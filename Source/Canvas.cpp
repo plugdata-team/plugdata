@@ -1069,6 +1069,10 @@ void Canvas::synchroniseSplitCanvas()
 // Used for loading and for complicated actions like undo/redo
 void Canvas::performSynchronise()
 {
+    // Write pending connection paths first, or popPathState() below reverts them to Pd's old path
+    if (pathUpdater->isTimerRunning())
+        pathUpdater->timerCallback();
+
     static bool alreadyFlushed = false;
     bool const needsFlush = !alreadyFlushed;
     ScopedValueSetter<bool> flushGuard(alreadyFlushed, true);

@@ -206,31 +206,38 @@ private:
         sendTo(obj, message);
 
         after(30, [this, undos, message] {
-            auto* target = objectAt(objIndex);
-            if (!target || !target->gui) {
-                expect(false, "the object vanished after '" + message + "'");
-                nextObject();
-                return;
-            }
-
-            editor->pd->flushConsoleMessages();
-            StringArray errors;
-            for (auto const& [object, text, type, length, repeats] : editor->pd->getConsoleMessages()) {
-                if (type == 1)
-                    errors.add(text);
-            }
-            expect(errors.isEmpty(), "'" + message + "' printed errors: " + errors.joinIntoString(" | "));
-            expect(undoSize() == undos, "'" + message + "' must not add an undo step");
-
-            auto const names = namesOf(target);
-            auto const before = valuesOf(target);
-            target->gui->updateProperties();
-            auto const synced = valuesOf(target);
-            for (int i = 0; i < before.size(); ++i)
-                expect(sameValue(before[i], synced[i]), "'" + message + "' left " + names[i] + " at " + describe(before[i]) + " in the inspector, Pd has " + describe(synced[i]));
-
-            advance();
+            // Size messages update the inspector in a callAsync after the queue is drained, so check after that has run
+            editor->pd->flushMessageQueue();
+            MessageManager::callAsync([this, undos, message] { checkMessage(undos, message); });
         });
+    }
+
+    void checkMessage(int const undos, String const& message)
+    {
+        auto* target = objectAt(objIndex);
+        if (!target || !target->gui) {
+            expect(false, "the object vanished after '" + message + "'");
+            nextObject();
+            return;
+        }
+
+        editor->pd->flushConsoleMessages();
+        StringArray errors;
+        for (auto const& [object, text, type, length, repeats] : editor->pd->getConsoleMessages()) {
+            if (type == 1)
+                errors.add(text);
+        }
+        expect(errors.isEmpty(), "'" + message + "' printed errors: " + errors.joinIntoString(" | "));
+        expect(undoSize() == undos, "'" + message + "' must not add an undo step");
+
+        auto const names = namesOf(target);
+        auto const before = valuesOf(target);
+        target->gui->updateProperties();
+        auto const synced = valuesOf(target);
+        for (int i = 0; i < before.size(); ++i)
+            expect(sameValue(before[i], synced[i]), "'" + message + "' left " + names[i] + " at " + describe(before[i]) + " in the inspector, Pd has " + describe(synced[i]));
+
+        advance();
     }
 
     void checkProperty(int const index)
