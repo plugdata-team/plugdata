@@ -340,6 +340,11 @@ public:
             }
             repaint();
         }
+        if (value.refersToSameSourceAs(readOnly)) {
+            if (auto button = ptr.get<t_fake_button>()) {
+                button->x_readonly = getValue<bool>(readOnly);
+            }
+        }
     }
 
     void receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms) override

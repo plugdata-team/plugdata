@@ -66,12 +66,10 @@ private:
         Timer::callAfterDelay(200, [this] {
             cnv->locked.setValue(false);
             cnv->performSynchronise();
-            for (auto* obj : cnv->objects)
-                objects.add(obj);
 
             beginTest("Every GUI object is created");
-            if (objects.size() != static_cast<int>(std::size(objectsToCreate))) {
-                expect(false, "expected " + String(static_cast<int>(std::size(objectsToCreate))) + " objects, got " + String(objects.size()));
+            if (cnv->objects.size() != std::size(objectsToCreate)) {
+                expect(false, "expected " + String(static_cast<int>(std::size(objectsToCreate))) + " objects, got " + String(static_cast<int>(cnv->objects.size())));
                 signalDone(false);
                 return;
             }
@@ -79,9 +77,10 @@ private:
         });
     }
 
+    // Property undo/redo replaces the object, so look it up by its place in the patch every time
     Object* objectAt(int const index)
     {
-        return index < objects.size() ? objects[index].getComponent() : nullptr;
+        return cnv && index < cnv->objects.size() ? cnv->objects[index] : nullptr;
     }
 
     int undoSize()
@@ -94,9 +93,10 @@ private:
         return cnv->patch.getCanvasContent();
     }
 
+    // JUCE can run an overdue timer before callAsyncs posted earlier, like the one that enables Redo
     void after(int const ms, std::function<void()> fn)
     {
-        Timer::callAfterDelay(ms, std::move(fn));
+        Timer::callAfterDelay(ms, [fn = std::move(fn)] { MessageManager::callAsync(fn); });
     }
 
     void advance()
@@ -121,7 +121,7 @@ private:
 
     void runNext()
     {
-        if (!cnv || objIndex >= objects.size()) {
+        if (!cnv || objIndex >= cnv->objects.size()) {
             finish();
             return;
         }
@@ -247,12 +247,16 @@ private:
     {
         auto* obj = objectAt(objIndex);
         auto const param = obj->gui->getParameters().getParameters()[index];
-        if (!param.valuePtr || param.type == tCustom) {
+        auto const name = obj->gui->getType().toString() + " " + param.name;
+
+        // Object text retypes the object, which moves it to the end of the patch. Pd ignores the others in this state:
+        // Exp factor outside Exponential mode, Initial value with Save state on, and [function]'s points with Initialise off
+        static StringArray const ignored { "knob Exp factor", "knob Initial value", "function Initialise" };
+        if (!param.valuePtr || param.type == tCustom || param.name == "Object text" || ignored.contains(name)) {
             advance();
             return;
         }
 
-        auto const name = obj->gui->getType().toString() + " " + param.name;
         auto const undos = undoSize();
         auto const before = content();
         auto const value = nextValue(param, "gui_" + String(objIndex) + "_" + String(index));
@@ -380,14 +384,16 @@ private:
                 return current;
             if (current.isString())
                 return p.options[(p.options.indexOf(current.toString()) + 1) % p.options.size()];
-            return var((int(current) + 1) % p.options.size());
+            return var(int(current) % p.options.size() + 1); // Combo values are 1-based item ids
         }
         case tRangeFloat:
         case tRangeInt: {
             if (!current.isArray())
                 return current;
             auto values = *current.getArray();
-            values.set(0, var(double(values[0]) + 1.0));
+            // [vu] rounds its height to 40 px steps, and [function] refuses a Range start above its lowest point
+            auto const i = p.type == tRangeInt ? 0 : 1;
+            values.set(i, var(double(values[i]) + 1.0));
             return var(values);
         }
         default: {
@@ -400,7 +406,6 @@ private:
     }
 
     Component::SafePointer<Canvas> cnv;
-    HeapArray<Component::SafePointer<Object>> objects;
     StringArray messages;
     int objIndex = 0, item = 0;
 };

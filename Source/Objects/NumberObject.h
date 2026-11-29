@@ -316,12 +316,12 @@ public:
         } else if (value.refersToSameSourceAs(min)) {
             input.setMinimum(getValue<float>(min));
             if (auto numbox = ptr.get<t_my_numbox>()) {
-                numbox->x_min = getValue<float>(min);
+                sendMessage("range", { getValue<float>(min), static_cast<float>(numbox->x_max) });
             }
         } else if (value.refersToSameSourceAs(max)) {
             input.setMaximum(getValue<float>(max));
             if (auto numbox = ptr.get<t_my_numbox>()) {
-                numbox->x_max = getValue<float>(max);
+                sendMessage("range", { static_cast<float>(numbox->x_min), getValue<float>(max) });
             }
         } else if (value.refersToSameSourceAs(logHeight)) {
             auto const height = getValue<int>(logHeight);
