@@ -274,7 +274,14 @@ private:
         }
         current = index;
         steps[index].action();
-        Timer::callAfterDelay(80, [this, index] { runStep(index + 1); });
+        // Pd closes and opens tabs through MessageManager::callAsync. A timer callback can still run before
+        // a message posted earlier (JUCE dispatches messages in batches, and the timer thread re-posts its
+        // message when the message thread is slow), so let pending messages arrive before checking the tabs
+        Timer::callAfterDelay(80, [this, index] {
+            MessageManager::callAsync([this, index] {
+                MessageManager::callAsync([this, index] { runStep(index + 1); });
+            });
+        });
     }
 
     // Describes the current step for the checks that follow it
