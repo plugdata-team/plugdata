@@ -375,6 +375,11 @@ public:
         auto nativeWindow = SettingsFile::getInstance()->getProperty<bool>("native_window");
         if (auto peer = getPeer()) {
             OSUtils::enableInsetTitlebarButtons(peer, !nativeWindow);
+            // JUCE resets the titlebar after fullscreen, and a window that already filled the screen isn't resized
+            OSUtils::onFullScreenChange(peer, [this] {
+                parentHierarchyChanged();
+                editor->resized();
+            });
         }
 #elif JUCE_WINDOWS
         if (auto peer = getPeer())

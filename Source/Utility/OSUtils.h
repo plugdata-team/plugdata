@@ -45,6 +45,7 @@ struct OSUtils {
 #elif JUCE_MAC
     static void setWindowMovable(juce::ComponentPeer* peer, bool canMove);
     static void enableInsetTitlebarButtons(juce::ComponentPeer* peer, bool enabled);
+    static void onFullScreenChange(juce::ComponentPeer* peer, std::function<void()> callback); // Keeps the first callback per window
     static void hideTitlebarButtons(juce::ComponentPeer* peer, bool hideMinimiseButton, bool hideMaximiseButton, bool hideCloseButton);
 #endif
 
