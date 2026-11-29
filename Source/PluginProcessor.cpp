@@ -2389,6 +2389,13 @@ void PluginProcessor::reloadAbstractions(File const changedPatch, t_glist* excep
             canvases.add(canvas);
         }
 
+        // Deal with closed patches now instead of waiting for an async callback
+        for (auto& cnv : canvases) {
+            if (cnv.getComponent() && !cnv->patch.getPointer()) {
+                editor->getTabComponent().closeTab(cnv.getComponent(), false);
+            }
+        }
+
         for (auto& cnv : canvases) {
             if (cnv.getComponent()) {
                 cnv->synchronise();
