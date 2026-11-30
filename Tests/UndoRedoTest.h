@@ -50,12 +50,12 @@ private:
         beginTest("Undo and redo every kind of edit");
         editor->getTabComponent().openPatch(String(patchText));
 
-        Timer::callAfterDelay(200, [this] {
+        after(200, [this] {
             expect(editor->isInPluginMode(), "the patch must open in plugin mode");
             if (editor->isInPluginMode())
                 editor->invokeDirectly(CommandIDs::TogglePluginMode, false);
 
-            Timer::callAfterDelay(200, [this] {
+            after(200, [this] {
                 cnv = editor->getCurrentCanvas();
                 if (!cnv) {
                     expect(false, "leaving plugin mode must show the patch");
@@ -362,7 +362,7 @@ private:
     {
         if (numUndos < 200 && invoke(CommandIDs::Undo)) {
             numUndos++;
-            Timer::callAfterDelay(80, [this] { undoAll(); });
+            after(80, [this] { undoAll(); });
             return;
         }
         expectContent(original, "undoing all " + String(numUndos) + " steps must restore the original patch");
@@ -374,7 +374,7 @@ private:
     {
         if (numRedos < numUndos && invoke(CommandIDs::Redo)) {
             numRedos++;
-            Timer::callAfterDelay(80, [this] { redoAll(); });
+            after(80, [this] { redoAll(); });
             return;
         }
         expectEquals(numRedos, numUndos, "every undone step must be redoable");
@@ -398,6 +398,12 @@ private:
         expect(actual == expected, message);
     }
 
+    // JUCE can run an overdue timer before callAsyncs posted earlier, like the one that sets the tab's dirty flag
+    void after(int const ms, std::function<void()> fn)
+    {
+        Timer::callAfterDelay(ms, [fn = std::move(fn)] { MessageManager::callAsync(fn); });
+    }
+
     void runStep(int const index)
     {
         if (!cnv) {
@@ -408,7 +414,7 @@ private:
             return;
         closeOtherTabs();
         steps[index]();
-        Timer::callAfterDelay(150, [this, index] { runStep(index + 1); });
+        after(150, [this, index] { runStep(index + 1); });
     }
 
     HeapArray<std::function<void()>> steps;
