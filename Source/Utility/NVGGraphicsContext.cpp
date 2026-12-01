@@ -556,6 +556,17 @@ void NVGGraphicsContext::fillRectList(RectangleList<float> const& rects)
         fillRect(rect);
 }
 
+void NVGGraphicsContext::fillRoundedRectangle (const Rectangle<float>& r, float cornerSize)
+{
+    nanovg::nvgFillRoundedRect(nvg, r.getX(), r.getY(), r.getWidth(), r.getHeight(), cornerSize);
+}
+
+void NVGGraphicsContext::drawRoundedRectangle(Rectangle<float> const& r, float cornerSize, float lineThickness)
+{
+    nanovg::nvgStrokeWidth(nvg, lineThickness);
+    nanovg::nvgStrokeRoundedRect(nvg, r.getX(), r.getY(), r.getWidth(), r.getHeight(), cornerSize);
+}
+
 void NVGGraphicsContext::strokePath(Path const& path, PathStrokeType const& strokeType, AffineTransform const& transform)
 {
     // First set options

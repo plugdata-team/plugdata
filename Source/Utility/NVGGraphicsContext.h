@@ -57,6 +57,9 @@ public:
     void fillRect(Rectangle<float> const&) override;
     void fillRectList(RectangleList<float> const&) override;
 
+    void fillRoundedRectangle (const Rectangle<float>& r, float cornerSize) override;
+    void drawRoundedRectangle(Rectangle<float> const& r, float cornerSize, float lineThickness) override;
+
     void setPath(Path const& path, AffineTransform const& transform);
 
     void strokePath(Path const&, PathStrokeType const&, AffineTransform const&) override;
