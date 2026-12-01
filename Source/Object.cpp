@@ -458,6 +458,9 @@ void Object::setType(String const& newType, pd::WeakReference objectPtr)
 
     editor->updateCommandStatus();
 
+    if (!hasExistingObject)
+        cnv->updateSidebarSelection();
+
     cnv->synchroniseSplitCanvas();
     cnv->pd->updateObjectImplementations();
 }
