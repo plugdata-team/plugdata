@@ -484,19 +484,6 @@ void ObjectBase::moveToBack()
     }
 }
 
-void ObjectBase::paint(Graphics& g)
-{
-    auto const& colours = getThemeColours();
-
-    g.setColour(colours.guiObjectBackgroundColour);
-    g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), getPlugDataLook(*this).getObjectCornerRadius());
-
-    bool const selected = object->isSelected() && !cnv->isGraph;
-    auto const outlineColour = selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
-
-    g.setColour(outlineColour);
-    g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), getPlugDataLook(*this).getObjectCornerRadius(), 1.0f);
-}
 
 PlugDataColours const& ObjectBase::getThemeColours() const
 {

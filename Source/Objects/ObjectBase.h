@@ -112,8 +112,6 @@ public:
 
     void initialise();
 
-    void paint(Graphics& g) override;
-
     // Functions to show and hide a text editor
     // Used internally, or to trigger a text editor when creating a new object (comment, message, new text object etc.)
     virtual bool isEditorShown() { return false; }
