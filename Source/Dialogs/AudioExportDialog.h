@@ -21,7 +21,7 @@ public:
         bitDepthValue = 2;
         normaliseValue = false;
 
-        auto* destinationComponent = new PropertiesPanel::FilePathComponent("Destination", destinationValue);
+        auto* destinationComponent = new PropertiesPanel::PathComponent("Destination", destinationValue, PropertiesPanel::PathComponent::SaveMode);
         auto* formatComponent = new PropertiesPanel::ComboComponent("Format", formatValue, formatNames);
         auto* sampleRateComponent = new PropertiesPanel::ComboComponent("Sample rate", sampleRateValue, { "44100", "48000", "88200", "96000", "192000" });
         auto* bitDepthComponent = new PropertiesPanel::ComboComponent("Bit depth", bitDepthValue, { "16", "24", "32" });

@@ -288,29 +288,21 @@ public:
         void valueChanged(Value& v) override;
     };
 
-    class FilePathComponent final : public PropertiesPanelProperty {
-        Label label;
-        SmallIconButton browseButton = SmallIconButton(Icons::File);
-        Value property;
-
-    public:
-        FilePathComponent(String const& propertyName, Value const& value);
-
-        PropertiesPanelProperty* createCopy() override;
-
-        void resized() override;
-    };
-
     class PathComponent final : public PropertiesPanelProperty
         , public Value::Listener {
-        String label;
+    public:
+        enum Mode { OpenMode, SaveMode };
+
+    private:
         SmallIconButton browseButton = SmallIconButton(Icons::Folder);
         Value property;
+        Mode mode;
         String fileExtension;
         String lastFileId;
 
     public:
-        PathComponent(String const& propertyName, Value const& value, String const& extension = { }, String const& lastFileIdentifier = { });
+        // In OpenMode, an extension selects files of that type, no extension selects a directory
+        PathComponent(String const& propertyName, Value const& value, Mode browseMode, String const& extension = { }, String const& lastFileIdentifier = { });
 
         void valueChanged(Value& v) override;
 

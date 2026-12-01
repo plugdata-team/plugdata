@@ -780,88 +780,60 @@ template class PropertiesPanel::EditableComponent<String>;
 template class PropertiesPanel::EditableComponent<int>;
 template class PropertiesPanel::EditableComponent<float>;
 
-PropertiesPanel::FilePathComponent::FilePathComponent(String const& propertyName, Value const& value)
+PropertiesPanel::PathComponent::PathComponent(String const& propertyName, Value const& value, Mode const browseMode, String const& extension, String const& lastFileIdentifier)
     : PropertiesPanelProperty(propertyName)
     , property(value)
-{
-    label.setEditable(true, false);
-    label.getTextValue().referTo(property);
-    label.addMouseListener(this, true);
-    label.setFont(Font(FontOptions(14)));
-
-    addAndMakeVisible(label);
-    addAndMakeVisible(browseButton);
-
-    browseButton.onClick = [this] {
-        Dialogs::showSaveDialog([this](URL const& url) {
-            auto const result = url.getLocalFile();
-            if (result.getParentDirectory().exists()) {
-                label.setText(result.getFullPathName(), sendNotification);
-            }
-        },
-            "", "", getTopLevelComponent());
-    };
-}
-
-PropertiesPanelProperty* PropertiesPanel::FilePathComponent::createCopy()
-{
-    return new FilePathComponent(getName(), property);
-}
-
-void PropertiesPanel::FilePathComponent::resized()
-{
-    auto labelBounds = getLocalBounds().removeFromRight(getWidth() / 2);
-    browseButton.setBounds(labelBounds.removeFromRight(getHeight()));
-    label.setBounds(labelBounds);
-}
-
-PropertiesPanel::PathComponent::PathComponent(String const& propertyName, Value const& value, String const& extension, String const& lastFileIdentifier)
-    : PropertiesPanelProperty(propertyName)
-    , property(value)
+    , mode(browseMode)
     , fileExtension(extension)
     , lastFileId(lastFileIdentifier)
 {
     addAndMakeVisible(browseButton);
     property.addListener(this);
-    valueChanged(property);
 
     browseButton.onClick = [this] { browse(); };
 }
 
 void PropertiesPanel::PathComponent::browse()
 {
-    bool const selectFiles = fileExtension.isNotEmpty();
+    auto const setPath = [property = property](URL const& url) mutable { property = url.getLocalFile().getFullPathName(); };
 
-    Dialogs::showOpenDialog([_this = SafePointer(this)](URL const& url) {
-        auto const result = url.getLocalFile();
-        if (_this && result.exists())
-            _this->property = result.getFullPathName();
-    },
-        selectFiles, !selectFiles, fileExtension, lastFileId, getTopLevelComponent());
+    if (mode == SaveMode) {
+        Dialogs::showSaveDialog(setPath, fileExtension, lastFileId, getTopLevelComponent());
+    } else {
+        bool const selectFiles = fileExtension.isNotEmpty();
+        Dialogs::showOpenDialog(setPath, selectFiles, !selectFiles, fileExtension, lastFileId, getTopLevelComponent());
+    }
 }
 
-void PropertiesPanel::PathComponent::valueChanged(Value& v)
+void PropertiesPanel::PathComponent::valueChanged(Value&)
 {
-    auto path = v.toString();
-    if (path.length() > 46) {
-        path = "..." + path.substring(path.length() - 46, path.length()).fromFirstOccurrenceOf("/", true, false);
-    }
-    label = path;
     repaint();
 }
 
 PropertiesPanelProperty* PropertiesPanel::PathComponent::createCopy()
 {
-    return new PathComponent(getName(), property, fileExtension, lastFileId);
+    return new PathComponent(getName(), property, mode, fileExtension, lastFileId);
 }
 
 void PropertiesPanel::PathComponent::paint(Graphics& g)
 {
     PropertiesPanelProperty::paint(g);
 
+    auto const bounds = getLocalBounds().withLeft(getWidth() / 2).withTrimmedRight(getHeight()).reduced(5, 0);
+    auto const font = Fonts::getDefaultFont().withHeight(14);
+    auto const separator = String(File::getSeparatorString());
+
+    // Drop leading directories, then leading characters, until the path fits
+    auto path = property.toString();
+    for (auto tail = path; Fonts::getStringWidthInt(path, font) > bounds.getWidth() && tail.isNotEmpty();) {
+        auto const atDirectory = tail.contains(separator);
+        tail = atDirectory ? tail.fromFirstOccurrenceOf(separator, false, false) : tail.substring(1);
+        path = "..." + (atDirectory ? separator : String()) + tail;
+    }
+
     g.setColour(getThemeColours(*this).panelTextColour.withAlpha(0.8f));
-    g.setFont(Fonts::getDefaultFont().withHeight(14));
-    g.drawText(label, 90, 2, getWidth() - 120, getHeight() - 4, Justification::centredLeft);
+    g.setFont(font);
+    g.drawText(path, bounds, Justification::centredLeft);
 }
 
 void PropertiesPanel::PathComponent::resized()

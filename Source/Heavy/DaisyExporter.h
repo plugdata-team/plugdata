@@ -39,7 +39,7 @@ public:
             },
             { "Custom JSON..." }
         ));
-        boardFileProperty = new PropertiesPanel::PathComponent("Board file", customBoardValue, "*.json", "DaisyCustomBoard");
+        boardFileProperty = new PropertiesPanel::PathComponent("Board file", customBoardValue, PropertiesPanel::PathComponent::OpenMode, "*.json", "DaisyCustomBoard");
         properties.add(boardFileProperty);
         properties.add(new PropertiesPanel::ComboComponent("Export type", exportTypeValue, getExportTypes()));
         usbMidiProperty = new PropertiesPanel::BoolComponent("USB MIDI", usbMidiValue, { "No", "Yes" });
@@ -53,7 +53,7 @@ public:
         properties.add(samplerateProperty);
         patchSizeProperty = new PropertiesPanel::ComboComponent("Patch size", patchSizeValue, { "Small", "Big", "Big + SDRAM", "Huge", "Huge + SDRAM", "Custom Linker..." });
         properties.add(patchSizeProperty);
-        linkerFileProperty = new PropertiesPanel::PathComponent("Linker file", customLinkerValue, "*.lds", "DaisyCustomLinker");
+        linkerFileProperty = new PropertiesPanel::PathComponent("Linker file", customLinkerValue, PropertiesPanel::PathComponent::OpenMode, "*.lds", "DaisyCustomLinker");
         properties.add(linkerFileProperty);
         appTypeProperty = new PropertiesPanel::ComboComponent("App type", appTypeValue, { "NONE", "SRAM", "QSPI" });
         properties.add(appTypeProperty);
