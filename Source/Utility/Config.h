@@ -120,7 +120,7 @@ inline String convertURLtoUTF8(String const& input)
 
 inline bool isRealClickEvent(MouseEvent const& e)
 {
-    return e.source.isTouch() ? (e.mods.isLeftButtonDown() && !e.mouseWasDraggedSinceMouseDown()) : e.mods.isLeftButtonDown();
+    return e.mods.isLeftButtonDown() && (!e.source.isTouch() || e.getDistanceFromDragStart() <= 8);
 }
 
 inline String getRelativeTimeDescription(String const& timestampString)

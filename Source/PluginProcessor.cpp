@@ -574,9 +574,6 @@ String const PluginProcessor::getName() const
 
 bool PluginProcessor::acceptsMidi() const
 {
-#if JUCE_IOS
-    return !ProjectInfo::isFx;
-#endif
     return true;
 }
 
@@ -1180,10 +1177,9 @@ void PluginProcessor::sendParameters()
 {
     ScopedLock lock(audioLock);
     for (auto* param : enabledParameters) {
-        if (EXPECT_UNLIKELY(param->wasChanged())) {
+        if (EXPECT_UNLIKELY(param->consumeChanged())) {
             auto title = param->getTitle();
             sendFloat(title.data(), param->getUnscaledValue());
-            param->setUnchanged();
         }
     }
 }
@@ -2391,6 +2387,13 @@ void PluginProcessor::reloadAbstractions(File const changedPatch, t_glist* excep
         SmallArray<Component::SafePointer<Canvas>> canvases;
         for (auto* canvas : editor->getCanvases()) {
             canvases.add(canvas);
+        }
+
+        // Deal with closed patches now instead of waiting for an async callback
+        for (auto& cnv : canvases) {
+            if (cnv.getComponent() && !cnv->patch.getPointer()) {
+                editor->getTabComponent().closeTab(cnv.getComponent(), false);
+            }
         }
 
         for (auto& cnv : canvases) {

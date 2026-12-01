@@ -957,6 +957,29 @@ void Dialogs::dismissFileDialog()
     fileChooser.reset(nullptr);
 }
 
+// An open callout fights the file browser for keyboard focus, so the browser only opens once callouts are gone
+static void launchFileChooser(int const flags, std::function<void(FileChooser const&)> const& onResult)
+{
+    bool closedCallout = false;
+    for (int i = Component::getNumCurrentlyModalComponents(); --i >= 0;) {
+        if (auto* callout = dynamic_cast<CallOutBox*>(Component::getCurrentlyModalComponent(i))) {
+            callout->exitModalState(0);
+            closedCallout = true;
+        }
+    }
+
+    auto const launch = [flags, onResult] {
+        if (Dialogs::fileChooser)
+            Dialogs::fileChooser->launchAsync(flags, onResult);
+    };
+
+    // The modal manager deletes exited callouts asynchronously, before this runs
+    if (closedCallout)
+        MessageManager::callAsync(launch);
+    else
+        launch();
+}
+
 static void launchOpenDialog(std::function<void(Array<URL>)> const& callback, bool const canSelectFiles, bool const canSelectDirectories, bool const canSelectMultiple, String const& extension, String const& lastFileId, Component* parentComponent)
 {
 #if ENABLE_TESTING
@@ -990,7 +1013,7 @@ static void launchOpenDialog(std::function<void(Array<URL>)> const& callback, bo
     if (canSelectMultiple)
         openChooserFlags = static_cast<FileBrowserComponent::FileChooserFlags>(openChooserFlags | FileBrowserComponent::canSelectMultipleItems);
 
-    Dialogs::fileChooser->launchAsync(openChooserFlags,
+    launchFileChooser(openChooserFlags,
         [callback, lastFileId](FileChooser const& fileChooser) {
             Array<URL> resultURLs;
             for (auto const& url : fileChooser.getURLResults()) {
@@ -1050,7 +1073,7 @@ void Dialogs::showSaveDialog(std::function<void(URL)> const& callback, String co
 
     saveChooserFlags = static_cast<FileBrowserComponent::FileChooserFlags>(saveChooserFlags | FileBrowserComponent::warnAboutOverwriting);
 
-    fileChooser->launchAsync(saveChooserFlags,
+    launchFileChooser(saveChooserFlags,
         [callback, lastFileId](FileChooser const& fileChooser) {
             auto const result = fileChooser.getResult();
             auto const resultURL = fileChooser.getURLResult();

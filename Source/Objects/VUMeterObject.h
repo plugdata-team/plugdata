@@ -99,6 +99,43 @@ public:
         };
     }
 
+    // Pd keeps a [vu]'s height at a whole number of IEM_VU_STEPS
+    static int roundHeight(int const height)
+    {
+        return std::max(roundToInt(height / static_cast<float>(IEM_VU_STEPS)), IEM_VU_MINSIZE) * IEM_VU_STEPS;
+    }
+
+    std::unique_ptr<ComponentBoundsConstrainer> createConstrainer() override
+    {
+        class VUBoundsConstrainer final : public ComponentBoundsConstrainer {
+            void checkBounds(Rectangle<int>& bounds,
+                Rectangle<int> const& old,
+                Rectangle<int> const& limits,
+                bool const isStretchingTop,
+                bool const isStretchingLeft,
+                bool const isStretchingBottom,
+                bool const isStretchingRight) override
+            {
+                BorderSize<int> const border(Object::margin);
+                border.subtractFrom(bounds);
+                ComponentBoundsConstrainer::checkBounds(bounds, border.subtractedFrom(old), limits, isStretchingTop,
+                    isStretchingLeft,
+                    isStretchingBottom,
+                    isStretchingRight);
+
+                auto const height = roundHeight(bounds.getHeight() - 1) + 1; // IEM objects are 1px larger than their Pd size
+                if (isStretchingTop)
+                    bounds.setTop(bounds.getBottom() - height);
+                else
+                    bounds.setHeight(height);
+
+                border.addTo(bounds);
+            }
+        };
+
+        return std::make_unique<VUBoundsConstrainer>();
+    }
+
     void onConstrainerCreate() override
     {
         // we need to make this a specific size as it has two inlets
@@ -165,7 +202,7 @@ public:
             auto const& arr = *sizeProperty.getValue().getArray();
             auto const* constrainer = getConstrainer();
             auto const width = std::max(static_cast<int>(arr[0]), constrainer->getMinimumWidth());
-            auto const height = std::max(static_cast<int>(arr[1]), constrainer->getMinimumHeight());
+            auto const height = roundHeight(std::max(static_cast<int>(arr[1]), constrainer->getMinimumHeight()));
 
             setParameterExcludingListener(sizeProperty, VarArray { var(width), var(height) });
 
@@ -175,6 +212,7 @@ public:
             }
 
             object->updateBounds();
+            updateSizeProperty();
         } else if (v.refersToSameSourceAs(showScale)) {
             if (auto vu = ptr.get<t_vu>()) {
                 auto const showVU = getValue<bool>(showScale);

@@ -98,20 +98,12 @@ void OSUtils::setWindowMovable(juce::ComponentPeer* peer, bool canMove) {
 - (void)_tileTitlebarAndRedisplay:(BOOL)redisplay;
 @end
 
-static void applyInsetTitlebar(NSWindow* window, bool enable)
-{
-    if (window.styleMask & NSWindowStyleMaskFullScreen) {
-        // Take the window from the notification: the peer can be deleted before fullscreen is exited
-        __block id token = [[NSNotificationCenter defaultCenter]
-            addObserverForName:NSWindowDidExitFullScreenNotification
-                        object:window
-                         queue:[NSOperationQueue mainQueue]
-                    usingBlock:^(NSNotification* notification) {
-                        [[NSNotificationCenter defaultCenter] removeObserver:token];
-                        applyInsetTitlebar(static_cast<NSWindow*>(notification.object), enable);
-                    }];
+void OSUtils::enableInsetTitlebarButtons(juce::ComponentPeer* peer, bool enable) {
+    NSWindow* window = static_cast<NSView*>(peer->getNativeHandle()).window;
+
+    // Changing the style mask would break fullscreen: call this again once it has ended
+    if (!window || (window.styleMask & NSWindowStyleMaskFullScreen))
         return;
-    }
 
     objc_setAssociatedObject(window, &insetTitlebarKey, @(enable), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
@@ -143,12 +135,25 @@ static void applyInsetTitlebar(NSWindow* window, bool enable)
     [window update];
 }
 
-void OSUtils::enableInsetTitlebarButtons(juce::ComponentPeer* peer, bool enable) {
-    auto* view = static_cast<NSView*>(peer->getNativeHandle());
-    if(!view) return;
+static char fullScreenObserverKey;
 
-    if (NSWindow* window = view.window)
-        applyInsetTitlebar(window, enable);
+void OSUtils::onFullScreenChange(juce::ComponentPeer* peer, std::function<void()> callback)
+{
+    NSWindow* window = static_cast<NSView*>(peer->getNativeHandle()).window;
+    if (!window || objc_getAssociatedObject(window, &fullScreenObserverKey))
+        return;
+
+    objc_setAssociatedObject(window, &fullScreenObserverKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+    // Runs after JUCE's own windowDidExitFullScreen:, which resets the style mask
+    auto* center = [NSNotificationCenter defaultCenter];
+    void (^notify)(NSNotification*) = ^(NSNotification*) { callback(); };
+    id didEnter = [center addObserverForName:NSWindowDidEnterFullScreenNotification object:window queue:nil usingBlock:notify];
+    id didExit = [center addObserverForName:NSWindowDidExitFullScreenNotification object:window queue:nil usingBlock:notify];
+    __block id willClose = [center addObserverForName:NSWindowWillCloseNotification object:window queue:nil usingBlock:^(NSNotification*) {
+        for (id observer in @[didEnter, didExit, willClose])
+            [center removeObserver:observer];
+    }];
 }
 
 void OSUtils::hideTitlebarButtons(juce::ComponentPeer* peer, bool hideMinimiseButton, bool hideMaximiseButton, bool hideCloseButton)

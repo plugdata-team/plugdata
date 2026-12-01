@@ -275,15 +275,12 @@ public:
     }
     void setRange(Range<float> const& newRange)
     {
-        auto const& arr = *range.getValue().getArray();
-        arr[0] = newRange.getStart();
-        arr[1] = newRange.getEnd();
-
         if (auto function = ptr.get<t_fake_function>()) {
             if (newRange.getStart() <= function->x_min_point)
                 function->x_min = newRange.getStart();
             if (newRange.getEnd() >= function->x_max_point)
                 function->x_max = newRange.getEnd();
+            setParameterExcludingListener(range, VarArray { function->x_min, function->x_max });
         }
     }
 
@@ -474,10 +471,14 @@ public:
             break;
         }
         case hash("init"):
+        case hash("savestate"):
+        case hash("resize"):
         case hash("fgcolor"):
         case hash("bgcolor"):
+        case hash("colors"):
+        case hash("theme"):
         case hash("set"): {
-            update();
+            updateProperties();
             break;
         }
         default:

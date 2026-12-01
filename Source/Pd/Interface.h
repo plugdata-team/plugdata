@@ -99,10 +99,7 @@ struct Interface {
         int size = 0;
         binbuf_gettext(ptr->te_binbuf, &text, &size);
 
-        String result;
-        if (text && size)
-            result = String::fromUTF8(text, size);
-
+        SmallString result(text, static_cast<size_t>(size));
         freebytes(text, static_cast<size_t>(size) * sizeof(char));
         return result;
     }
@@ -626,6 +623,7 @@ struct Interface {
             int x_pixheight;
         };
 
+        ScopedCurrentCanvas scopedCurrent(cnv);
         auto const wasEditMode = cnv->gl_edit;
         canvas_editmode(cnv, 1);
 
@@ -650,7 +648,6 @@ struct Interface {
         cnv->gl_editor->e_textdirty = 0;
 
         canvas_editmode(cnv, wasEditMode);
-
         canvas_dirty(cnv, 1);
     }
 
@@ -669,6 +666,8 @@ struct Interface {
     // Can probably be used as a general purpose undo action on an object?
     static void undoApply(t_canvas* cnv, t_gobj* obj)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv); // Pd copies the object through the editor's selection
         canvas_undo_add(cnv, UNDO_APPLY, "props",
             canvas_undo_set_apply(cnv, glist_getindex(cnv, obj)));
     }

@@ -1251,18 +1251,16 @@ void TabComponent::closeTab(Canvas* cnv, bool const sendVisMessage)
 
     cnv->setCachedComponentImage(nullptr); // Clear nanovg invalidation listener, just to be sure
 
-    if (splits[0] == cnv) {
-        if (auto* lastCnv = getLastShownTab(cnv, 0)) {
-            showTab(lastCnv, 0);
-        } else if (tabbars[0].indexOf(tab) >= 1) {
-            showTab(tabbars[0][tabbars[0].indexOf(tab) - 1]->cnv, 0);
-        }
-    }
-    if (splits[1] == cnv) {
-        if (auto* lastCnv = getLastShownTab(cnv, 1)) {
-            showTab(lastCnv, 1);
-        } else if (tabbars[1].indexOf(tab) >= 1) {
-            showTab(tabbars[1][tabbars[1].indexOf(tab) - 1]->cnv, 1);
+    for (int split = 0; split < 2; split++) {
+        if (splits[split] != cnv)
+            continue;
+
+        auto const index = tabbars[split].indexOf(tab);
+        if (auto* lastCnv = getLastShownTab(cnv, split)) {
+            showTab(lastCnv, split);
+        } else if (index >= 0 && tabbars[split].size() > 1) {
+            if (auto* next = tabbars[split][index > 0 ? index - 1 : 1]->cnv.getComponent(); canvases.contains(next))
+                showTab(next, split);
         }
     }
 
@@ -1299,13 +1297,14 @@ Canvas* TabComponent::getLastShownTab(Canvas const* current, int const split)
         if (lastShownTab == current)
             continue;
 
+        // Closing a tab can close the tabs inside it, while it is being deleted
         auto const index = std::distance(it, lastShownTabs[split].rend()) - 1;
-        if (lastShownTab) {
+        if (lastShownTab && canvases.contains(lastShownTab)) {
             lastShownTabs[split].remove_range(index, lastShownTabs[split].size() - 1);
             break;
         }
     }
-    return lastShownTab;
+    return lastShownTab == current || !canvases.contains(lastShownTab) ? nullptr : lastShownTab;
 }
 
 void TabComponent::sendTabUpdateToVisibleCanvases() const

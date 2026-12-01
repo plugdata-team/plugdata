@@ -75,6 +75,9 @@ private:
         for (auto* child : c->getChildren()) {
             if (!child->isShowing())
                 continue;
+            // The standalone window buttons (Windows/Linux) would close, minimise or resize the whole window
+            if (dynamic_cast<PluginEditor*>(c) && StringArray { "close", "minimise", "maximise" }.contains(child->getName()))
+                continue;
             targets.add(child);
             collectComponents(child, targets);
         }

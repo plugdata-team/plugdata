@@ -432,39 +432,45 @@ public:
     void setSendSymbol(String const& symbol) const
     {
         if (auto atom = ptr.get<t_fake_gatom>()) {
-            if (symbol.isEmpty() && *atom->a_symto->s_name) {
+            bool const hadSymbol = *atom->a_symto->s_name;
+            atom->a_symto = pd->generateSymbol(symbol);
+            atom->a_expanded_to = canvas_realizedollar(atom->a_glist, atom->a_symto);
+
+            if (symbol.isEmpty() && hadSymbol) {
                 outlet_new(&atom->a_text, nullptr);
-                cnv->performSynchronise();
-            } else if (!symbol.isEmpty() && !*atom->a_symto->s_name && atom->a_text.te_outlet) {
+                cnv->synchronise();
+                cnv->handleUpdateNowIfNeeded();
+            } else if (!symbol.isEmpty() && !hadSymbol && atom->a_text.te_outlet) {
                 canvas_deletelinesforio(atom->a_glist, &atom->a_text,
                     nullptr, atom->a_text.te_outlet);
                 outlet_free(atom->a_text.te_outlet);
-                cnv->performSynchronise();
+                cnv->synchronise();
+                cnv->handleUpdateNowIfNeeded();
             }
-
-            atom->a_symto = pd->generateSymbol(symbol);
-            atom->a_expanded_to = canvas_realizedollar(atom->a_glist, atom->a_symto);
         }
     }
 
     void setReceiveSymbol(String const& symbol) const
     {
         if (auto atom = ptr.get<t_fake_gatom>()) {
-            if (symbol.isEmpty() && *atom->a_symfrom->s_name) {
-                inlet_new(&atom->a_text, &atom->a_text.te_pd, nullptr, nullptr);
-                cnv->performSynchronise();
-            } else if (!symbol.isEmpty() && !*atom->a_symfrom->s_name && atom->a_text.te_inlet) {
-                canvas_deletelinesforio(atom->a_glist, &atom->a_text,
-                    atom->a_text.te_inlet, nullptr);
-                inlet_free(atom->a_text.te_inlet);
-                cnv->performSynchronise();
-            }
-
-            if (*atom->a_symfrom->s_name)
+            bool const hadSymbol = *atom->a_symfrom->s_name;
+            if (hadSymbol)
                 pd_unbind(&atom->a_text.te_pd, canvas_realizedollar(atom->a_glist, atom->a_symfrom));
             atom->a_symfrom = pd->generateSymbol(symbol);
             if (*atom->a_symfrom->s_name)
                 pd_bind(&atom->a_text.te_pd, canvas_realizedollar(atom->a_glist, atom->a_symfrom));
+
+            if (symbol.isEmpty() && hadSymbol) {
+                inlet_new(&atom->a_text, &atom->a_text.te_pd, nullptr, nullptr);
+                cnv->synchronise();
+                cnv->handleUpdateNowIfNeeded();
+            } else if (!symbol.isEmpty() && !hadSymbol && atom->a_text.te_inlet) {
+                canvas_deletelinesforio(atom->a_glist, &atom->a_text,
+                    atom->a_text.te_inlet, nullptr);
+                inlet_free(atom->a_text.te_inlet);
+                cnv->synchronise();
+                cnv->handleUpdateNowIfNeeded();
+            }
         }
     }
 };

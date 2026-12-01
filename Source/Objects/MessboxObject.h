@@ -144,15 +144,13 @@ public:
             updateText();
             break;
         }
-        case hash("bold"): {
-            if (atoms.size() >= 1 && atoms[0].isFloat())
-                bold = atoms[0].getFloat();
-            break;
-        }
+        case hash("bold"):
         case hash("fontsize"):
         case hash("fgcolor"):
-        case hash("bgcolor"): {
-            update();
+        case hash("bgcolor"):
+        case hash("colors"):
+        case hash("theme"): {
+            updateProperties();
             break;
         }
         default:

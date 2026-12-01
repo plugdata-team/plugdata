@@ -26,13 +26,17 @@
 #include "OnboardingTest.h"
 #include "CommandInputTest.h"
 #include "EditWorkflowTest.h"
+#include "UndoRedoTest.h"
+#include "AutopatchTest.h"
 #include "LuaObjectTest.h"
+#include "GuiPropertyTest.h"
 #include "StoreDekenTest.h"
 #include "DraggableNumberTest.h"
 #include "CoverageSweepTest.h"
 #include "AddObjectMenuTest.h"
 #include "SaveOverwriteTest.h"
 #include "SubpatchTabTest.h"
+#include "NestedPatchTest.h"
 #include "PluginHostTest.h"
 #include "BackupLoopTest.h"
 #include "StackGuardTest.h"
@@ -157,12 +161,15 @@ void runTests(PluginEditor* editor)
         DialogCoverageTest dialogCoverageTest(editor);
         ObjectInteractionTest objectInteractionTest(editor);
         InspectorTest inspectorTest(editor);
+        GuiPropertyTest guiPropertyTest(editor);
         TextEditorDialogTest textEditorDialogTest(editor);
         ExportProgressTest exportProgressTest(editor);
         SmallUITest smallUITest(editor);
         OnboardingTest onboardingTest(editor);
         CommandInputTest commandInputTest(editor);
         EditWorkflowTest editWorkflowTest(editor);
+        UndoRedoTest undoRedoTest(editor);
+        AutopatchTest autopatchTest(editor);
         LuaObjectTest luaObjectTest(editor);
         StoreDekenTest storeDekenTest(editor);
         DraggableNumberTest draggableNumberTest(editor);
@@ -170,6 +177,7 @@ void runTests(PluginEditor* editor)
         AddObjectMenuTest addObjectMenuTest(editor);
         SaveOverwriteTest saveOverwriteTest(editor);
         SubpatchTabTest subpatchTabTest(editor);
+        NestedPatchTest nestedPatchTest(editor);
         ObjectFuzzTest objectFuzzer(editor);
         HelpFileFuzzTest helpfileFuzzer(editor);
         HelpFileErrorTest helpfileErrorTest(editor);
@@ -178,6 +186,7 @@ void runTests(PluginEditor* editor)
 
         Array<UnitTest*> tests = { &saveOverwriteTest,
             &subpatchTabTest,
+            &nestedPatchTest,
             &saveCloseRaceTest,
             &abstractionReloadRaceTest,
             &synchroniseDeletionStressTest,
@@ -191,12 +200,15 @@ void runTests(PluginEditor* editor)
             &dialogCoverageTest,
             &objectInteractionTest,
             &inspectorTest,
+            &guiPropertyTest,
             &textEditorDialogTest,
             &exportProgressTest,
             &smallUITest,
             &onboardingTest,
             &commandInputTest,
             &editWorkflowTest,
+            &undoRedoTest,
+            &autopatchTest,
             &luaObjectTest,
             &storeDekenTest,
             &draggableNumberTest,
@@ -218,8 +230,8 @@ void runTests(PluginEditor* editor)
         VST3MultiInstanceTest vst3MultiInstanceTest;
         VST3BackupLoopTest vst3BackupLoopTest;
         VST3SuiteTest vst3SuiteTest;
-        // Only the standalone hosts the VST3. The suite runs last: if the plugin crashes, it takes this process with it
-        if (ProjectInfo::isStandalone) {
+        // Only the standalone hosts the VST3, unless PLUGDATA_TEST_SKIP_VST3=1. The suite runs last: if the plugin crashes, it takes this process with it
+        if (ProjectInfo::isStandalone && getTestSetting("PLUGDATA_TEST_SKIP_VST3", "Standalone") != "1") {
             UnitTest* hostTests[] = { &vst3ParameterTest, &vst3StateTest, &vst3MultiInstanceTest, &vst3BackupLoopTest };
             tests.insertArray(tests.indexOf(&helpfileFuzzer), hostTests, static_cast<int>(std::size(hostTests)));
             tests.add(&vst3SuiteTest);

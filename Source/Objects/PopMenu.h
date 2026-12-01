@@ -343,48 +343,20 @@ public:
             updateTextLayout();
             break;
         }
-        case hash("send"): {
-            if (atoms.size() >= 1 && atoms[0].isSymbol())
-                setParameterExcludingListener(sendSymbol, atoms[0].toString());
+        case hash("send"):
+        case hash("receive"):
+        case hash("fgcolor"):
+        case hash("bgcolor"):
+        case hash("colors"):
+        case hash("label"):
+        case hash("fontsize"):
+        case hash("var"):
+        case hash("param"):
+        case hash("savestate"):
+        case hash("lb"):
+        case hash("loadbang"): {
+            updateProperties();
             object->updateIolets();
-            break;
-        }
-        case hash("receive"): {
-            if (atoms.size() >= 1 && atoms[0].isSymbol())
-                setParameterExcludingListener(receiveSymbol, atoms[0].toString());
-            object->updateIolets();
-            break;
-        }
-        case hash("fgcolor"): {
-            if (atoms.size() >= 1 && atoms[0].isSymbol()) {
-                primaryColour = colourToVar(convertTclColour(atoms[0].toString()));
-            }
-            break;
-        }
-        case hash("bgcolor"): {
-            if (atoms.size() >= 1 && atoms[0].isSymbol()) {
-                secondaryColour = colourToVar(convertTclColour(atoms[0].toString()));
-            }
-            break;
-        }
-        case hash("colors"): {
-            if (atoms.size() >= 2 && atoms[0].isSymbol() && atoms[1].isSymbol()) {
-                secondaryColour = colourToVar(convertTclColour(atoms[0].toString()));
-                primaryColour = colourToVar(convertTclColour(atoms[1].toString()));
-            }
-            break;
-        }
-        case hash("label"): {
-            if (atoms.size() >= 1 && atoms[0].isSymbol()) {
-                labelNoSelection = atoms[0].toString();
-            }
-            break;
-        }
-        case hash("fontsize"): {
-            if (atoms.size() >= 1 && atoms[0].isFloat()) {
-                fontSize = atoms[0].getFloat();
-            }
-            updateTextLayout();
             break;
         }
         default:

@@ -313,7 +313,9 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
 
     if (!isGraph)
         presentationMode.addListener(this);
-    performSynchronise();
+
+    synchronise();
+    handleUpdateNowIfNeeded();
 
     // Start in unlocked mode if the patch is empty
     if (objects.empty()) {
@@ -362,8 +364,11 @@ Canvas::~Canvas()
     editor->removeModifierKeyListener(this);
     pd->unregisterMessageListener(this);
 
-    if (getValue<bool>(isGraphChild) && isGraph)
-        patch.setVisible(false);
+    // The plugin mode canvas also counts as a graph, but its toplevel patch stays open
+    if (isGraph && getValue<bool>(isGraphChild)) {
+        if (auto p = patch.getPointer(); p && p->gl_owner)
+            patch.setVisible(false);
+    }
 
     selectedComponents.removeChangeListener(this);
 }
@@ -985,6 +990,14 @@ pd::Patch::Ptr Canvas::getPatchToSave() const
             if (openedPatch->getRawPointer() == root)
                 return openedPatch;
         }
+        // The abstraction around it isn't open, like when the subpatch was opened from search
+        if (auto p = patch.getPointer()) {
+            if (auto* abstraction = canvas_getrootfor(p.get()); canvas_isabstraction(abstraction)) {
+                pd::Patch::Ptr abstractionPatch = new pd::Patch(pd::WeakReference(abstraction, pd), pd, false);
+                abstractionPatch->setCurrentFile(URL(abstractionPatch->getPatchFile()));
+                return abstractionPatch;
+            }
+        }
     }
 
     return refCountedPatch;
@@ -1056,6 +1069,10 @@ void Canvas::synchroniseSplitCanvas()
 // Used for loading and for complicated actions like undo/redo
 void Canvas::performSynchronise()
 {
+    // Write pending connection paths first, or popPathState() below reverts them to Pd's old path
+    if (pathUpdater->isTimerRunning())
+        pathUpdater->timerCallback();
+
     static bool alreadyFlushed = false;
     bool const needsFlush = !alreadyFlushed;
     ScopedValueSetter<bool> flushGuard(alreadyFlushed, true);
@@ -1089,11 +1106,13 @@ void Canvas::performSynchronise()
     auto pdObjects = patch.getObjects();
     objects.reserve(pdObjects.size());
 
+    // Matched objects are moved to the front in Pd order, so the search usually hits on the first element
+    size_t numSorted = 0;
     for (auto const& object : pdObjects) {
-        auto const* it = std::ranges::find_if(objects, [&object](Object const* b) { return b->getPointer() && b->getPointer() == object.getRawUnchecked<void>(); });
         if (!object.isValid())
             continue;
 
+        auto it = std::find_if(objects.begin() + numSorted, objects.end(), [ptr = object.getRawUnchecked<void>()](Object const* b) { return b->getPointer() == ptr; });
         if (it == objects.end()) {
             auto* newObject = objects.add(object, this);
 
@@ -1102,6 +1121,7 @@ void Canvas::performSynchronise()
                 objects.remove_one(newObject);
                 continue;
             }
+            std::rotate(objects.begin() + numSorted++, objects.end() - 1, objects.end());
 
             newObject->toFront(false);
 
@@ -1109,6 +1129,7 @@ void Canvas::performSynchronise()
                 newObject->gui->getLabel()->toFront(false);
         } else {
             auto* object = *it;
+            std::rotate(objects.begin() + numSorted++, it, it + 1);
 
             // Check if number of inlets/outlets is correct
             object->updateIolets();
@@ -1123,14 +1144,26 @@ void Canvas::performSynchronise()
         }
     }
 
-    // Make sure objects have the same order
-    std::ranges::sort(objects,
-        [&pdObjects](Object const* first, Object const* second) mutable {
-            return pdObjects.index_of(first->getPointer()) < pdObjects.index_of(second->getPointer());
-        });
+    // Objects without a Pd counterpart (e.g. an unfinished new object) go in front
+    std::rotate(objects.begin(), objects.begin() + numSorted, objects.end());
 
     auto pdConnections = isGraph ? pd::Connections() : patch.getConnections();
     connections.reserve(pdConnections.size());
+
+    UnorderedMap<t_gobj*, Object*> objectsByPtr;
+    for (auto* obj : objects)
+        if (auto* ptr = obj->getPointer())
+            objectsByPtr[ptr] = obj;
+
+    UnorderedMap<t_outconnect*, Connection*> connectionsByPtr;
+    for (auto* c : connections)
+        if (auto* ptr = c->getPointer())
+            connectionsByPtr.emplace(ptr, c);
+
+    auto findObject = [&objectsByPtr](t_object* ptr) -> Object* {
+        auto const it = ptr ? objectsByPtr.find(&ptr->te_g) : objectsByPtr.end();
+        return it != objectsByPtr.end() ? it->second : nullptr;
+    };
 
     for (auto& connection : pdConnections) {
         auto& [ptr, inno, inobj, outno, outobj] = connection;
@@ -1141,37 +1174,17 @@ void Canvas::performSynchronise()
 
         Iolet *inlet = nullptr, *outlet = nullptr;
 
-        // Find the objects that this connection is connected to
-        for (auto* obj : objects) {
-            if (outobj && &outobj->te_g == obj->getPointer()) {
-
-                // Check if we have enough outlets, should never return false
-                if (isPositiveAndBelow(obj->numInputs + outno, obj->iolets.size())) {
-                    outlet = obj->iolets[obj->numInputs + outno];
-                } else {
-                    break;
-                }
-            }
-            if (inobj && &inobj->te_g == obj->getPointer()) {
-
-                // Check if we have enough inlets, should never return false
-                if (isPositiveAndBelow(inno, obj->iolets.size())) {
-                    inlet = obj->iolets[inno];
-                } else {
-                    break;
-                }
-            }
-        }
+        // Find the iolets this connection is connected to, checking that they exist (should never fail)
+        if (auto* obj = findObject(outobj); obj && isPositiveAndBelow(obj->numInputs + outno, obj->iolets.size()))
+            outlet = obj->iolets[obj->numInputs + outno];
+        if (auto* obj = findObject(inobj); obj && isPositiveAndBelow(inno, obj->iolets.size()))
+            inlet = obj->iolets[inno];
 
         if (!inlet || !outlet)
             continue;
 
-        auto const* it = std::ranges::find_if(connections,
-            [c_ptr = ptr.getRawUnchecked<t_outconnect>()](auto* c) {
-                return c_ptr == c->getPointer();
-            });
-
-        if (it == connections.end()) {
+        auto const it = connectionsByPtr.find(ptr.getRawUnchecked<t_outconnect>());
+        if (it == connectionsByPtr.end()) {
             auto* newConnection = connections.add(this, inlet, outlet, ptr);
 
             // Check if the connection was deleted in the meantime
@@ -1180,9 +1193,9 @@ void Canvas::performSynchronise()
         } else {
             // This is necessary to make resorting a subpatchers iolets work
             // And it can't hurt to check if the connection is valid anyway
-            if (auto& c = **it; c.inlet != inlet || c.outlet != outlet) {
-                int const idx = connections.index_of(*it);
-                connections.remove_one(*it);
+            if (auto& c = *it->second; c.inlet != inlet || c.outlet != outlet) {
+                int const idx = connections.index_of(&c);
+                connections.remove_one(&c);
                 connections.insert(idx, this, inlet, outlet, ptr);
                 if (!connections[idx]->getPointer())
                     connections.remove_at(idx);
@@ -1729,7 +1742,8 @@ void Canvas::dragAndDropPaste(String const& patchString, Point<int> const mouseP
     deselectAll();
 
     // Load state from pd
-    performSynchronise();
+    synchronise();
+    handleUpdateNowIfNeeded();
 
     SmallArray<t_gobj*> pastedObjects;
     if (auto patchPtr = patch.getPointer()) {
@@ -1768,7 +1782,8 @@ void Canvas::pasteSelection()
     deselectAll();
 
     // Load state from pd
-    performSynchronise();
+    synchronise();
+    handleUpdateNowIfNeeded();
 
     SmallArray<t_gobj*> pastedObjects;
 
@@ -1829,7 +1844,8 @@ void Canvas::duplicateSelection()
     deselectAll();
 
     // Load state from pd immediately
-    performSynchronise();
+    synchronise();
+    handleUpdateNowIfNeeded();
 
     auto* patchPtr = patch.getRawPointer();
     if (!patchPtr)
@@ -2039,7 +2055,8 @@ void Canvas::triggerizeSelection()
         triggerizedObject = pd::Interface::triggerize(patchPtr.get(), selectedObjects, connection);
     }
 
-    performSynchronise();
+    synchronise();
+    handleUpdateNowIfNeeded();
 
     if (triggerizedObject) {
         for (auto* object : objects) {
@@ -2204,6 +2221,7 @@ void Canvas::encapsulateSelection()
         patch.startUndoSequence("Encapsulate");
 
         pd::Interface::removeObjects(patchPtr.get(), encapsulatedPointers);
+        pd::Interface::finishRemove(patchPtr.get());
 
         auto replacement = copypasta.replace("$$_COPY_HERE_$$", copied);
 
@@ -2465,7 +2483,8 @@ void Canvas::alignObjects(Align const alignment)
         break;
     }
 
-    performSynchronise();
+    synchronise();
+    handleUpdateNowIfNeeded();
 
     for (auto* connection : connections) {
         connection->forceUpdate();
