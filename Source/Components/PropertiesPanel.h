@@ -400,18 +400,32 @@ public:
                 auto* labelComp = new Label();
                 label = std::unique_ptr<Label>(labelComp);
                 labelComp->setEditable(true, false);
-                labelComp->getTextValue().referTo(property);
                 labelComp->setFont(Font(FontOptions(14.5f)));
-
                 labelComp->onEditorShow = [this, labelComp] {
                     auto* editor = labelComp->getCurrentTextEditor();
                     editor->setBorder(getInlineEditorBorder());
                     editor->setJustification(Justification::centredLeft);
-
                     if (allowedCharacters.isNotEmpty()) {
                         editor->setInputRestrictions(0, allowedCharacters);
                     }
                 };
+
+                labelComp->onTextChange = [this, labelComp] {
+                    if (validateInput == nullptr)
+                        return;
+
+                    auto const text = labelComp->getText();
+
+                    if (!validateInput(text))
+                    {
+                        labelComp->setText(property.toString(), dontSendNotification);
+                        return;
+                    }
+
+                    property = text;
+                };
+
+                property.addListener(this);
             }
 
             addAndMakeVisible(label.get());
@@ -462,6 +476,10 @@ public:
                 if (value != static_cast<T>(draggableNumber->getValue())) {
                     draggableNumber->setValue(value, dontSendNotification);
                 }
+            } else {
+                auto* labelComp = static_cast<Label*>(label.get());
+                if (!labelComp->isBeingEdited())
+                    labelComp->setText(v.toString(), dontSendNotification);
             }
         }
 
@@ -474,6 +492,8 @@ public:
         {
             allowedCharacters = newAllowedCharacters;
         }
+
+        std::function<bool(String const&)> validateInput;
 
         void resized() override
         {

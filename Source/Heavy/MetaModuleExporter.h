@@ -6,6 +6,7 @@
 #pragma once
 
 #include "../Components/ColourPicker.h"
+#include "../Utility/Validators.h"
 
 
 juce::String createSlug(const juce::String& input)
@@ -40,10 +41,22 @@ public:
         properties.add(new PropertiesPanel::ColourComponent("Panel Colour", panelColourValue));
         properties.add(new PropertiesPanel::EditableComponent<String>("Brand Name (optional)", brandNameValue));
         properties.add(new PropertiesPanel::EditableComponent<String>("Project License (optional)", projectLicenseValue));
-        properties.add(new PropertiesPanel::EditableComponent<String>("Version (optional)", versionValue));
+        auto* version = new PropertiesPanel::EditableComponent<String>("Version (optional)", versionValue);
+        version->validateInput = [](String const& text) {
+            return text.isEmpty() || Validators::isVersion(text);
+        };
+        properties.add(version);
         properties.add(new PropertiesPanel::EditableComponent<String>("Description (optional)", descriptionValue));
-        properties.add(new PropertiesPanel::EditableComponent<String>("Email (optional)", emailValue));
-        properties.add(new PropertiesPanel::EditableComponent<String>("Homepage (optional)", urlValue));
+        auto* email = new PropertiesPanel::EditableComponent<String>("Email (optional)", emailValue);
+        email->validateInput = [](String const& text) {
+            return text.isEmpty() || Validators::isEmail(text);
+        };
+        properties.add(email);
+        auto* url = new PropertiesPanel::EditableComponent<String>("Homepage (optional)", urlValue);
+        url->validateInput = [](String const& text) {
+            return text.isEmpty() || Validators::isHttpUrl(text);
+        };
+        properties.add(url);
 
         panel.addSection("MetaModule", properties);
     }
@@ -107,9 +120,10 @@ public:
         var const metaMeta(new DynamicObject());
         metaMeta.getDynamicObject()->setProperty("slug", createSlug(name));
         metaMeta.getDynamicObject()->setProperty("name", name);
-        if (brandName.isNotEmpty())
+        if (brandName.isNotEmpty()){
             metaMeta.getDynamicObject()->setProperty("brand", brandName);
             metaMeta.getDynamicObject()->setProperty("author", brandName);
+        }
         if (projectLicense.isNotEmpty())
             metaMeta.getDynamicObject()->setProperty("license", projectLicense);
         if (version.isNotEmpty())
