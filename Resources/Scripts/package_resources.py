@@ -202,6 +202,12 @@ if package_gem:
     globCopy(project_root + "/Libraries/Gem/abstractions/*.pd", "Abstractions/Gem/")
     globMove("Abstractions/Gem/*-help.pd", "Documentation/14.gem/")
 
+    # Helper abstractions like _gemwin live in Gem's help folder, but the examples and help files
+    # in subfolders expect them on the search path (in vanilla Gem, help files are installed flat)
+    for src in glob.glob(project_root + "/Libraries/Gem/help/_*.pd"):
+        if not src.endswith("-help.pd"):
+            copyFile(src, "Abstractions/Gem/")
+
     makeDir("Extra/Gem")  # user can put plugins and resources in here
 
     # extract precompiled Gem plugins for our architecture
