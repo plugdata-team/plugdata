@@ -13,7 +13,7 @@
 namespace Validators {
     inline bool isVersion(juce::String const& text)
     {
-        static std::regex const pattern(R"(^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)([-+][0-9A-Za-z.]+)?$)");
+        static std::regex const pattern(R"(^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$)");
         return std::regex_match(text.toStdString(), pattern);
     }
 
