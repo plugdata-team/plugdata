@@ -40,6 +40,19 @@ public:
         return ptr.isValid() ? cachedGemCanvas : nullptr;
     }
 
+    // The audio thread sets these callbacks, so call them with the Pd lock held
+    template<typename Callback, typename... Args>
+    bool callGem(Callback GemCanvas::* callback, Args&&... args)
+    {
+        if (auto obj = ptr.get<t_gemcanvas>()) {
+            if (auto& fn = obj->canvas.*callback) {
+                fn(std::forward<Args>(args)...);
+                return true;
+            }
+        }
+        return false;
+    }
+
     void updateCanvas()
     {
     }
@@ -120,8 +133,7 @@ public:
         for (int i = heldKeys.size() - 1; i >= 0; --i) {
             auto key = heldKeys[i];
             if (!KeyPress::isKeyCurrentlyDown(key.getKeyCode())) {
-                if (gemCanvas->keyUpCallback)
-                    gemCanvas->keyUpCallback(key);
+                callGem(&GemCanvas::keyUpCallback, key);
                 heldKeys.remove(i);
             }
         }
@@ -129,13 +141,7 @@ public:
         auto checkMod = [&](bool& state, bool pressed, int code, std::string name) {
             if (pressed != state) {
                 state = pressed;
-                if (state) {
-                    if (gemCanvas->keyCallback)
-                        gemCanvas->keyCallback(KeyPress(code));
-                } else {
-                    if (gemCanvas->keyUpCallback)
-                        gemCanvas->keyUpCallback(KeyPress(code));
-                }
+                callGem(state ? &GemCanvas::keyCallback : &GemCanvas::keyUpCallback, KeyPress(code));
             }
         };
 
@@ -147,46 +153,33 @@ public:
 
     void mouseDown(MouseEvent const& e) override
     {
-        auto* gemCanvas = getGemCanvas();
-        if (gemCanvas && gemCanvas->mouseCallback)
-            gemCanvas->mouseCallback(e, true);
+        callGem(&GemCanvas::mouseCallback, e, true);
     }
 
     void mouseUp(MouseEvent const& e) override
     {
-        auto* gemCanvas = getGemCanvas();
-        if (gemCanvas && gemCanvas->mouseCallback)
-            gemCanvas->mouseCallback(e, false);
+        callGem(&GemCanvas::mouseCallback, e, false);
     }
 
     void mouseMove(MouseEvent const& e) override
     {
-        auto* gemCanvas = getGemCanvas();
-        if (gemCanvas && gemCanvas->motionCallback)
-            gemCanvas->motionCallback(e);
+        callGem(&GemCanvas::motionCallback, e);
     }
 
     void mouseDrag(MouseEvent const& e) override
     {
-        auto* gemCanvas = getGemCanvas();
-        if (gemCanvas && gemCanvas->motionCallback)
-            gemCanvas->motionCallback(e);
+        callGem(&GemCanvas::motionCallback, e);
     }
 
     void mouseWheelMove(MouseEvent const& e, MouseWheelDetails const& wheel) override
     {
-        auto* gemCanvas = getGemCanvas();
-        if (gemCanvas && gemCanvas->scrollCallback)
-            gemCanvas->scrollCallback(e, wheel);
+        callGem(&GemCanvas::scrollCallback, e, wheel);
     }
 
     bool keyPressed(KeyPress const& key) override
     {
-        auto* gemCanvas = getGemCanvas();
-        if (!gemCanvas || !gemCanvas->keyCallback)
-            return false;
-        gemCanvas->keyCallback(key);
-        heldKeys.add(key);
+        if (callGem(&GemCanvas::keyCallback, key))
+            heldKeys.add(key);
         return false;
     }
 
