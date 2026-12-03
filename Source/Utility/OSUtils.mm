@@ -192,11 +192,12 @@ OSUtils::KeyboardLayout OSUtils::getKeyboardLayout()
 OSUtils::ScrollTracker::ScrollTracker()
 {
     bool* gesturingFlag = &gesturing;
-    observer = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel | NSEventMaskMagnify handler:^NSEvent* (NSEvent* event) {
-        if (event.phase == NSEventPhaseBegan) {
-            *gesturingFlag = true;
-        } else if (event.phase == NSEventPhaseEnded || event.phase == NSEventPhaseCancelled) {
+    observer = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel | NSEventMaskMagnify | NSEventMaskLeftMouseDown handler:^NSEvent* (NSEvent* event) {
+        // A click also ends the gesture, in case its end event went to another window
+        if (event.type == NSEventTypeLeftMouseDown || event.phase == NSEventPhaseEnded || event.phase == NSEventPhaseCancelled) {
             *gesturingFlag = false;
+        } else if (event.phase == NSEventPhaseBegan) {
+            *gesturingFlag = true;
         }
         return event;
     }];
