@@ -637,6 +637,12 @@ public:
 
     void propertyChanged(Value& v) override
     {
+        // Graph settings of an abstraction are saved in its own file, not with this patch
+        if (auto glist = ptr.get<t_glist>(); glist && canvas_isabstraction(glist.get()) && !glist->gl_dirty && !v.refersToSameSourceAs(text)) {
+            canvas_dirty(glist.get(), 1);
+            pd->logWarning(String::fromUTF8(glist->gl_name->s_name) + ": changed from its parent, open and save it to keep the change");
+        }
+
         if (v.refersToSameSourceAs(sizeProperty)) {
             auto const& arr = *sizeProperty.getValue().getArray();
             auto const* constrainer = getConstrainer();

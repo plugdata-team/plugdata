@@ -86,6 +86,11 @@ public:
             int const isGraph = getValue<bool>(isGraphChild);
             if (auto glist = ptr.get<t_glist>()) {
                 canvas_setgraph(glist.get(), isGraph + 2 * glist->gl_hidetext, 0);
+                // Saved in the abstraction's own file, not with this patch
+                if (canvas_isabstraction(glist.get()) && !glist->gl_dirty) {
+                    canvas_dirty(glist.get(), 1);
+                    pd->logWarning(String::fromUTF8(glist->gl_name->s_name) + ": changed from its parent, open and save it to keep the change");
+                }
             }
             checkGraphState();
         }
