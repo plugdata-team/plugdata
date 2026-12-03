@@ -1806,7 +1806,8 @@ inline void GlyphArrangementArray::invalidateAll()
 
 inline void TextDocument::setMaximumLineWidth(int maxWidth, float viewScaleFactor)
 {
-    maxCharWidth = (maxWidth - 12 - (48.f * viewScaleFactor)) / (7.052f * viewScaleFactor);
+    // At least one character per row, or breakLine never finishes when the editor is (briefly) very narrow
+    maxCharWidth = std::max(1, static_cast<int>((maxWidth - 12 - (48.f * viewScaleFactor)) / (7.052f * viewScaleFactor)));
     auto caretOffset = getCaretOffset();
     replaceAll(getText());
     search(lastSearch, false);
