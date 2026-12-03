@@ -332,7 +332,7 @@ public:
         scaleComboBox.setBounds(8, 8, 74, titlebarHeight - 16);
         editorButton->setBounds(getWidth() - titlebarHeight, 0, titlebarHeight, titlebarHeight);
 
-        auto const b = getLocalBounds() + cnv->canvasOrigin;
+        auto const b = getLocalBounds() + cnv->canvasOrigin + patchArea.getPosition();
         cnv->setTransform(cnv->getTransform().scale(scale));
         cnv->setBounds(-b.getX() + scaledPatchBounds.getX() / scale, -b.getY() + scaledPatchBounds.getY() / scale, b.getWidth() / scale + b.getX(), b.getHeight() / scale + b.getY());
         repaint();
@@ -358,7 +358,7 @@ public:
             editorButton->setVisible(false);
 #endif
 
-            auto const b = getLocalBounds() + cnv->canvasOrigin;
+            auto const b = getLocalBounds() + cnv->canvasOrigin + patchArea.getPosition();
             cnv->setTransform(cnv->getTransform().scale(scale));
             cnv->setBounds(-b.getX() + scaledPatchBounds.getX() / scale, -b.getY() + scaledPatchBounds.getY() / scale, b.getWidth() + b.getX(), b.getHeight() + b.getY());
         } else {
@@ -373,7 +373,7 @@ public:
             scaleComboBox.setBounds(8, 8, 74, titlebarHeight - 16);
             editorButton->setBounds(getWidth() - titlebarHeight, 0, titlebarHeight, titlebarHeight);
 
-            auto const b = getLocalBounds() + cnv->canvasOrigin;
+            auto const b = getLocalBounds() + cnv->canvasOrigin + patchArea.getPosition();
             cnv->setTransform(cnv->getTransform().scale(scale));
             cnv->setBounds(-b.getX(), -b.getY() + titlebarHeight / scale, b.getWidth() / scale + b.getX(), b.getHeight() / scale + b.getY());
         }
@@ -541,8 +541,10 @@ private:
     Rectangle<int> originalPluginWindowBounds;
 
     Rectangle<int> windowBounds;
-    float const width = static_cast<float>(cnv->patchWidth.getValue()) + 1.0f;
-    float const height = static_cast<float>(cnv->patchHeight.getValue()) + 1.0f;
+    // Graph-on-parent patches show their graph area, like they do when used as an abstraction
+    Rectangle<int> const patchArea = cnv->patch.getGraphBounds().isEmpty() ? Rectangle<int>(getValue<int>(cnv->patchWidth), getValue<int>(cnv->patchHeight)) : cnv->patch.getGraphBounds();
+    float const width = static_cast<float>(patchArea.getWidth()) + 1.0f;
+    float const height = static_cast<float>(patchArea.getHeight()) + 1.0f;
 
     float pluginModeScale = 1.0f;
     float scaleDPIMult = 1.0f;
