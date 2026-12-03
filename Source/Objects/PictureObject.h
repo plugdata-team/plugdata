@@ -218,10 +218,13 @@ public:
                 return;
 
             pd::Interface::moveObject(patch, pic.cast<t_gobj>(), b.getX(), b.getY());
-
-            pic->x_width = b.getWidth();
-            pic->x_height = b.getHeight();
         }
+    }
+
+    // [pic] takes its size from the image and doesn't save a custom one
+    ResizeDirection getAllowedResizeDirections() const override
+    {
+        return ResizeDirection::None;
     }
 
     Rectangle<int> getPdBounds() override
