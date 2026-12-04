@@ -390,13 +390,20 @@ public:
         if (!ProjectInfo::isStandalone)
             return;
 
+        // Devices that aren't connected keep the port they were saved with
+        auto const isConnected = [](SmallArray<MidiDeviceInfo> const& devices, String const& name) {
+            return std::ranges::any_of(devices, [&name](MidiDeviceInfo const& info) { return info.name == name; });
+        };
+
         auto& midiOutputs = SettingsFile::getInstance()->getProperty<VarArray>("enabled_midi_outputs");
-        midiOutputs.clear();
+        midiOutputs.removeIf([&](var const& saved) { return isConnected(availableMidiOutputs, saved["name"].toString()); });
 
         for (auto& port : outputPorts) {
             if (!port.enabled)
                 continue;
             for (auto const* device : port.devices) {
+                if (!isConnected(availableMidiOutputs, device->getName()))
+                    continue;
                 auto* outputPort = new DynamicObject();
                 outputPort->setProperty("name", device->getName());
                 outputPort->setProperty("port", outputPorts.index_of_address(port) - 1);
@@ -405,11 +412,13 @@ public:
         }
 
         auto& midiInputs = SettingsFile::getInstance()->getProperty<VarArray>("enabled_midi_inputs");
-        midiInputs.clear();
+        midiInputs.removeIf([&](var const& saved) { return isConnected(availableMidiInputs, saved["name"].toString()); });
         for (auto& port : inputPorts) {
             if (!port.enabled)
                 continue;
             for (auto const* device : port.devices) {
+                if (!isConnected(availableMidiInputs, device->getName()))
+                    continue;
                 auto* inputPort = new DynamicObject();
                 inputPort->setProperty("name", device->getName());
                 inputPort->setProperty("port", inputPorts.index_of_address(port) - 1);
