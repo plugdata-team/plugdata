@@ -205,8 +205,10 @@ public:
             state = true;
             if (auto button = ptr.get<t_fake_button>()) {
                 outlet_bang(button->x_obj.ob_outlet);
-                if (button->x_snd->s_thing && !button->x_edit && button->x_snd != gensym("empty") && button->x_snd != pd->generateSymbol(""))
-                    pd_bang(button->x_snd->s_thing);
+                // The outlet may have deleted the button
+                auto* btn = button.get();
+                if (btn && btn->x_snd->s_thing && !btn->x_edit && btn->x_snd != gensym("empty") && btn->x_snd != pd->generateSymbol(""))
+                    pd_bang(btn->x_snd->s_thing);
             }
             Timer::callAfterDelay(250,
                 [_this = SafePointer(this)]() mutable {
@@ -222,8 +224,9 @@ public:
         } else {
             if (auto button = ptr.get<t_fake_button>()) {
                 outlet_float(button->x_obj.ob_outlet, state);
-                if (button->x_snd->s_thing && !button->x_edit && button->x_snd != gensym("empty") && button->x_snd != pd->generateSymbol(""))
-                    pd_float(button->x_snd->s_thing, state);
+                auto* btn = button.get();
+                if (btn && btn->x_snd->s_thing && !btn->x_edit && btn->x_snd != gensym("empty") && btn->x_snd != pd->generateSymbol(""))
+                    pd_float(btn->x_snd->s_thing, state);
             }
         }
 
@@ -258,8 +261,9 @@ public:
             state = false;
             if (auto button = ptr.get<t_fake_button>()) {
                 outlet_float(button->x_obj.ob_outlet, 0);
-                if (button->x_snd->s_thing && !button->x_edit && button->x_snd != gensym("empty") && button->x_snd != pd->generateSymbol(""))
-                    pd_float(button->x_snd->s_thing, 0);
+                auto* btn = button.get();
+                if (btn && btn->x_snd->s_thing && !btn->x_edit && btn->x_snd != gensym("empty") && btn->x_snd != pd->generateSymbol(""))
+                    pd_float(btn->x_snd->s_thing, 0);
             }
         }
 
@@ -362,7 +366,7 @@ public:
             break;
         }
         case hash("float"): {
-            if (atoms.size()) {
+            if (atoms.size() > 0 && atoms[0].isFloat()) {
                 state = !approximatelyEqual(atoms[0].getFloat(), 0.0f);
             }
             repaint();
