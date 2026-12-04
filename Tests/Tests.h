@@ -67,21 +67,6 @@ inline Button* findButtonWithText(Component* root, String const& text)
     return nullptr;
 }
 
-inline Label* findLabelContaining(Component* root, String const& text)
-{
-    if (!root)
-        return nullptr;
-    for (auto* child : root->getChildren()) {
-        if (auto* label = dynamic_cast<Label*>(child)) {
-            if (label->getText().contains(text))
-                return label;
-        }
-        if (auto* found = findLabelContaining(child, text))
-            return found;
-    }
-    return nullptr;
-}
-
 template<typename ComponentType>
 inline ComponentType* findChildOfType(Component* root)
 {
