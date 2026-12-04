@@ -31,8 +31,8 @@ public:
         : ObjectBase(ptr, object)
     {
         objectParameters.addParamInt("Height", cDimensions, &sizeProperty, var(), true, 10);
-        objectParameters.addParamInt("Start octave", cGeneral, &lowC, 2, true, 0, 9);
-        objectParameters.addParamInt("Num. octaves", cGeneral, &octaves, 4, true, 1, 11);
+        objectParameters.addParamInt("Start octave", cGeneral, &lowC, 2, true, 0, 8);
+        objectParameters.addParamInt("Num. octaves", cGeneral, &octaves, 4, true, 1, 10);
         objectParameters.addParamInt("Key width", cGeneral, &keyWidth, 16, true, 7);
         objectParameters.addParamBool("Toggle Mode", cGeneral, &toggleMode, { "Off", "On" }, 0);
         objectParameters.addParamReceiveSymbol(&receiveSymbol);
@@ -49,8 +49,8 @@ public:
     void update() override
     {
         if (auto obj = ptr.get<t_fake_keyboard>()) {
-            lowC.setValue(obj->x_low_c);
-            octaves.setValue(obj->x_octaves);
+            lowC.setValue(std::clamp(obj->x_low_c, 0, 8));
+            octaves.setValue(std::clamp(obj->x_octaves, 1, 10));
             keyWidth.setValue(obj->x_space);
             toggleMode.setValue(obj->x_toggle_mode);
             sizeProperty.setValue(obj->x_height);
@@ -239,15 +239,15 @@ public:
 
     void updateValue()
     {
-        StackArray<int, 256> notes;
+        StackArray<int, 256> notes = { };
         if (auto obj = ptr.get<t_fake_keyboard>()) {
             memcpy(notes.data(), obj->x_tgl_notes + 12, 244 * sizeof(int));
         }
 
-        auto const numOctaves = getValue<int>(octaves) * 12;
         auto const lowest = getValue<int>(lowC) * 12;
+        auto const highest = lowest + getValue<int>(octaves) * 12;
 
-        for (int i = lowest; i <= lowest + numOctaves; i++) {
+        for (int i = lowest; i <= highest; i++) {
             if (notes[i] && !heldKeys.contains(i)) {
                 heldKeys.insert(i);
                 repaint();
@@ -278,30 +278,47 @@ public:
         repaint();
     }
 
+    static bool getNoteFromAtom(pd::Atom const& atom, int& note)
+    {
+        auto const value = atom.getFloat();
+        if (!(value > -1.0f && value < 255.0f))
+            return false;
+
+        note = static_cast<int>(value);
+        return true;
+    }
+
     void receiveNotesOn(SmallArray<pd::Atom> const& atoms, bool const isOn)
     {
         for (int at = 0; at < atoms.size(); at++) {
+            int note = 0;
+            if (!getNoteFromAtom(atoms[at], note))
+                continue;
+
             if (isOn)
-                heldKeys.insert(atoms[at].getFloat() - 12);
+                heldKeys.insert(note - 12);
             else
-                heldKeys.erase(atoms[at].getFloat() - 12);
+                heldKeys.erase(note - 12);
         }
         repaint();
     }
 
     void receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms) override
     {
-        auto elseKeyboard = ptr.get<t_fake_keyboard>();
-
         switch (symbol) {
         case hash("float"): {
-            auto const note = std::clamp<int>(atoms[0].getFloat(), 0, 128);
-            receiveNoteOn(atoms[0].getFloat(), elseKeyboard->x_tgl_notes[note]);
+            int note = 0;
+            if (atoms.empty() || !getNoteFromAtom(atoms[0], note))
+                break;
+
+            if (auto elseKeyboard = ptr.get<t_fake_keyboard>())
+                receiveNoteOn(note, elseKeyboard->x_tgl_notes[note]);
             break;
         }
         case hash("list"): {
-            if (atoms.size() == 2) {
-                receiveNoteOn(atoms[0].getFloat(), atoms[1].getFloat() > 0);
+            int note = 0;
+            if (atoms.size() == 2 && atoms[0].isFloat() && atoms[1].isFloat() && getNoteFromAtom(atoms[0], note)) {
+                receiveNoteOn(note, atoms[1].getFloat() > 0);
             }
             break;
         }
@@ -331,7 +348,8 @@ public:
             break;
         }
         case hash("flush"): {
-            resetToggledKeys();
+            toggledKeys.clear();
+            repaint();
             break;
         }
         default:
@@ -533,15 +551,6 @@ public:
         repaint();
     }
 
-    void resetToggledKeys()
-    {
-        for (auto const key : toggledKeys) {
-            sendNoteOff(key);
-        }
-        toggledKeys.clear();
-        repaint();
-    }
-
     void mouseDrag(MouseEvent const& e) override
     {
         if (!e.mods.isLeftButtonDown())
@@ -602,7 +611,8 @@ public:
         if (auto obj = this->ptr.get<t_fake_keyboard>()) {
             obj->x_tgl_notes[note] = 1;
             outlet_list(obj->x_out, gensym("list"), 2, at.data());
-            if (obj->x_send != gensym("") && obj->x_send->s_thing)
+            // The outlet can free the keyboard, so check the reference again
+            if (obj.get() && obj->x_send != gensym("") && obj->x_send->s_thing)
                 pd_list(obj->x_send->s_thing, gensym("list"), 2, at.data());
         }
     }
@@ -617,7 +627,7 @@ public:
         if (auto obj = this->ptr.get<t_fake_keyboard>()) {
             obj->x_tgl_notes[note] = 0;
             outlet_list(obj->x_out, gensym("list"), 2, at.data());
-            if (obj->x_send != gensym("") && obj->x_send->s_thing)
+            if (obj.get() && obj->x_send != gensym("") && obj->x_send->s_thing)
                 pd_list(obj->x_send->s_thing, gensym("list"), 2, at.data());
         }
     }
