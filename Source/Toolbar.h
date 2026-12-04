@@ -63,6 +63,8 @@ public:
 
         void reset(double const sourceSampleRate, int const numChannels)
         {
+            ScopedLock const lockWrite(writeLock), lockRead(readLock);
+
             // Calculate the number of samples per frame
             maxBuffersPerFrame = 1.0f / 30.0f / (64.f / sourceSampleRate);
 
@@ -76,6 +78,10 @@ public:
 
         void write(AudioBuffer<float> const& samples)
         {
+            ScopedTryLock const lock(writeLock);
+            if (!lock.isLocked())
+                return;
+
             for (int ch = 0; ch < std::min<int>(sampleQueue.size(), samples.getNumChannels()); ch++) {
                 int index = 0;
                 StackArray<float, 64> sampleBuffer;
@@ -94,6 +100,8 @@ public:
 
         SmallArray<float> getPeak()
         {
+            ScopedLock const lock(readLock);
+
             SmallArray<float> peak;
             peak.resize(sampleQueue.size());
 
@@ -122,6 +130,7 @@ public:
         SmallArray<float> lastPeak;
         HeapArray<moodycamel::ReaderWriterQueue<StackArray<float, 64>>> sampleQueue;
         int maxBuffersPerFrame;
+        CriticalSection writeLock, readLock;
     };
 
     AudioPeakMeter peakBuffer;
