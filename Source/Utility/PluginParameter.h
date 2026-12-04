@@ -87,8 +87,9 @@ public:
     void setName(SmallString const& newName)
     {
         StackArray<char, 128> name = { };
-        std::copy_n(newName.data(), newName.length(), name.data());
-        parameterName.store(name);
+        std::copy_n(newName.data(), std::min(newName.length(), name.size() - 1), name.data());
+        SpinLock::ScopedLockType lock(nameLock);
+        parameterName = name;
     }
 
     String getName(int const maximumStringLength) const override
@@ -103,7 +104,10 @@ public:
 
     SmallString getTitle() const
     {
-        return SmallString(parameterName.load().data());
+        nameLock.enter();
+        auto name = parameterName;
+        nameLock.exit();
+        return SmallString(name.data());
     }
 
     void setEnabled(bool const shouldBeEnabled)
@@ -368,7 +372,9 @@ private:
     AtomicValue<float> rangeInterval = 0;
     AtomicValue<float> rangeSkew = 1;
 
-    AtomicValue<StackArray<char, 128>> parameterName;
+    // Not an AtomicValue: std::atomic of this size needs libatomic on Linux
+    StackArray<char, 128> parameterName;
+    SpinLock nameLock;
 
     Mode mode;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PlugDataParameter)

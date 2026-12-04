@@ -278,7 +278,7 @@ jobs:
           curl libcurl-devel wget bzip2 gcc-c++ libXi-devel
           libXcomposite-devel freeglut-devel libXrandr-devel
           libXcursor-devel xz ccache python python3-pip
-          jack-audio-connection-kit-devel libatomic unzip ninja-build
+          jack-audio-connection-kit-devel unzip ninja-build
           fontconfig-devel libxkbcommon-devel wayland-devel libdecor-devel
 
       - name: Install Dependencies (apt)
