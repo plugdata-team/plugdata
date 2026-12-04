@@ -1196,6 +1196,11 @@ void PluginProcessor::sendMidiBuffer(int const device, MidiBuffer const& buffer)
             auto message = event.getMessage();
             auto const channel = message.getChannel() + (device << 4);
 
+            if (message.getRawDataSize() == 1 && message.getRawData()[0] >= 0xf8) {
+                sendSysRealTime(device, message.getRawData()[0]);
+                continue;
+            }
+
             if (message.isNoteOn()) {
                 sendNoteOn(channel, message.getNoteNumber(), message.getVelocity());
             } else if (message.isNoteOff()) {
@@ -1211,12 +1216,8 @@ void PluginProcessor::sendMidiBuffer(int const device, MidiBuffer const& buffer)
             } else if (message.isProgramChange()) {
                 sendProgramChange(channel, message.getProgramChangeNumber());
             } else if (message.isSysEx()) {
-                for (int i = 0; i < message.getSysExDataSize(); ++i) {
-                    sendSysEx(device, message.getSysExData()[i]);
-                }
-            } else if (message.isMidiClock() || message.isMidiStart() || message.isMidiStop() || message.isMidiContinue() || message.isActiveSense() || (message.getRawDataSize() == 1 && message.getRawData()[0] == 0xff)) {
                 for (int i = 0; i < message.getRawDataSize(); ++i) {
-                    sendSysRealTime(device, message.getRawData()[i]);
+                    sendSysEx(device, message.getRawData()[i]);
                 }
             }
 
@@ -1824,6 +1825,12 @@ void PluginProcessor::receivePolyAftertouch(int const channel, int const pitch, 
 
 void PluginProcessor::receiveMidiByte(int const port, int const byte)
 {
+    // Realtime messages are a single byte, and can arrive in the middle of another message
+    if (byte >= 0xf8) {
+        midiDeviceManager.enqueueMidiOutput(port, MidiMessage(byte), audioAdvancement);
+        return;
+    }
+
     auto getMidiMessageLength = [](uint8 statusByte) {
         // Strip channel nibble for channel messages
         auto const type = statusByte & 0xF0;
@@ -1837,6 +1844,8 @@ void PluginProcessor::receiveMidiByte(int const port, int const byte)
         case 0xB0: // Control Change
         case 0xE0: // Pitch Bend
             return 3;
+        case 0xF0: // System common: only timecode, song position and song select carry data
+            return statusByte == 0xF2 ? 3 : statusByte == 0xF1 || statusByte == 0xF3 ? 2 : 1;
         default:
             return 3; // fallback
         }
