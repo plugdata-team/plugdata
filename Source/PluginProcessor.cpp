@@ -2026,8 +2026,8 @@ void PluginProcessor::receiveSysMessage(SmallString const& selector, SmallArray<
 
 void PluginProcessor::addTextToTextEditor(uint64_t const ptr, SmallString const& text)
 {
-    MessageManager::callAsync([this, ptr, editorText = text.toString()] {
-        if (textEditorDialogs.contains(ptr)) {
+    MessageManager::callAsync([_this = juce::WeakReference<pd::Instance>(this), this, ptr, editorText = text.toString()] {
+        if (_this && textEditorDialogs.contains(ptr)) {
             Dialogs::appendTextToTextEditorDialog(textEditorDialogs[ptr].get(), editorText);
         }
     });
@@ -2035,8 +2035,8 @@ void PluginProcessor::addTextToTextEditor(uint64_t const ptr, SmallString const&
 
 void PluginProcessor::clearTextEditor(uint64_t const ptr)
 {
-    MessageManager::callAsync([this, ptr] {
-        if (textEditorDialogs.contains(ptr)) {
+    MessageManager::callAsync([_this = juce::WeakReference<pd::Instance>(this), this, ptr] {
+        if (_this && textEditorDialogs.contains(ptr)) {
             Dialogs::clearTextEditorDialog(textEditorDialogs[ptr].get());
         }
     });
@@ -2051,14 +2051,18 @@ bool PluginProcessor::isTextEditorDialogShown(uint64_t const ptr)
 
 void PluginProcessor::hideTextEditorDialog(uint64_t ptr)
 {
-    MessageManager::callAsync([this, ptr]() {
-        textEditorDialogs.erase(ptr);
+    MessageManager::callAsync([_this = juce::WeakReference<pd::Instance>(this), this, ptr]() {
+        if (_this)
+            textEditorDialogs.erase(ptr);
     });
 }
 
 void PluginProcessor::raiseTextEditorDialog(uint64_t const ptr)
 {
-    MessageManager::callAsync([this, ptr] {
+    MessageManager::callAsync([_this = juce::WeakReference<pd::Instance>(this), this, ptr] {
+        if (!_this)
+            return;
+
         auto const it = textEditorDialogs.find(ptr);
         if (it != textEditorDialogs.end() && it->second) {
             it->second->toFront(true);
@@ -2068,7 +2072,10 @@ void PluginProcessor::raiseTextEditorDialog(uint64_t const ptr)
 
 void PluginProcessor::showTextEditorDialog(uint64_t const ptr, SmallString const& title, std::function<void(String, uint64_t)> save, std::function<void(uint64_t)> close)
 {
-    MessageManager::callAsync([this, ptr, weakRef = pd::WeakReference(reinterpret_cast<t_pd*>(ptr), this), title, save, close]() {
+    MessageManager::callAsync([_this = juce::WeakReference<pd::Instance>(this), this, ptr, weakRef = pd::WeakReference(reinterpret_cast<t_pd*>(ptr), this), title, save, close]() {
+        if (!_this)
+            return;
+
         static std::unique_ptr<Dialog> saveDialog = nullptr;
 
         auto onClose = [this, save, weakRef, title, ptr, close](String const& lastText, bool const hasChanged) {
