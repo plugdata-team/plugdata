@@ -23,6 +23,19 @@ class AtomHelper {
 
     static inline StackArray<int, 8> const atomSizes = { 0, 8, 10, 12, 16, 24, 36 };
 
+    // Like sys_findfont: the largest size that isn't above fontHeight
+    static int getAtomSizeIndex(int const fontHeight)
+    {
+        if (fontHeight <= 0)
+            return 0;
+
+        int idx = 1;
+        while (idx < 6 && fontHeight >= atomSizes[idx + 1])
+            idx++;
+
+        return idx;
+    }
+
     Object* object;
     ObjectBase* gui;
     Canvas* cnv;
@@ -66,8 +79,7 @@ public:
         if (auto atom = ptr.get<t_fake_gatom>()) {
             labelPosition = static_cast<int>(atom->a_wherelabel + 1);
         }
-        int const idx = atomSizes.index_of(getFontHeight());
-        fontSize = idx + 1;
+        fontSize = getAtomSizeIndex(getFontHeight()) + 1;
 
         sendSymbol = getSendSymbol();
         receiveSymbol = getReceiveSymbol();
@@ -192,9 +204,11 @@ public:
 
     int getAtomHeight() const
     {
-        int const idx = getValue<int>(fontSize) - 1;
-        if (idx == 0 && cnv->patch.getPointer()) {
-            return cnv->patch.getPointer()->gl_font + 7;
+        int const idx = std::clamp<int>(getValue<int>(fontSize), 1, 7) - 1;
+        if (idx == 0) {
+            if (auto patch = cnv->patch.getPointer()) {
+                return patch->gl_font + 7;
+            }
         }
         return atomSizes[idx] + 7;
     }
@@ -260,7 +274,9 @@ public:
     {
         int const idx = std::clamp<int>(fontSize.getValue(), 1, 7);
 
-        setFontHeight(atomSizes[idx - 1]);
+        // Don't overwrite a size from the patch that maps to the same index (like 13)
+        if (getAtomSizeIndex(getFontHeight()) != idx - 1)
+            setFontHeight(atomSizes[idx - 1]);
 
         int const fontHeight = getAtomHeight() - 5;
         String const text = getExpandedLabelText();
