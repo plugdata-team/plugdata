@@ -71,8 +71,11 @@ public:
         auto const dim = String(" -dim ") + String(b.getWidth()) + " " + String(b.getHeight());
         auto const type = String(" -type ") + String(filterTypeNames[static_cast<int>(filterType)]);
         auto const buftext = String("bicoeff") + dim + type;
-        auto const* ptr = pd::Interface::checkObject(object->getPointer());
-        binbuf_text(ptr->te_binbuf, buftext.toRawUTF8(), buftext.getNumBytesAsUTF8());
+
+        if (auto gobj = object->gui->ptr.get<t_gobj>()) {
+            if (auto* ptr = pd::Interface::checkObject(gobj.get()))
+                binbuf_text(ptr->te_binbuf, buftext.toRawUTF8(), buftext.getNumBytesAsUTF8());
+        }
     }
 
     bool canResizefilterAmplitude() const
@@ -192,8 +195,14 @@ public:
 
         magnitudePath.clear();
 
-        for (int x = 0; x <= getWidth(); x++) {
-            auto const nn = static_cast<float>(x) / getWidth() * 120.0f + 16.766f;
+        // Pd puts no limit on the width, so limit the number of points
+        constexpr int maxPoints = 4096;
+        auto const width = getWidth();
+        auto const numPoints = std::min(width, maxPoints);
+
+        for (int i = 0; i <= numPoints; i++) {
+            auto const x = numPoints > 0 ? static_cast<float>(i) * width / numPoints : 0.0f;
+            auto const nn = x / width * 120.0f + 16.766f;
             auto const freq = mtof(nn);
             auto const [magnitude, phase] = calcMagnitudePhase(MathConstants<float>::pi * 2.0f * freq / 44100.0f, a1, a2, b0, b1, b2);
 
@@ -201,7 +210,7 @@ public:
                 continue;
             }
 
-            if (x == 0) {
+            if (i == 0) {
                 magnitudePath.startNewSubPath(x, magnitude);
 
             } else {
@@ -633,9 +642,17 @@ public:
 
     void receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms) override
     {
-        std::optional<float> freq = atoms.size() >= 1 ? std::make_optional(atoms[0].getFloat()) : std::nullopt;
-        std::optional<float> q = atoms.size() >= 2 ? std::make_optional(atoms[1].getFloat()) : std::nullopt;
-        std::optional<float> gain = atoms.size() >= 3 ? std::make_optional(atoms[2].getFloat()) : std::nullopt;
+        // Like bicoeff.c, only use the arguments when there are exactly as many as the filter type takes
+        size_t const numParams = symbol == hash("eq") || symbol == hash("lowshelf") || symbol == hash("highshelf") ? 3 : 2;
+        auto const getParam = [&atoms, numParams](size_t const index) -> std::optional<float> {
+            if (atoms.size() != numParams || index >= numParams)
+                return std::nullopt;
+            return atoms[index].getFloat();
+        };
+
+        std::optional<float> freq = getParam(0);
+        std::optional<float> q = getParam(1);
+        std::optional<float> gain = getParam(2);
 
         switch (symbol) {
         case hash("allpass"): {
