@@ -83,6 +83,27 @@ private:
 
         expect(valueChangeCount > 0, "drags must fire onValueChange");
 
+        beginTest("Drag steps");
+
+        // Drags the integer part to each offset in turn without releasing, returns the text shown
+        auto dragText = [&](String const& text, std::initializer_list<int> offsets) {
+            dn.setText(text, dontSendNotification);
+            Point<float> const down(7.0f, 12.0f);
+            dn.mouseDown(makeEvent(&dn, down, down, false));
+            for (int const dy : offsets)
+                dn.mouseDrag(makeEvent(&dn, down.translated(0, dy), down, true));
+            auto const result = dn.getText();
+            dn.mouseUp(makeEvent(&dn, down, down, true));
+            return result;
+        };
+
+        expectEquals(dragText("5.", { 1 }), String("5."), "a click that slips down by a pixel must keep the value");
+        expectEquals(dragText("5.", { -1 }), String("5."), "a click that slips up by a pixel must keep the value");
+        expectEquals(dragText("5.", { 2 }), String("4."), "two pixels down must be one step");
+        expectEquals(dragText("5.", { -2 }), String("6."), "two pixels up must be one step");
+        expectEquals(dragText("5.37", { 1 }), String("5.37"), "a click that slips must keep the lower digits");
+        expectEquals(dragText("5.37", { -2, 0 }), String("5."), "once dragged, the lower digits must be dropped");
+
         beginTest("Text editor: type and commit, type and discard");
 
         // Commit a typed value via the return key. The committed value is

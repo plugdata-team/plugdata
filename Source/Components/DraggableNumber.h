@@ -38,6 +38,7 @@ protected:
     bool isMaxLimited : 1 = false;
     bool resetOnCommandClick : 1 = false;
     bool wasReset : 1 = false;
+    bool wasDragged : 1 = false;
     bool showEllipses : 1 = true;
     double valueToResetTo = 0.0;
     double valueToRevertTo = 0.0;

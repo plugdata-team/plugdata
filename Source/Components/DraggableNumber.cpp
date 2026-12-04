@@ -358,6 +358,7 @@ void DraggableNumber::mouseDown(MouseEvent const& e)
     }
 
     dragValue = currentValue.getDoubleValue();
+    wasDragged = false;
 
     if (dragMode != Regular) {
         decimalDrag = 0;
@@ -604,21 +605,14 @@ void DraggableNumber::mouseDrag(MouseEvent const& e)
         lastLogarithmicDragPosition = e.y;
     } else {
         int const decimal = decimalDrag + e.mods.isShiftDown();
-        double const increment = decimal == 0 ? 1. : 1. / std::pow(10.f, decimal);
-        double const deltaY = (e.y - e.mouseDownPosition.y) * 0.7f;
+        double const scale = std::pow(10.0, decimal);
+        // Whole steps from the click position, so a click that slips by a pixel leaves the value alone
+        double const steps = std::trunc((e.mouseDownPosition.y - e.y) * 0.7f);
+        wasDragged |= steps != 0;
 
-        // truncate value and set
-        double newValue = dragValue + increment * -deltaY;
-
-        if (decimal > 0) {
-            int const sign = newValue > 0 ? 1 : -1;
-            unsigned long long const ui_temp = newValue * std::pow(10.f, decimal) * sign;
-            newValue = static_cast<long double>(ui_temp) / std::pow(10.f, decimal) * sign;
-        } else {
-            newValue = static_cast<int64_t>(newValue);
-        }
-
-        setValue(newValue);
+        // Drop the digits below the dragged one. Nudged, or 0.57 would truncate to 0.56
+        if (wasDragged)
+            setValue((std::trunc(dragValue * scale * (1.0 + 1e-12)) + steps) / scale);
     }
 
     hoveredDecimalPosition = getDraggedNumberBounds(decimalDrag);
@@ -650,12 +644,8 @@ void DraggableNumber::mouseUp(MouseEvent const& e)
     // Show cursor again
     setMouseCursor(MouseCursor::NormalCursor);
 
-    // Reset mouse position to where it was first clicked and disable unbounded movement
+    // Disable unbounded movement, JUCE puts the mouse back on the component
     auto mouseSource = Desktop::getInstance().getMainMouseSource();
-
-#ifndef ENABLE_TESTING
-    mouseSource.setScreenPosition(e.getMouseDownScreenPosition().toFloat());
-#endif
     mouseSource.enableUnboundedMouseMovement(false);
     dragEnd();
 
@@ -773,7 +763,7 @@ void DraggableListNumber::mouseDrag(MouseEvent const& e)
     mouseSource.enableUnboundedMouseMovement(true, false);
 
     double const deltaY = (e.y - e.mouseDownPosition.y) * 0.7;
-    double const increment = e.mods.isShiftDown() ? 0.01 * std::floor(-deltaY) : std::floor(-deltaY);
+    double const increment = e.mods.isShiftDown() ? 0.01 * std::trunc(-deltaY) : std::trunc(-deltaY);
 
     double newValue = dragValue + increment;
 
