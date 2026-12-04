@@ -222,12 +222,8 @@ struct Instance::internal {
     static void instance_multi_list(pd::Instance* ptr, char const* recv, int const argc, t_atom const* argv)
     {
         Message mess { SmallString("list"), SmallString(recv), SmallArray<Atom>(argc) };
-        for (int i = 0; i < argc; ++i) {
-            if (argv[i].a_type == A_FLOAT)
-                mess.list[i] = Atom(atom_getfloat(argv + i));
-            else if (argv[i].a_type == A_SYMBOL)
-                mess.list[i] = Atom(atom_getsymbol(argv + i));
-        }
+        for (int i = 0; i < argc; ++i)
+            mess.list[i] = Atom(argv + i);
 
         ptr->enqueueGuiMessage(mess);
     }
@@ -235,12 +231,8 @@ struct Instance::internal {
     static void instance_multi_message(pd::Instance* ptr, char const* recv, char const* msg, int const argc, t_atom const* argv)
     {
         Message mess { msg, String::fromUTF8(recv), SmallArray<Atom>(argc) };
-        for (int i = 0; i < argc; ++i) {
-            if (argv[i].a_type == A_FLOAT)
-                mess.list[i] = Atom(atom_getfloat(argv + i));
-            else if (argv[i].a_type == A_SYMBOL)
-                mess.list[i] = Atom(atom_getsymbol(argv + i));
-        }
+        for (int i = 0; i < argc; ++i)
+            mess.list[i] = Atom(argv + i);
         ptr->enqueueGuiMessage(mess);
     }
 
@@ -957,10 +949,10 @@ void Instance::sendList(char const* receiver, SmallArray<Atom> const& list) cons
     auto argv = SmallArray<t_atom>(list.size());
     libpd_set_instance(static_cast<t_pdinstance*>(instance));
     for (size_t i = 0; i < list.size(); ++i) {
-        if (list[i].isFloat())
-            libpd_set_float(argv.data() + i, list[i].getFloat());
-        else
+        if (list[i].isSymbol())
             libpd_set_symbol(argv.data() + i, list[i].getSymbol()->s_name);
+        else
+            libpd_set_float(argv.data() + i, list[i].getFloat());
     }
     libpd_list(receiver, static_cast<int>(list.size()), argv.data());
 }
@@ -975,10 +967,10 @@ void Instance::sendTypedMessage(void* object, char const* msg, SmallArray<Atom> 
     auto argv = SmallArray<t_atom>(list.size());
 
     for (size_t i = 0; i < list.size(); ++i) {
-        if (list[i].isFloat())
-            libpd_set_float(argv.data() + i, list[i].getFloat());
-        else
+        if (list[i].isSymbol())
             libpd_set_symbol(argv.data() + i, list[i].getSymbol()->s_name);
+        else
+            libpd_set_float(argv.data() + i, list[i].getFloat());
     }
 
     pd_typedmess(static_cast<t_pd*>(object), generateSymbol(msg), static_cast<int>(list.size()), argv.data());
@@ -995,12 +987,10 @@ void Instance::processSend(dmessage const& mess)
         if (mess.selector == "list") {
             auto argv = SmallArray<t_atom>(mess.list.size());
             for (size_t i = 0; i < mess.list.size(); ++i) {
-                if (mess.list[i].isFloat())
-                    SETFLOAT(argv.data() + i, mess.list[i].getFloat());
-                else if (mess.list[i].isSymbol()) {
+                if (mess.list[i].isSymbol())
                     SETSYMBOL(argv.data() + i, mess.list[i].getSymbol());
-                } else
-                    SETFLOAT(argv.data() + i, 0.0);
+                else
+                    SETFLOAT(argv.data() + i, mess.list[i].getFloat());
             }
             pd_list(obj.get(), generateSymbol("list"), static_cast<int>(mess.list.size()), argv.data());
         } else if (mess.selector == "float" && !mess.list.empty() && mess.list[0].isFloat()) {
