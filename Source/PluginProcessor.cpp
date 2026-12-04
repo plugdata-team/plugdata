@@ -1257,6 +1257,7 @@ void PluginProcessor::getStateInformation(MemoryBlock& destData)
         int splitIndex;
         bool pluginMode;
         int pluginModeScale;
+        bool presentationMode;
     };
     SmallArray<PatchState, 16> patchesToSave;
 
@@ -1265,7 +1266,7 @@ void PluginProcessor::getStateInformation(MemoryBlock& destData)
     for (auto const& patch : patches) {
         // Only top-level patches, don't save subpatches/abstractions
         if (auto* cnv = patch->getRawPointer(); cnv && !cnv->gl_owner)
-            patchesToSave.add({ pd::Interface::getCanvasBinbuf(cnv), patch->getCurrentFile().getFullPathName(), patch->splitViewIndex, patch->openInPluginMode, patch->pluginModeScale });
+            patchesToSave.add({ pd::Interface::getCanvasBinbuf(cnv), patch->getCurrentFile().getFullPathName(), patch->splitViewIndex, patch->openInPluginMode, patch->pluginModeScale, patch->presentationMode });
     }
     unlockAudioThread();
 
@@ -1297,6 +1298,7 @@ void PluginProcessor::getStateInformation(MemoryBlock& destData)
         patchTree->setAttribute("SplitIndex", patch.splitIndex);
         patchTree->setAttribute("PluginMode", patch.pluginMode);
         patchTree->setAttribute("PluginModeScale", patch.pluginModeScale);
+        patchTree->setAttribute("PresentationMode", patch.presentationMode);
 
         patchesTree->addChildElement(patchTree);
     }
@@ -1462,7 +1464,7 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
 
     jassert(xmlState);
 
-    auto openPatch = [this](String const& content, File const& location, bool const pluginMode = false, int const pluginModeScale = 100, int const splitIndex = 0) {
+    auto openPatch = [this](String const& content, File const& location, bool const pluginMode = false, int const pluginModeScale = 100, int const splitIndex = 0, bool const presentationMode = false) {
         // CHANGED IN v0.9.0:
         // We now prefer loading the patch content over the patch file, if possible
         if (content.isNotEmpty()) {
@@ -1479,6 +1481,7 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
             patchPtr->splitViewIndex = splitIndex;
             patchPtr->openInPluginMode = pluginMode;
             patchPtr->pluginModeScale = pluginModeScale;
+            patchPtr->presentationMode = presentationMode;
             if (!locationIsValid || location.getParentDirectory() == File::getSpecialLocation(File::tempDirectory)) {
                 patchPtr->setUntitled();
             } else {
@@ -1492,6 +1495,7 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
             patchPtr->splitViewIndex = splitIndex;
             patchPtr->openInPluginMode = pluginMode;
             patchPtr->pluginModeScale = pluginModeScale;
+            patchPtr->presentationMode = presentationMode;
         }
     };
 
@@ -1505,6 +1509,7 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
                 auto location = p->getStringAttribute("Location");
                 auto const pluginMode = p->getBoolAttribute("PluginMode");
                 auto const pluginModeScale = p->getIntAttribute("PluginModeScale", 100);
+                auto const presentationMode = p->getBoolAttribute("PresentationMode");
 
                 int splitIndex = 0;
                 if (p->hasAttribute("SplitIndex")) {
@@ -1528,7 +1533,7 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
                     }
                 }
 
-                openPatch(content, location, pluginMode, pluginModeScale, splitIndex);
+                openPatch(content, location, pluginMode, pluginModeScale, splitIndex, presentationMode);
             }
         }
         // Otherwise, load from legacy format

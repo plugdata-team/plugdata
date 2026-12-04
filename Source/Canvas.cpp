@@ -311,8 +311,11 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
 
     setWantsKeyboardFocus(true);
 
-    if (!isGraph)
+    if (!isGraph) {
+        presentationMode = patch.presentationMode;
+        connectionLayer.setVisible(!patch.presentationMode);
         presentationMode.addListener(this);
+    }
 
     synchronise();
     handleUpdateNowIfNeeded();
@@ -2606,7 +2609,8 @@ void Canvas::valueChanged(Value& v)
     }
     // Should only get called when the canvas isn't a real graph
     else if (v.refersToSameSourceAs(presentationMode)) {
-        connectionLayer.setVisible(!getValue<bool>(presentationMode));
+        patch.presentationMode = getValue<bool>(presentationMode);
+        connectionLayer.setVisible(!patch.presentationMode);
         deselectAll();
     } else if (v.refersToSameSourceAs(hideNameAndArgs)) {
         if (!patch.getPointer())

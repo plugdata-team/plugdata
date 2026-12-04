@@ -128,6 +128,7 @@ public:
     bool closePatchOnDelete;
 
     bool openInPluginMode = false;
+    bool presentationMode = false;
     int pluginModeScale = 100;
     int splitViewIndex = 0;
     int windowIndex = 0;
