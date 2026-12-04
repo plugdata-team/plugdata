@@ -18,6 +18,7 @@ private:
     int64 baseSeed = 0;
     StringArray symbolPool;
     int numFuzzed = 0;
+    float largestValue = std::numeric_limits<float>::max();
 
     // Set PLUGDATA_FUZZ_SYMBOLS=1 to also fuzz with malformed symbols (empty, very long, or with $ ; , and spaces).
     // Symbols reach file operations ([file mkdir/delete/move], [text write], ...), which resolve relative paths
@@ -74,6 +75,14 @@ private:
         allObjects.removeString("README.deken");
         allObjects.removeString("about.MERDA");
         allObjects.removeString("until"); // A bang loops forever by design
+
+        // Up to 1.3 GB per instance by design
+        if (!fuzzWithExtremeValues())
+            allObjects.removeString("brane.m~");
+
+        // Can build a million objects, more than an ASan build fits in 3 GB
+        if (!fuzzWithExtremeValues())
+            allObjects.removeString("gran.player~");
 
         // Single objects go first (from the back), then the pairs
         HeapArray<StringArray> jobs;
@@ -158,6 +167,9 @@ private:
 
         rng.setSeed(baseSeed ^ jobKey(job).hashCode64());
         symbolPool = { "fuzz-array", "fuzz-tiny" };
+
+        // More than 1024 voices clone too many abstractions for an ASan build's memory limit
+        largestValue = jobKey(job) == "voices~" && !fuzzWithExtremeValues() ? 1024.0f : std::numeric_limits<float>::max();
         StringArray boxes;
         SmallArray<Info const*> infos;
         for (auto const& part : job) {
@@ -489,7 +501,7 @@ private:
         case 4:
             return extremes[rng.nextInt(std::size(extremes))];
         case 0:
-            return special[rng.nextInt(std::size(special))];
+            return std::min(special[rng.nextInt(std::size(special))], largestValue);
         case 1:
             return static_cast<float>(rng.nextInt(300) - 100);
         default:
@@ -503,8 +515,10 @@ private:
             return symbolPool[rng.nextInt(symbolPool.size())];
 
         static String const malformed[] = { "", String::repeatedString("x", 2000), "$1", "$0-x", "a;b", "a,b", "1e5", "-", "a b", String::fromUTF8("\xc3\xbc\xe2\x82\xac") };
-        if (fuzzWithSymbols() && rng.nextInt(3) == 0)
-            return malformed[rng.nextInt(std::size(malformed))];
+        if (fuzzWithSymbols() && rng.nextInt(3) == 0) {
+            auto const& symbol = malformed[rng.nextInt(std::size(malformed))];
+            return symbol == "1e5" && largestValue < 1e5f ? String(largestValue) : symbol; // A box reads "1e5" as a float
+        }
 
         String symbol;
         for (int i = rng.nextInt(12) + 1; --i >= 0;)
