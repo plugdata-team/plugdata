@@ -112,17 +112,15 @@ private:
                 return;
             }
 
-            // Redirect the destination by editing the path label, exactly like
-            // the browse button's callback does; the label's text value refers
-            // to the dialog's destination Value
-            auto* pathLabel = TestHelpers::findLabelContaining(dialog, "recording");
-            expect(pathLabel != nullptr, "the destination path label must be found");
-            if (pathLabel)
-                pathLabel->setText(exportedFile.getFullPathName(), sendNotification);
+            // Redirect the destination the way choosing a file in the browser does
+            auto* pathComponent = TestHelpers::findChildOfType<PropertiesPanel::PathComponent>(dialog);
+            expect(pathComponent != nullptr, "the destination path component must be found");
+            if (pathComponent)
+                pathComponent->setPath(exportedFile.getFullPathName());
 
             auto* exportButton = TestHelpers::findButtonWithText(dialog, "Export");
             expect(exportButton != nullptr, "the export button must be found");
-            if (pathLabel && exportButton)
+            if (pathComponent && exportButton)
                 exportButton->onClick();
 
             // The export runs on a thread; give it time, then verify and cancel

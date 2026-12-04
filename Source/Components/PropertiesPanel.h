@@ -304,6 +304,8 @@ public:
         // In OpenMode, an extension selects files of that type, no extension selects a directory
         PathComponent(String const& propertyName, Value const& value, Mode browseMode, String const& extension = { }, String const& lastFileIdentifier = { });
 
+        void setPath(String const& path) { property = path; }
+
         void valueChanged(Value& v) override;
 
         void browse();
