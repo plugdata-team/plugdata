@@ -392,6 +392,9 @@ String Library::getObjectOrigin(t_gobj* obj)
                 return origin;
             }
         }
+        // Name the folder of a user's abstraction, so it isn't taken for a documented object of the same name
+        if (File(parentPath) != ProjectInfo::appDataDir.getChildFile("Abstractions"))
+            return File(parentPath).getFileName();
     }
 
     if (pdclass->c_externdir) {
