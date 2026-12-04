@@ -88,11 +88,11 @@
       "messages": [
         {
           "type": "bang",
-          "description": "when max is reached (if 'carrybang' is set & counting up)"
+          "description": "when min is reached (if carrybang is set & counting down)"
         },
         {
           "type": "float",
-          "description": "1 at the maximum, 0 at the next round (counting up, carryint)"
+          "description": "1 at the minimum, 0 at the next round (counting down, carryint)"
         }
       ],
       "repeat": false
@@ -101,11 +101,11 @@
       "messages": [
         {
           "type": "bang",
-          "description": "when min is reached (if carrybang is set & counting down)"
+          "description": "when max is reached (if 'carrybang' is set & counting up)"
         },
         {
           "type": "float",
-          "description": "1 at the minimum, 0 at the next round (counting down, carryint)"
+          "description": "1 at the maximum, 0 at the next round (counting up, carryint)"
         }
       ],
       "repeat": false
