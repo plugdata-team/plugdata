@@ -225,7 +225,10 @@ public:
         case hash("set"):
         case hash("list"):
         case hash("symbol"): {
-            input.setText(atoms[0].toString(), dontSendNotification);
+            // Like gatom_set, which stores a non-symbol as "float"
+            if (atoms.empty())
+                break;
+            input.setText(atoms[0].isSymbol() ? atoms[0].toString() : String("float"), dontSendNotification);
             break;
         }
         case hash("float"): {
