@@ -464,7 +464,8 @@ public:
 
 class MouseStateObject final : public ImplementationBase
     , public pd::MessageListener
-    , public MouseListener {
+    , public MouseListener
+    , public Timer {
 
     Point<int> lastPosition;
     Point<int> currentPosition;
@@ -499,18 +500,43 @@ public:
         if (pd->isPerformingGlobalSync)
             return;
 
-        if (hash(symbol->s_name) == hash("bang")) {
-            auto const currentPosition = Desktop::getMousePosition();
-
-            if (auto obj = ptr.get<t_fake_mousestate>()) {
-                outlet_float(obj->x_hposout, currentPosition.x);
-                outlet_float(obj->x_vposout, currentPosition.y);
-                outlet_float(obj->x_hdiffout, currentPosition.x - lastPosition.x);
-                outlet_float(obj->x_vdiffout, currentPosition.y - lastPosition.y);
-
-                lastPosition = currentPosition;
-            }
+        switch (hash(symbol->s_name)) {
+        case hash("poll"):
+            startTimer(50);
+            sendPosition();
+            break;
+        case hash("nopoll"):
+            stopTimer();
+            break;
+        case hash("bang"):
+        case hash("zero"):
+        case hash("reset"):
+            sendPosition();
+            break;
+        default:
+            break;
         }
+    }
+
+    void timerCallback() override
+    {
+        sendPosition(true);
+    }
+
+    // The object applies its own mode, zero point and deltas
+    void sendPosition(bool const onlyIfMoved = false)
+    {
+        auto const position = Desktop::getMousePosition();
+        if (onlyIfMoved && position == lastPosition)
+            return;
+
+        lastPosition = position;
+        auto const mouse = position.toFloat();
+        auto const* window = TopLevelWindow::getActiveTopLevelWindow();
+        auto const origin = window ? window->getScreenPosition().toFloat() : Point<float>();
+
+        if (auto obj = ptr.get<void>())
+            pd->sendDirectMessage(obj.get(), "_getscreenfocused", { mouse.x, mouse.y, origin.x, origin.y });
     }
 };
 
