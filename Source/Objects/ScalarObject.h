@@ -1062,13 +1062,50 @@ public:
 
 struct ScalarObject final : public ObjectBase {
     OwnedArray<Component> templates;
+    SmallArray<void*> drawObjects;
 
     ScalarObject(pd::WeakReference const& obj, Object* object)
         : ObjectBase(obj, object)
     {
         setInterceptsMouseClicks(false, false);
+        updateDrawables();
+    }
 
-        if (auto scalar = obj.get<t_scalar>()) {
+    // Collects the drawing instructions of a template and of its array element templates
+    static void getDrawObjects(t_symbol* templateName, SmallArray<void*>& result)
+    {
+        auto* templ = template_findbyname(templateName);
+        if (!templ)
+            return;
+        if (auto const* templatecanvas = template_findcanvas(templ)) {
+            for (auto* y = templatecanvas->gl_list; y; y = y->g_next) {
+                if (pd_getparentwidget(&y->g_pd)) {
+                    result.add(y);
+                    result.add(y->g_pd);
+                }
+            }
+        }
+        for (int i = 0; i < templ->t_n; i++) {
+            if (templ->t_vec[i].ds_type == DT_ARRAY)
+                getDrawObjects(templ->t_vec[i].ds_arraytemplate, result);
+        }
+    }
+
+    // The drawables point at the template's drawing instructions, so recreate them when those were replaced
+    void createDrawables()
+    {
+        if (auto scalar = ptr.get<t_scalar>()) {
+            SmallArray<void*> current;
+            getDrawObjects(scalar->sc_template, current);
+            if (current == drawObjects)
+                return;
+            drawObjects = current;
+
+            int const drawIndex = templates.isEmpty() ? 0 : cnv->drawables.index_of(dynamic_cast<NVGComponent*>(templates.getFirst()));
+            for (auto* drawable : templates)
+                cnv->drawables.remove_one(dynamic_cast<NVGComponent*>(drawable));
+            templates.clear();
+
             auto* templ = template_findbyname(scalar->sc_template);
             if (!templ)
                 return;
@@ -1103,11 +1140,9 @@ struct ScalarObject final : public ObjectBase {
 
             // TODO: this is very inefficient!
             for (int i = templates.size() - 1; i >= 0; i--) {
-                cnv->drawables.move(cnv->drawables.index_of(dynamic_cast<NVGComponent*>(templates[i])), 0);
+                cnv->drawables.move(cnv->drawables.index_of(dynamic_cast<NVGComponent*>(templates[i])), drawIndex);
             }
         }
-
-        updateDrawables();
     }
 
     void onConstrainerCreate() override
@@ -1136,6 +1171,7 @@ struct ScalarObject final : public ObjectBase {
     void updateDrawables() override
     {
         pd->setThis();
+        createDrawables();
 
         for (auto* drawable : templates) {
             dynamic_cast<DrawableTemplate*>(drawable)->triggerAsyncUpdate();
