@@ -346,6 +346,17 @@ t_gobj* Patch::renameObject(t_object* obj, String const& name)
     StringArray tokens;
     tokens.addTokens(name, false);
 
+    // These names make another kind of box, which Pd can't do by retyping an object
+    if (StringArray { "msg", "comment", "floatbox", "symbolbox", "listbox", "garray", "graph" }.contains(tokens[0])) {
+        int const x = obj->te_xpix, y = obj->te_ypix;
+        startUndoSequence("Retype");
+        removeObjects({ &obj->te_g });
+        finishRemove();
+        auto* newObject = createObject(x, y, name);
+        endUndoSequence("Retype");
+        return newObject;
+    }
+
     ObjectThemeManager::get()->formatObject(tokens);
     String const newName = tokens.joinIntoString(" ");
 
