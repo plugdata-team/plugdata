@@ -211,12 +211,8 @@ private:
         if (toolchainDir.exists())
             toolchainDir.deleteRecursively();
 
-#if JUCE_LINUX || JUCE_WINDOWS
-        int expectedSize = 800 * 1024 * 1024;
-#else
-        int expectedSize = 500 * 1024 * 1024;
-#endif
-        if (!Decompress::extractTarXz(static_cast<uint8_t const*>(mo.getData()), mo.getDataSize(), toolchainDir.getParentDirectory(), expectedSize)) {
+        if (!Decompress::extractTarXz(static_cast<uint8_t const*>(mo.getData()), mo.getDataSize(), toolchainDir.getParentDirectory())) {
+            toolchainDir.deleteRecursively();
             finishInstall("Error: Could not extract downloaded package");
             return;
         }

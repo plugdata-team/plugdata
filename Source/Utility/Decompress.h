@@ -87,7 +87,69 @@ struct Decompress {
         return { path, linkpath };
     }
 
+    struct MemoryReader {
+        uint8_t const* data;
+        size_t size;
+        size_t position = 0;
+
+        size_t read(uint8_t* dest, size_t const n)
+        {
+            auto const count = std::min(n, size - position);
+            std::memcpy(dest, data + position, count);
+            position += count;
+            return count;
+        }
+    };
+
+    struct XzReader {
+        lzma_stream strm = LZMA_STREAM_INIT;
+        bool ok;
+        bool finished = false;
+
+        XzReader(uint8_t const* data, size_t const size)
+        {
+            ok = lzma_stream_decoder(&strm, UINT64_MAX, 0) == LZMA_OK;
+            strm.next_in = data;
+            strm.avail_in = size;
+        }
+
+        ~XzReader()
+        {
+            lzma_end(&strm);
+        }
+
+        size_t read(uint8_t* dest, size_t const n)
+        {
+            strm.next_out = dest;
+            strm.avail_out = n;
+            while (ok && !finished && strm.avail_out > 0) {
+                auto const ret = lzma_code(&strm, LZMA_FINISH);
+                if (ret == LZMA_STREAM_END)
+                    finished = true;
+                else if (ret != LZMA_OK)
+                    ok = false;
+            }
+            return n - strm.avail_out;
+        }
+
+        // Decode the rest of the stream, so damage after the tar's end marker still fails
+        bool finish()
+        {
+            uint8_t buffer[8192];
+            while (ok && !finished)
+                read(buffer, sizeof(buffer));
+            return ok;
+        }
+    };
+
     static bool extractTar(uint8_t const* data, size_t size, File const& destRoot)
+    {
+        MemoryReader reader { data, size };
+        return extractTar(reader, destRoot);
+    }
+
+    template<typename Reader>
+    static bool extractTar(Reader& reader, File const& destRoot)
     {
         // Convert destination root to fs::path
 #if JUCE_WINDOWS
@@ -96,12 +158,35 @@ struct Decompress {
         fs::path destPath(destRoot.getFullPathName().toStdString());
 #endif
 
-        size_t offset = 0;
         std::string longLinkName;         // For GNU tar @@LongLink entries
         std::string paxPath, paxLinkPath; // For Pax extended headers
 
-        while (offset + 512 <= size) {
-            uint8_t const* header = data + offset;
+        uint8_t header[512];
+        HeapArray<uint8_t> buffer(64 * 1024);
+
+        auto const readString = [&reader](std::string& dest, size_t const size) {
+            dest.resize(size);
+            return reader.read(reinterpret_cast<uint8_t*>(dest.data()), size) == size;
+        };
+        auto const skip = [&reader, &buffer](size_t size) {
+            while (size > 0) {
+                auto const chunk = std::min(size, buffer.size());
+                if (reader.read(buffer.data(), chunk) != chunk)
+                    return false;
+                size -= chunk;
+            }
+            return true;
+        };
+        auto const paddingFor = [](size_t const fileSize) { return ((fileSize + 511) & ~static_cast<size_t>(511)) - fileSize; };
+        size_t constexpr maxMetadataSize = 16 * 1024 * 1024;
+        // Octal fields aren't necessarily null-terminated
+        auto const parseOctal = [&header](size_t const offset, size_t const length) {
+            char field[13] = {};
+            std::memcpy(field, header + offset, std::min(length, sizeof(field) - 1));
+            return std::strtoull(field, nullptr, 8);
+        };
+
+        while (reader.read(header, 512) == 512) {
             if (header[0] == '\0')
                 break; // End of archive
 
@@ -153,8 +238,7 @@ struct Decompress {
 #if !JUCE_WINDOWS
             // Get file permissions
             auto permissions = fs::perms::none;
-            mode_t mode = static_cast<mode_t>(
-                std::strtoul(reinterpret_cast<char const*>(header + 100), nullptr, 8));
+            mode_t mode = static_cast<mode_t>(parseOctal(100, 8));
 
             // Convert mode to fs::perms
             if (mode & 0400)
@@ -177,7 +261,7 @@ struct Decompress {
                 permissions |= fs::perms::others_exec;
 #endif
             // Get file size (octal)
-            size_t fileSize = std::strtoull(reinterpret_cast<char const*>(header + 124), nullptr, 8);
+            size_t fileSize = parseOctal(124, 12);
 
             // Determine type
             char typeFlag = header[156];
@@ -185,32 +269,28 @@ struct Decompress {
             // Handle GNU tar long link entries
             if (typeFlag == 'L') {
                 // This is a @@LongLink entry - read the long filename
-                size_t fileOffset = offset + 512;
-                if (fileOffset + fileSize <= size) {
-                    longLinkName.assign(reinterpret_cast<char const*>(data + fileOffset), fileSize);
-                    // Remove null terminator if present
-                    if (!longLinkName.empty() && longLinkName.back() == '\0') {
-                        longLinkName.pop_back();
-                    }
+                if (fileSize > maxMetadataSize)
+                    return false;
+                if (!readString(longLinkName, fileSize) || !skip(paddingFor(fileSize)))
+                    break;
+                // Remove null terminator if present
+                if (!longLinkName.empty() && longLinkName.back() == '\0') {
+                    longLinkName.pop_back();
                 }
-                // Skip this entry and continue
-                size_t totalEntrySize = 512 + ((fileSize + 511) & ~511);
-                offset += totalEntrySize;
                 continue;
             }
 
             // Handle PaxHeaders (POSIX extended headers)
             if (typeFlag == 'x' || name.find("PaxHeaders.") == 0) {
                 // Parse path and linkpath from Pax header
-                size_t fileOffset = offset + 512;
-                if (fileOffset + fileSize <= size) {
-                    auto [path, linkpath] = parsePaxPathAndLink(data + fileOffset, fileSize);
-                    paxPath = path;
-                    paxLinkPath = linkpath;
-                }
-                // Skip this entry and continue
-                size_t totalEntrySize = 512 + ((fileSize + 511) & ~511);
-                offset += totalEntrySize;
+                if (fileSize > maxMetadataSize)
+                    return false;
+                std::string paxData;
+                if (!readString(paxData, fileSize) || !skip(paddingFor(fileSize)))
+                    break;
+                auto [path, linkpath] = parsePaxPathAndLink(reinterpret_cast<uint8_t const*>(paxData.data()), paxData.size());
+                paxPath = path;
+                paxLinkPath = linkpath;
                 continue;
             }
 
@@ -220,6 +300,7 @@ struct Decompress {
             fs::path outPath = destPath / name;
 #endif
 
+            size_t dataRead = 0;
             try {
                 if (typeFlag == '5') {
                     // Directory
@@ -229,14 +310,6 @@ struct Decompress {
 #endif
                 } else if (typeFlag == '0' || typeFlag == '\0') {
                     // Regular file
-                    size_t fileOffset = offset + 512;
-
-                    // Reject entries whose declared size extends past the end of
-                    // the archive, so corrupt headers can't make us read out of bounds
-                    if (fileSize > size - fileOffset) {
-                        return false;
-                    }
-
                     fs::create_directories(outPath.parent_path());
 
                     std::ofstream out(outPath, std::ios::binary);
@@ -244,12 +317,17 @@ struct Decompress {
                         return false;
                     }
 
-                    out.write(reinterpret_cast<char const*>(data + fileOffset), fileSize);
+                    while (dataRead < fileSize) {
+                        auto const chunk = std::min(fileSize - dataRead, buffer.size());
+                        auto const count = reader.read(buffer.data(), chunk);
+                        out.write(reinterpret_cast<char const*>(buffer.data()), count);
+                        dataRead += count;
 
-                    if (!out.good()) {
-                        out.close();
-                        fs::remove(outPath); // cleanup partial file
-                        return false;
+                        if (count < chunk || !out.good()) {
+                            out.close();
+                            fs::remove(outPath); // cleanup partial file
+                            return false;
+                        }
                     }
                     out.close();
 
@@ -304,24 +382,15 @@ struct Decompress {
             // Clear pax linkpath after use (path is already cleared above)
             paxLinkPath.clear();
 
-            size_t totalEntrySize = 512 + ((fileSize + 511) & ~511); // pad to next 512
-            offset += totalEntrySize;
+            if (!skip(fileSize - dataRead + paddingFor(fileSize)))
+                break;
         }
         return true;
     }
 
-    static bool extractTarXz(uint8_t const* data, int const dataSize, File const& destRoot, int const expectedSize = 0)
+    static bool extractTarXz(uint8_t const* data, int const dataSize, File const& destRoot)
     {
-        HeapArray<uint8_t> decompressedData;
-        if (expectedSize > 0) {
-            decompressedData.reserve(expectedSize);
-        }
-        // First decompress the XZ data
-        if (!extractXz(data, dataSize, decompressedData)) {
-            return false;
-        }
-
-        // Then extract the TAR archive
-        return extractTar(decompressedData.data(), decompressedData.size(), destRoot);
+        XzReader reader(data, dataSize);
+        return extractTar(reader, destRoot) && reader.finish();
     }
 };
