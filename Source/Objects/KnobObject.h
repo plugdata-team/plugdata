@@ -406,6 +406,7 @@ class KnobObject final : public ObjectBase {
     String typeBuffer;
 
     bool locked;
+    static inline bool focusChangeFromPd = false;
     float value = 0.0f;
 
 public:
@@ -854,11 +855,12 @@ public:
         }
         case hash("active"): {
             if (atoms.size() >= 1 && atoms[0].isFloat()) {
-                if (atoms[0].getFloat()) {
+                // knob_active() sends -active itself, and doesn't deactivate other knobs
+                ScopedValueSetter<bool> const fromPd(focusChangeFromPd, true);
+                if (atoms[0].getFloat())
                     grabKeyboardFocus();
-                } else {
+                else if (hasKeyboardFocus(true))
                     cnv->grabKeyboardFocus();
-                }
             }
             break;
         }
@@ -1382,7 +1384,7 @@ public:
 
     void focusGained(FocusChangeType cause) override
     {
-        if (locked)
+        if (locked && !focusChangeFromPd)
             sendToSuffix("-active", 1.0f);
         updateLabel();
     }
@@ -1390,7 +1392,7 @@ public:
     void focusLost(FocusChangeType cause) override
     {
         typeBuffer = "";
-        if (locked)
+        if (locked && !focusChangeFromPd)
             sendToSuffix("-active", 0.0f);
         updateLabel();
     }
