@@ -85,13 +85,10 @@ public:
                 auto const colour = "#FF" + atom.toString().fromFirstOccurrenceOf("#", false, false);
                 gui->setParameterExcludingListener(targetValue, colourToVar(Colour::fromString(colour)));
             } else {
-                int iemcolor = atom.getFloat();
+                int iemcolor = floatToInt(atom.getFloat());
 
                 if (iemcolor >= 0) {
-                    while (iemcolor >= IEM_GUI_MAX_COLOR)
-                        iemcolor -= IEM_GUI_MAX_COLOR;
-                    while (iemcolor < 0)
-                        iemcolor += IEM_GUI_MAX_COLOR;
+                    iemcolor %= IEM_GUI_MAX_COLOR;
 
                     iemcolor = iemgui_color_hex[iemcolor];
                 } else
@@ -103,13 +100,17 @@ public:
         };
         switch (symbol) {
         case hash("send"): {
-            if (atoms.size() >= 1)
+            if (atoms.empty())
+                gui->setParameterExcludingListener(sendSymbol, String());
+            else if (atoms[0].isSymbol())
                 gui->setParameterExcludingListener(sendSymbol, atoms[0].toString());
             object->updateIolets();
             return true;
         }
         case hash("receive"): {
-            if (atoms.size() >= 1)
+            if (atoms.empty())
+                gui->setParameterExcludingListener(receiveSymbol, String());
+            else if (atoms[0].isSymbol())
                 gui->setParameterExcludingListener(receiveSymbol, atoms[0].toString());
             object->updateIolets();
             return true;
@@ -133,24 +134,20 @@ public:
             return true;
         }
         case hash("label"): {
-            if (atoms.size() >= 1 && atoms[0].isSymbol()) {
-                gui->setParameterExcludingListener(labelText, atoms[0].toString());
+            if (atoms.empty() || atoms[0].isSymbol()) {
+                gui->setParameterExcludingListener(labelText, atoms.empty() ? String() : atoms[0].toString());
                 gui->updateLabel();
             }
             return true;
         }
         case hash("label_pos"): {
-            if (atoms.size() >= 2) {
-                gui->setParameterExcludingListener(labelPosition, VarArray { var(atoms[0].getFloat()), var(atoms[1].getFloat()) });
-                gui->updateLabel();
-            }
+            gui->setParameterExcludingListener(labelPosition, VarArray { var(getIntArg(atoms, 0)), var(getIntArg(atoms, 1)) });
+            gui->updateLabel();
             return true;
         }
         case hash("label_font"): {
-            if (atoms.size() >= 2) {
-                gui->setParameterExcludingListener(labelHeight, static_cast<int>(atoms[1].getFloat()));
-                gui->updateLabel();
-            }
+            gui->setParameterExcludingListener(labelHeight, std::max(getIntArg(atoms, 1), 4));
+            gui->updateLabel();
             return true;
         }
         case hash("vis_size"): {
@@ -160,7 +157,7 @@ public:
             return true;
         }
         case hash("init"): {
-            if (atoms.size() >= 1)
+            if (atoms.size() >= 1 && atoms[0].isFloat())
                 gui->setParameterExcludingListener(initialise, static_cast<bool>(atoms[0].getFloat()));
             return true;
         }
@@ -169,6 +166,23 @@ public:
         }
 
         return false;
+    }
+
+    // Like (int)atom_getfloatarg()
+    static int getIntArg(SmallArray<pd::Atom> const& atoms, size_t const index)
+    {
+        if (index >= atoms.size() || !atoms[index].isFloat())
+            return 0;
+
+        return floatToInt(atoms[index].getFloat());
+    }
+
+    static int floatToInt(float const value)
+    {
+        if (std::isnan(value))
+            return 0;
+
+        return static_cast<int>(jlimit<double>(std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), value));
     }
 
     void valueChanged(Value const& v)

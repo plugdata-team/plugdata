@@ -177,7 +177,7 @@ public:
 };
 
 class SliderObject final : public ObjectBase {
-    bool isVertical;
+    bool isVertical = false;
     Value isLogarithmic = SynchronousValue(var(false));
 
     ReversibleSlider slider;
@@ -328,8 +328,11 @@ public:
         case hash("float"):
         case hash("list"):
         case hash("set"): {
-            value = atoms[0].getFloat();
-            slider.setCurrentValue(value);
+            if (atoms.size() >= 1 && atoms[0].isFloat()) {
+                auto const newValue = atoms[0].getFloat();
+                value = std::isfinite(newValue) ? newValue : 0.0f;
+                slider.setCurrentValue(value);
+            }
             break;
         }
         case hash("lin"):
@@ -339,7 +342,7 @@ public:
             break;
         }
         case hash("steady"): {
-            if (atoms.size() >= 1) {
+            if (atoms.size() >= 1 && atoms[0].isFloat()) {
                 bool const steady = atoms[0].getFloat();
                 setParameterExcludingListener(steadyOnClick, steady);
                 slider.setSliderSnapsToMousePosition(!steady);
@@ -347,8 +350,9 @@ public:
             break;
         }
         case hash("orientation"): {
-            if (atoms.size() >= 1) {
-                isVertical = static_cast<bool>(atoms[0].getFloat());
+            if (atoms.size() >= 1 && atoms[0].isFloat()) {
+                if (auto obj = ptr.get<t_slider>())
+                    isVertical = obj->x_orientation;
                 slider.setOrientation(isVertical);
                 updateAspectRatio();
                 object->updateBounds();
