@@ -287,7 +287,13 @@ public:
             else if (nbx->x_gui.x_fsf.x_font_style == 2)
                 f = 25;
 
-            return -(18.0f * (8.0f + nbx->x_gui.x_h - 2 * width)) / (nbx->x_gui.x_fontsize * f) + 1;
+            auto const numWidth = -(18.0f * (8.0f + nbx->x_gui.x_h - 2 * width)) / (nbx->x_gui.x_fontsize * f) + 1;
+
+            // Pd keeps x_numwidth at MINDIGITS (1) or more
+            if (!(numWidth >= 1.0f))
+                return 1;
+
+            return static_cast<int>(std::min<double>(numWidth, std::numeric_limits<int>::max()));
         }
         return 1;
     }
