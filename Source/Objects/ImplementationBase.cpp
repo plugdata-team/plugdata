@@ -44,8 +44,15 @@ Canvas* ImplementationBase::getMainCanvas(t_canvas const* patchPtr, bool const a
 
     for (auto* editor : editors) {
         if (editor->pluginMode) {
+            // Another window can be in plugin mode too, so only take this one for patches inside it
             if (auto* cnv = editor->pluginMode->getCanvas()) {
-                return cnv;
+                pd->lockAudioThread();
+                auto const* owner = patchPtr;
+                while (owner && owner != cnv->patch.getUncheckedPointer())
+                    owner = owner->gl_owner;
+                pd->unlockAudioThread();
+                if (owner)
+                    return cnv;
             }
         }
         for (auto* cnv : editor->getCanvases()) {
