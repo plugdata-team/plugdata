@@ -739,6 +739,10 @@ public:
         input.onTextChange = [this] {
             updateResults(input.getText());
         };
+        input.onReturnKey = [this] {
+            if (isPositiveAndBelow(listBox.getSelectedRow(), searchResult.size()))
+                returnKeyCallback(searchResult[listBox.getSelectedRow()]);
+        };
 
         addAndMakeVisible(listBox);
         addAndMakeVisible(input);
@@ -790,10 +794,11 @@ public:
         g.fillRoundedRectangle(getLocalBounds().withTrimmedTop(42).removeFromLeft(getWidth() - 260).toFloat(), Corners::windowCornerRadius);
     }
 
-    void startSearching()
+    void startSearching(String const& text = {})
     {
         setVisible(true);
         input.grabKeyboardFocus();
+        input.insertTextAtCaret(text);
     }
 
     void stopSearching()
@@ -902,6 +907,7 @@ public:
     }
 
     std::function<void(String const&)> changeCallback;
+    std::function<void(String const&)> returnKeyCallback;
 
 private:
     pd::Library& library;
@@ -957,6 +963,13 @@ public:
         objectSearch.changeCallback = [this](String const& object) {
             objectViewer.showObject(object);
         };
+
+        objectSearch.returnKeyCallback = [this](String const& object) {
+            ObjectDragAndDrop::attachToMouse(editor, ObjectThemeManager::get()->getCompleteFormat(object));
+            dismiss(false);
+        };
+
+        setWantsKeyboardFocus(true);
 
         objectsList.showObjects(library.getAllObjects());
 
@@ -1031,6 +1044,24 @@ public:
                 }
             });
         }
+    }
+
+    void parentHierarchyChanged() override
+    {
+        if (isShowing())
+            grabKeyboardFocus();
+    }
+
+    // Typing anywhere in the browser starts a search
+    bool keyPressed(KeyPress const& key) override
+    {
+        auto const character = key.getTextCharacter();
+        if (searchButton.getToggleState() || key.getModifiers().isCommandDown() || character <= ' ' || character >= 127)
+            return false;
+
+        searchButton.setToggleState(true, dontSendNotification);
+        objectSearch.startSearching(String::charToString(character));
+        return true;
     }
 
     void resized() override
