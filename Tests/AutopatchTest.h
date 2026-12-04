@@ -144,9 +144,10 @@ private:
         cases.add({ name, patch, std::move(action), std::move(expected) });
     }
 
+    // JUCE can run an overdue timer before callAsyncs posted earlier
     void after(std::function<void()> fn)
     {
-        Timer::callAfterDelay(150, std::move(fn));
+        Timer::callAfterDelay(150, [fn = std::move(fn)] { MessageManager::callAsync(fn); });
     }
 
     void runCase(int const index)
