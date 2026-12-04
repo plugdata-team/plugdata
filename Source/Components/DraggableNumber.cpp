@@ -357,7 +357,7 @@ void DraggableNumber::mouseDown(MouseEvent const& e)
         }
     }
 
-    dragValue = currentValue.getDoubleValue();
+    dragValue = limitValue(currentValue.getDoubleValue());
     wasDragged = false;
 
     if (dragMode != Regular) {
