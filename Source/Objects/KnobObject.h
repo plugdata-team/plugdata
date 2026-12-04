@@ -368,6 +368,7 @@ class KnobObject final : public ObjectBase {
     Value max = SynchronousValue(0.0f);
 
     Value initialValue = SynchronousValue();
+    Value loadbang = SynchronousValue();
     Value circular = SynchronousValue();
     Value showTicks = SynchronousValue();
     Value steps = SynchronousValue();
@@ -435,7 +436,8 @@ public:
         objectParameters.addParamFloat("Minimum", cGeneral, &min, 0.0f);
         objectParameters.addParamFloat("Maximum", cGeneral, &max, 127.0f);
         objectParameters.addParamFloat("Initial value", cGeneral, &initialValue, 0.0f);
-        objectParameters.addParamInt("Angular range", cGeneral, &angularRange, 270, true, 0, 360);
+        objectParameters.addParamBool("Loadbang", cGeneral, &loadbang, { "No", "Yes" }, 1);
+        objectParameters.addParamInt("Angular range", cGeneral, &angularRange, 320, true, 0, 360);
         objectParameters.addParamInt("Angular offset", cGeneral, &angularOffset, 0, true, 0, 360);
         objectParameters.addParamFloat("Arc start", cGeneral, &arcStart, 0.0f);
         objectParameters.addParamCombo("Log mode", cGeneral, &logMode, { "Linear", "Logarithmic", "Exponential" }, 0);
@@ -580,6 +582,7 @@ public:
 
         if (auto knb = ptr.get<t_fake_knob>()) {
             initialValue = knb->x_load;
+            loadbang = knb->x_lb;
             steps = knb->x_steps;
             showTicks = knb->x_ticks;
             angularRange = knb->x_angle_range;
@@ -801,6 +804,11 @@ public:
                 setParameterExcludingListener(initialValue, knb->x_load);
                 knob.setValue(getValue());
             }
+            break;
+        }
+        case hash("lb"): {
+            if (atoms.size() > 0 && atoms[0].isFloat())
+                setParameterExcludingListener(loadbang, atoms[0].getFloat());
             break;
         }
         case hash("square"): {
@@ -1229,6 +1237,9 @@ public:
             updateArcStart();
             if (auto knb = ptr.get<t_fake_knob>())
                 knb->x_load = ::getValue<float>(initialValue);
+        } else if (value.refersToSameSourceAs(loadbang)) {
+            if (auto knb = ptr.get<t_fake_knob>())
+                knb->x_lb = ::getValue<bool>(loadbang);
         } else if (value.refersToSameSourceAs(circular)) {
             auto const mode = ::getValue<int>(circular);
             knob.setCircular(mode);
