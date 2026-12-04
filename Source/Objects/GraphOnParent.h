@@ -121,73 +121,47 @@ public:
         }
     }
 
+    // Like graph_vis(): every tick at point + i * inc between the bounds, big ones where i is a multiple of ticksPerBig
+    template<typename DrawTick>
+    static void forEachTick(int const ticksPerBig, float const point, float const inc, float const bound1, float const bound2, DrawTick const& drawTick)
+    {
+        if (!ticksPerBig || !(inc > 0.0f) || bound1 == bound2 || !std::isfinite(inc) || !std::isfinite(point) || !std::isfinite(bound1) || !std::isfinite(bound2))
+            return;
+
+        // Ticks denser than pixels would only fill the border
+        constexpr double maxTicks = 4096;
+        auto const first = std::ceil((std::min(bound1, bound2) - static_cast<double>(point)) / inc - 1e-6);
+        auto const count = std::floor((std::max(bound1, bound2) - static_cast<double>(point)) / inc + 1e-6) - first + 1;
+        if (!(count > 0 && count <= maxTicks))
+            return;
+
+        for (int k = 0; k < count; k++) {
+            auto const i = first + k;
+            drawTick(static_cast<float>(point + i * inc), std::fmod(i, ticksPerBig) != 0.0 ? 2 : 4);
+        }
+    }
+
     void render(NVGcontext* nvg, Rectangle<float> const b) const
     {
         t_float const y1 = b.getY(), y2 = b.getBottom(), x1 = b.getX(), x2 = b.getRight();
+        auto const drawLine = [nvg](float const fromX, float const fromY, float const toX, float const toY) {
+            nanovg::nvgBeginPath(nvg);
+            nanovg::nvgMoveTo(nvg, fromX, fromY);
+            nanovg::nvgLineTo(nvg, toX, toY);
+            nanovg::nvgStroke(nvg);
+        };
 
-        if (xTicksPerBig) {
-            t_float f = xTickPoint;
-            for (int i = 0; f < 0.99f * gl_x2 + 0.01f * gl_x1; i++, f += xTickInc) {
-                auto const xpos = jmap<float>(f, gl_x2, gl_x1, x1, x2);
-                int const tickpix = i % xTicksPerBig ? 2 : 4;
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgMoveTo(nvg, xpos, y2);
-                nanovg::nvgLineTo(nvg, xpos, y2 - tickpix);
-                nanovg::nvgStroke(nvg);
+        forEachTick(xTicksPerBig, xTickPoint, xTickInc, gl_x1, gl_x2, [&](float const f, int const tickpix) {
+            auto const xpos = jmap<float>(f, gl_x1, gl_x2, x1, x2);
+            drawLine(xpos, y2, xpos, y2 - tickpix);
+            drawLine(xpos, y1, xpos, y1 + tickpix);
+        });
 
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgMoveTo(nvg, xpos, y1);
-                nanovg::nvgLineTo(nvg, xpos, y1 + tickpix);
-                nanovg::nvgStroke(nvg);
-            }
-
-            f = xTickPoint - xTickInc;
-            for (int i = 1; f > 0.99f * gl_x1 + 0.01f * gl_x2; i++, f -= xTickInc) {
-                auto const xpos = jmap<float>(f, gl_x2, gl_x1, x1, x2);
-                int const tickpix = i % xTicksPerBig ? 2 : 4;
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgMoveTo(nvg, xpos, y2);
-                nanovg::nvgLineTo(nvg, xpos, y2 - tickpix);
-                nanovg::nvgStroke(nvg);
-
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgMoveTo(nvg, xpos, y1);
-                nanovg::nvgLineTo(nvg, xpos, y1 + tickpix);
-                nanovg::nvgStroke(nvg);
-            }
-        }
-
-        if (yTicksPerBig) {
-            t_float f = yTickPoint;
-            for (int i = 0; f < 0.99f * gl_y1 + 0.01f * gl_y2; i++, f += yTickInc) {
-                auto const ypos = jmap<float>(f, gl_y2, gl_y1, y1, y2);
-                int const tickpix = i % yTicksPerBig ? 2 : 4;
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgMoveTo(nvg, x1, ypos);
-                nanovg::nvgLineTo(nvg, x1 + tickpix, ypos);
-                nanovg::nvgStroke(nvg);
-
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgMoveTo(nvg, x2, ypos);
-                nanovg::nvgLineTo(nvg, x2 - tickpix, ypos);
-                nanovg::nvgStroke(nvg);
-            }
-
-            f = yTickPoint - yTickInc;
-            for (int i = 1; f > 0.99f * gl_y2 + 0.01f * gl_y1; i++, f -= yTickInc) {
-                auto const ypos = jmap<float>(f, gl_y2, gl_y1, y1, y2);
-                int const tickpix = i % yTicksPerBig ? 2 : 4;
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgMoveTo(nvg, x1, ypos);
-                nanovg::nvgLineTo(nvg, x1 + tickpix, ypos);
-                nanovg::nvgStroke(nvg);
-
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgMoveTo(nvg, x2, ypos);
-                nanovg::nvgLineTo(nvg, x2 - tickpix, ypos);
-                nanovg::nvgStroke(nvg);
-            }
-        }
+        forEachTick(yTicksPerBig, yTickPoint, yTickInc, gl_y1, gl_y2, [&](float const f, int const tickpix) {
+            auto const ypos = jmap<float>(f, gl_y1, gl_y2, y1, y2);
+            drawLine(x1, ypos, x1 + tickpix, ypos);
+            drawLine(x2, ypos, x2 - tickpix, ypos);
+        });
     }
 };
 
@@ -322,12 +296,12 @@ public:
         }
         case hash("coords"): {
             Rectangle<int> bounds;
-            if (auto gobj = ptr.get<t_gobj>()) {
+            if (auto glist = ptr.get<t_glist>()) {
                 auto* patch = cnv->patch.getRawPointer();
 
                 int x = 0, y = 0, w = 0, h = 0;
-                pd::Interface::getObjectBounds(patch, gobj.get(), &x, &y, &w, &h);
-                bounds = Rectangle<int>(x, y, atoms[4].getFloat() + 1, atoms[5].getFloat() + 1);
+                pd::Interface::getObjectBounds(patch, glist.cast<t_gobj>(), &x, &y, &w, &h);
+                bounds = Rectangle<int>(x, y, glist->gl_pixwidth + 1, glist->gl_pixheight + 1);
             }
             update();
             object->setObjectBounds(bounds);
