@@ -122,6 +122,8 @@ private:
         auto& parameters = *self->parameters;
         auto const label = atoms[0].toString();
         auto const method = atoms[1].toString();
+        // Lua's default range is +-1e36, which doesn't fit in an int
+        auto const toInt = [](float const f) { return std::isnan(f) ? 0 : static_cast<int>(jlimit<double>(std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), f)); };
 
         if (symbol == hash("add_check_property")) {
             auto const init = var(atoms[2].getFloat() != 0.0f);
@@ -134,9 +136,7 @@ private:
             auto const init = Colour::fromString("ff" + atoms[2].toString().fromFirstOccurrenceOf("#", false, false));
             parameters.addParamColour(label, category, self->nextValue(tColour, method, colourToVar(init)), init.toString());
         } else if (symbol == hash("add_int_property") && atoms.size() >= 5) {
-            // Lua's default range is +-1e36, which doesn't fit in an int
-            auto const toInt = [](float const f) { return static_cast<int>(jlimit<double>(std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), f)); };
-            auto const init = var(static_cast<int>(atoms[2].getFloat()));
+            auto const init = var(toInt(atoms[2].getFloat()));
             parameters.addParamInt(label, category, self->nextValue(tInt, method, init), init, true, toInt(atoms[3].getFloat()), toInt(atoms[4].getFloat()));
         } else if (symbol == hash("add_float_property") && atoms.size() >= 5) {
             auto const init = var(atoms[2].getFloat());
@@ -146,7 +146,7 @@ private:
             for (int i = 3; i < atoms.size(); i++) {
                 options.add(atoms[i].toString());
             }
-            auto const init = var(static_cast<int>(atoms[2].getFloat()));
+            auto const init = var(toInt(atoms[2].getFloat()));
             parameters.addParamCombo(label, category, self->nextValue(tCombo, method, init), options, init);
         }
     }
@@ -516,6 +516,8 @@ public:
 
             nanovg::nvgRestore(nvg);
         }
+
+        nsvgDelete(svg);
     }
 
     void handleGuiMessage(NVGcontext* nvg, int const layer, t_symbol* sym, int const argc, t_atom* argv)
@@ -544,7 +546,8 @@ public:
         switch (hashsym) {
         case hash("lua_set_color"): {
             if (argc == 1) {
-                int const colourID = std::min<int>(atom_getfloat(argv), 2);
+                float const id = atom_getfloat(argv);
+                int const colourID = std::isnan(id) ? 0 : static_cast<int>(jlimit(0.0f, 2.0f, id));
 
                 currentColour = StackArray<Colour, 3> { colours.guiObjectBackgroundColour,
                     colours.canvasTextColour,
@@ -553,11 +556,13 @@ public:
                 nanovg::nvgStrokeColor(nvg, nvgColour(currentColour));
             }
             if (argc >= 3) {
-                Colour const color(static_cast<uint8>(atom_getfloat(argv)),
-                    static_cast<uint8>(atom_getfloat(argv + 1)),
-                    static_cast<uint8>(atom_getfloat(argv + 2)));
+                // Clamped to 0 - max, NaN becomes 0
+                auto const channel = [argv](int const i, float const max) { auto const f = atom_getfloat(argv + i); return f > 0.0f ? std::min(f, max) : 0.0f; };
+                Colour const color(static_cast<uint8>(channel(0, 255.0f)),
+                    static_cast<uint8>(channel(1, 255.0f)),
+                    static_cast<uint8>(channel(2, 255.0f)));
 
-                currentColour = color.withAlpha(argc >= 4 ? atom_getfloat(argv + 3) : 1.0f);
+                currentColour = color.withAlpha(argc >= 4 ? channel(3, 1.0f) : 1.0f);
                 nanovg::nvgFillColor(nvg, nvgColour(currentColour));
                 nanovg::nvgStrokeColor(nvg, nvgColour(currentColour));
             }
@@ -569,7 +574,7 @@ public:
                 float const y1 = atom_getfloat(argv + 1);
                 float const x2 = atom_getfloat(argv + 2);
                 float const y2 = atom_getfloat(argv + 3);
-                float const lineThickness = atom_getfloat(argv + 4);
+                float const lineThickness = argc >= 5 ? atom_getfloat(argv + 4) : 1.0f;
 
                 nanovg::nvgStrokeWidth(nvg, lineThickness);
                 nanovg::nvgBeginPath(nvg);
@@ -580,7 +585,7 @@ public:
             break;
         }
         case hash("lua_fill_ellipse"): {
-            if (argc >= 3) {
+            if (argc >= 4) {
                 float const x = atom_getfloat(argv);
                 float const y = atom_getfloat(argv + 1);
                 float const w = atom_getfloat(argv + 2);
@@ -598,7 +603,7 @@ public:
                 float const y = atom_getfloat(argv + 1);
                 float const w = atom_getfloat(argv + 2);
                 float const h = atom_getfloat(argv + 3);
-                float const lineThickness = atom_getfloat(argv + 4);
+                float const lineThickness = argc >= 5 ? atom_getfloat(argv + 4) : 1.0f;
 
                 nanovg::nvgStrokeWidth(nvg, lineThickness);
                 nanovg::nvgBeginPath(nvg);
@@ -632,7 +637,7 @@ public:
             break;
         }
         case hash("lua_fill_rounded_rect"): {
-            if (argc >= 4) {
+            if (argc >= 5) {
                 float const x = atom_getfloat(argv);
                 float const y = atom_getfloat(argv + 1);
                 float const w = atom_getfloat(argv + 2);
@@ -666,7 +671,7 @@ public:
                 float const y1 = atom_getfloat(argv + 1);
                 float const x2 = atom_getfloat(argv + 2);
                 float const y2 = atom_getfloat(argv + 3);
-                float const lineThickness = atom_getfloat(argv + 4);
+                float const lineThickness = argc >= 5 ? atom_getfloat(argv + 4) : 1.0f;
 
                 nanovg::nvgStrokeWidth(nvg, lineThickness);
                 nanovg::nvgBeginPath(nvg);
@@ -681,8 +686,10 @@ public:
                 float const x = atom_getfloat(argv + 1);
                 float const y = atom_getfloat(argv + 2);
                 float const w = atom_getfloat(argv + 3);
-                float const fontHeight = atom_getfloat(argv + 4);
-                int const alignment = atom_getfloat(argv + 5);
+                // Same defaults as pdlua's draw_text
+                float const fontHeight = argc >= 5 ? atom_getfloat(argv + 4) : 12.0f;
+                float const align = argc >= 6 ? atom_getfloat(argv + 5) : 0.0f;
+                int const alignment = align >= 0.0f && align < 9.0f ? static_cast<int>(align) : 0;
                 auto const text = String::fromUTF8(atom_getsymbol(argv)->s_name);
 
                 float ax = x, ay = y;
@@ -733,6 +740,9 @@ public:
             break;
         }
         case hash("lua_fill_path"): {
+            if (argc < 2)
+                break;
+
             nanovg::nvgBeginPath(nvg);
             nanovg::nvgMoveTo(nvg, atom_getfloat(argv), atom_getfloat(argv + 1));
             for (int i = 1; i < argc / 2; i++) {
@@ -746,6 +756,9 @@ public:
             break;
         }
         case hash("lua_stroke_path"): {
+            if (argc < 3)
+                break;
+
             nanovg::nvgBeginPath(nvg);
             auto const strokeWidth = atom_getfloat(argv);
 
@@ -806,13 +819,15 @@ public:
                     };
 
                     auto file = findFile(String::fromUTF8(path));
-                    if (file.existsAsFile()) {
-                        auto image = ImageFileFormat::loadFrom(file);
-                        images[pathHash].first.loadJUCEImage(nvg, image);
-                        images[pathHash].second = image.getBounds();
-                    } else {
+                    if (!file.existsAsFile())
                         return;
-                    }
+
+                    auto image = ImageFileFormat::loadFrom(file);
+                    if (!image.isValid())
+                        return;
+
+                    images[pathHash].first.loadJUCEImage(nvg, image);
+                    images[pathHash].second = image.getBounds();
                 }
 
                 float const x = atom_getfloat(argv + 1);
