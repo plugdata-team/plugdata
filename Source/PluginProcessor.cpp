@@ -392,7 +392,7 @@ bool PluginProcessor::initialiseFilesystem()
                 continue;
             }
 
-            if (!Decompress::extractTarXz((uint8_t*)filesystem.data(), filesystem.size(), tempVersionDataDir.getParentDirectory(), 40 * 1024 * 1024)) {
+            if (!Decompress::extractTarXz((uint8_t*)filesystem.data(), filesystem.size(), tempVersionDataDir.getParentDirectory())) {
                 retryCount++;
                 continue;
             }

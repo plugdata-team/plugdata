@@ -60,7 +60,7 @@ private:
             allPassed = allPassed && condition;
         };
 
-        check(Decompress::extractTarXz(data, dataSize, destRoot, dataSize * 4), "extractTarXz must succeed on a valid archive");
+        check(Decompress::extractTarXz(data, dataSize, destRoot), "extractTarXz must succeed on a valid archive");
 
         auto const pkg = destRoot.getChildFile("pkg");
         check(pkg.isDirectory(), "directory entry must be created");
