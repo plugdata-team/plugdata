@@ -82,8 +82,8 @@ public:
             interval = object->x_rate;
             ramp = object->x_ramp_ms;
             init = object->x_set_val;
-            primaryColour = colourToVar(Colour::fromString("ff" + String::fromUTF8(object->x_fg->s_name + 1)));
-            secondaryColour = colourToVar(Colour::fromString("ff" + String::fromUTF8(object->x_bg->s_name + 1)));
+            primaryColour = colourToVar(Colour::fromString(String::fromUTF8(object->x_fg->s_name).replace("#", "ff")));
+            secondaryColour = colourToVar(Colour::fromString(String::fromUTF8(object->x_bg->s_name).replace("#", "ff")));
             mode = object->x_outmode;
             sizeProperty = VarArray { var(object->x_width), var(object->x_height) };
         }
