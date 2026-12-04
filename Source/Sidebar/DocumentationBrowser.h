@@ -207,6 +207,8 @@ public:
     {
         updater = DocumentationBrowserUpdateThread::getInstance();
         updater->addChangeListener(this);
+        fileTree = updater->getCurrentTree();
+        fileTreeChanged = true;
 #if JUCE_IOS // Needed to AUv3
         updater->update();
 #endif
