@@ -124,11 +124,15 @@ private:
         // Undo pastes the subpatch back, which must keep it dirty if it had unsaved changes
         step("", [this] { beginTest("Undoing a subpatch's property keeps unsaved changes inside it"); });
         addEdit(sub, false, "marker_unsaved", [this, sub](Canvas*) {
-            auto* parent = tabOf(glistOf(nodes[sub].parent));
+            // The subpatch's tab can already be open from search, without a tab for its parent
+            auto* parent = openViaParents(nodes[sub].parent);
             Object* obj = nullptr;
-            for (auto* o : parent->objects) {
-                if (o->getPointer() == reinterpret_cast<t_gobj*>(glistOf(sub)))
-                    obj = o;
+            if (parent) {
+                parent->performSynchronise();
+                for (auto* o : parent->objects) {
+                    if (o->getPointer() == reinterpret_cast<t_gobj*>(glistOf(sub)))
+                        obj = o;
+                }
             }
             if (!obj || !obj->gui) {
                 expect(false, nodes[sub].path + " must have an object in its parent's tab");
