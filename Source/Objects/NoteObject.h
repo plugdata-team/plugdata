@@ -17,6 +17,7 @@ class NoteObject final : public ObjectBase
 
     Value primaryColour = SynchronousValue();
     Value secondaryColour = SynchronousValue();
+    Value useTheme = SynchronousValue();
     Value font = SynchronousValue();
     Value fontSize = SynchronousValue();
     Value bold = SynchronousValue();
@@ -97,6 +98,7 @@ public:
         objectParameters.addParamInt("Width", cDimensions, &width, var(), true, 1);
         objectParameters.addParamColour("Text", cAppearance, &primaryColour, PlugDataColour::canvasTextColourId);
         objectParameters.addParamColourBG(&secondaryColour);
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
         objectParameters.addParamFont("Font", cAppearance, &font, "Inter");
         objectParameters.addParamInt("Font size", cAppearance, &fontSize, 14, true, 1);
         objectParameters.addParamBool("Outline", cAppearance, &outline, { "No", "Yes" }, 0);
@@ -128,7 +130,8 @@ public:
         auto const& colours = getThemeColours();
 
         if (getValue<bool>(fillBackground) || getValue<bool>(outline)) {
-            auto const fillColour = getValue<bool>(fillBackground) ? nvgColour(getValue<Colour>(secondaryColour)) : nanovg::nvgRGBA(0, 0, 0, 0);
+            auto const backgroundColour = getValue<bool>(useTheme) ? colours.canvasBackgroundColour : getValue<Colour>(secondaryColour);
+            auto const fillColour = getValue<bool>(fillBackground) ? nvgColour(backgroundColour) : nanovg::nvgRGBA(0, 0, 0, 0);
             auto outlineColour = nanovg::nvgRGBA(0, 0, 0, 0);
             if (getValue<bool>(outline)) {
                 bool const selected = object->isSelected() && !cnv->isGraph;
@@ -151,6 +154,7 @@ public:
             currentNoteText = getNote();
             primaryColour = colourToVar(Colour(note->x_red, note->x_green, note->x_blue));
             secondaryColour = colourToVar(Colour(note->x_bg[0], note->x_bg[1], note->x_bg[2]));
+            useTheme = note->x_theme;
             fontSize = note->x_fontsize;
 
             bold = note->x_bold;
@@ -185,10 +189,30 @@ public:
         noteEditor.setIndents(0, 2);
         noteEditor.setFont(newFont);
         noteEditor.setText(currentNoteText);
-        noteEditor.applyColourToAllText(getValue<Colour>(primaryColour));
+        noteEditor.applyColourToAllText(getTextColour());
         noteEditor.repaint();
 
         needsRepaint = true;
+    }
+
+    Colour getTextColour() const
+    {
+        return getValue<bool>(useTheme) ? getThemeColours().canvasTextColour : getValue<Colour>(primaryColour);
+    }
+
+    void setUseTheme(bool const theme)
+    {
+        if (auto note = ptr.get<t_fake_note>())
+            note->x_theme = theme;
+        setParameterExcludingListener(useTheme, theme);
+        noteEditor.applyColourToAllText(getTextColour());
+        needsRepaint = true;
+        repaint();
+    }
+
+    void lookAndFeelChanged() override
+    {
+        noteEditor.applyColourToAllText(getTextColour());
     }
 
     void updateJustification()
@@ -369,17 +393,15 @@ public:
 
             object->updateBounds();
         } else if (v.refersToSameSourceAs(primaryColour)) {
-            auto const colour = getValue<Colour>(primaryColour);
-            noteEditor.applyColourToAllText(colour);
             if (auto note = ptr.get<t_fake_note>())
-                colourToHexArray(colour, &note->x_red);
-            needsRepaint = true;
-            repaint();
+                colourToHexArray(getValue<Colour>(primaryColour), &note->x_red);
+            setUseTheme(false); // like ELSE's colour messages, picking a colour switches the theme off
         } else if (v.refersToSameSourceAs(secondaryColour)) {
             if (auto note = ptr.get<t_fake_note>())
                 colourToHexArray(getValue<Colour>(secondaryColour), note->x_bg);
-            needsRepaint = true;
-            repaint();
+            setUseTheme(false);
+        } else if (v.refersToSameSourceAs(useTheme)) {
+            setUseTheme(getValue<bool>(useTheme));
         } else if (v.refersToSameSourceAs(fontSize)) {
             if (auto note = ptr.get<t_fake_note>())
                 note->x_fontsize = getValue<int>(fontSize);
@@ -516,25 +538,20 @@ public:
             break;
         }
         case hash("colors"):
+        case hash("bgcolor"):
             if (auto note = ptr.get<t_fake_note>()) {
                 setParameterExcludingListener(secondaryColour, colourToVar(Colour(note->x_bg[0], note->x_bg[1], note->x_bg[2])));
                 setParameterExcludingListener(fillBackground, !note->x_transparent);
             }
             [[fallthrough]];
         case hash("textcolor"):
-        case hash("color"): {
+        case hash("color"):
+        case hash("theme"): {
             if (auto note = ptr.get<t_fake_note>()) {
                 setParameterExcludingListener(primaryColour, colourToVar(Colour(note->x_red, note->x_green, note->x_blue)));
+                setParameterExcludingListener(useTheme, note->x_theme);
             }
-            noteEditor.applyColourToAllText(getValue<Colour>(primaryColour));
-            repaint();
-            break;
-        }
-        case hash("bgcolor"): {
-            if (auto note = ptr.get<t_fake_note>()) {
-                setParameterExcludingListener(secondaryColour, colourToVar(Colour(note->x_bg[0], note->x_bg[1], note->x_bg[2])));
-                setParameterExcludingListener(fillBackground, !note->x_transparent);
-            }
+            noteEditor.applyColourToAllText(getTextColour());
             repaint();
             break;
         }
