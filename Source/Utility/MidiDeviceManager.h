@@ -231,8 +231,8 @@ public:
         int startSample = 0;
         int scale = 1 << 16;
 
-        int port = 0;
-        for (auto& inputPort : inputPorts) {
+        for (int port = 0; port < 8; port++) {
+            auto& inputPort = inputPorts[port + 1];
             if (!inputPort.enabled)
                 continue;
 
@@ -266,7 +266,6 @@ public:
                 }
                 inputCallback(port, midiBufferIn);
             }
-            port++;
         }
     }
 

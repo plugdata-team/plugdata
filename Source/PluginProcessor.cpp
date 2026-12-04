@@ -1822,10 +1822,8 @@ void PluginProcessor::receivePolyAftertouch(int const channel, int const pitch, 
     midiDeviceManager.enqueueMidiOutput(port, MidiMessage::aftertouchChange(deviceChannel + 1, pitch, value), audioAdvancement);
 }
 
-void PluginProcessor::receiveMidiByte(int const channel, int const byte)
+void PluginProcessor::receiveMidiByte(int const port, int const byte)
 {
-    auto const port = channel >> 4;
-
     auto getMidiMessageLength = [](uint8 statusByte) {
         // Strip channel nibble for channel messages
         auto const type = statusByte & 0xF0;

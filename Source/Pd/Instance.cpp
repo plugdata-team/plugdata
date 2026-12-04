@@ -276,7 +276,7 @@ struct Instance::internal {
 
     static void instance_multi_midibyte(pd::Instance* ptr, int const port, int const byte)
     {
-        ptr->receiveMidiByte(port + 1, byte);
+        ptr->receiveMidiByte(port, byte);
     }
 
     static void instance_multi_print(pd::Instance const* ptr, void* object, char const* s)
