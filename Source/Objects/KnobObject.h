@@ -521,6 +521,7 @@ public:
         }
         if (key.getKeyCode() == KeyPress::backspaceKey) {
             typeBuffer = typeBuffer.substring(0, typeBuffer.length() - 1);
+            sendToSuffix("-typing", pd->generateSymbol(typeBuffer));
             return true;
         }
         if (key.getKeyCode() == KeyPress::returnKey) {
@@ -534,11 +535,30 @@ public:
         auto const chr = key.getTextCharacter();
         if ((chr >= '0' && chr <= '9') || chr == '+' || chr == '-' || chr == '.') {
             typeBuffer += chr;
+            sendToSuffix("-typing", pd->generateSymbol(typeBuffer));
             updateLabel();
             return true;
         }
 
         return false;
+    }
+
+    // ELSE sends these from the Tk mouse and key handlers that plugdata replaces
+    void sendToSuffix(String const& suffix, pd::Atom const& value)
+    {
+        if (auto knb = ptr.get<t_fake_knob>()) {
+            for (auto const* name : { knb->x_var, knb->x_snd }) {
+                if (!name || name == gensym("empty") || !*name->s_name)
+                    continue;
+                auto const* receiver = gensym((String::fromUTF8(name->s_name) + suffix).toRawUTF8());
+                if (!receiver->s_thing)
+                    continue;
+                if (value.isFloat())
+                    pd_float(receiver->s_thing, value.getFloat());
+                else
+                    pd_symbol(receiver->s_thing, value.getSymbol());
+            }
+        }
     }
 
     void updateArcStart()
@@ -1342,12 +1362,16 @@ public:
 
     void focusGained(FocusChangeType cause) override
     {
+        if (locked)
+            sendToSuffix("-active", 1.0f);
         updateLabel();
     }
 
     void focusLost(FocusChangeType cause) override
     {
         typeBuffer = "";
+        if (locked)
+            sendToSuffix("-active", 0.0f);
         updateLabel();
     }
 
