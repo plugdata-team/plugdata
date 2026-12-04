@@ -957,10 +957,10 @@ void Instance::sendList(char const* receiver, SmallArray<Atom> const& list) cons
     auto argv = SmallArray<t_atom>(list.size());
     libpd_set_instance(static_cast<t_pdinstance*>(instance));
     for (size_t i = 0; i < list.size(); ++i) {
-        if (list[i].isFloat())
-            libpd_set_float(argv.data() + i, list[i].getFloat());
-        else
+        if (list[i].isSymbol())
             libpd_set_symbol(argv.data() + i, list[i].getSymbol()->s_name);
+        else
+            libpd_set_float(argv.data() + i, list[i].getFloat());
     }
     libpd_list(receiver, static_cast<int>(list.size()), argv.data());
 }
@@ -975,10 +975,10 @@ void Instance::sendTypedMessage(void* object, char const* msg, SmallArray<Atom> 
     auto argv = SmallArray<t_atom>(list.size());
 
     for (size_t i = 0; i < list.size(); ++i) {
-        if (list[i].isFloat())
-            libpd_set_float(argv.data() + i, list[i].getFloat());
-        else
+        if (list[i].isSymbol())
             libpd_set_symbol(argv.data() + i, list[i].getSymbol()->s_name);
+        else
+            libpd_set_float(argv.data() + i, list[i].getFloat());
     }
 
     pd_typedmess(static_cast<t_pd*>(object), generateSymbol(msg), static_cast<int>(list.size()), argv.data());
@@ -995,12 +995,10 @@ void Instance::processSend(dmessage const& mess)
         if (mess.selector == "list") {
             auto argv = SmallArray<t_atom>(mess.list.size());
             for (size_t i = 0; i < mess.list.size(); ++i) {
-                if (mess.list[i].isFloat())
-                    SETFLOAT(argv.data() + i, mess.list[i].getFloat());
-                else if (mess.list[i].isSymbol()) {
+                if (mess.list[i].isSymbol())
                     SETSYMBOL(argv.data() + i, mess.list[i].getSymbol());
-                } else
-                    SETFLOAT(argv.data() + i, 0.0);
+                else
+                    SETFLOAT(argv.data() + i, mess.list[i].getFloat());
             }
             pd_list(obj.get(), generateSymbol("list"), static_cast<int>(mess.list.size()), argv.data());
         } else if (mess.selector == "float" && !mess.list.empty() && mess.list[0].isFloat()) {

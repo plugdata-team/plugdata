@@ -21,13 +21,31 @@ class ObjectImplementationManager;
 namespace pd {
 class ConsoleMessageHandler;
 
+// A copy of a t_atom. Pointers, semicolons and dollars are neither floats nor symbols
 class Atom {
 public:
-    // The default constructor.
     Atom()
-        : type(FLOAT)
-        , value(0)
+        : Atom(0.0f)
     {
+    }
+
+    Atom(float const val)
+    {
+        SETFLOAT(&atom, val);
+    }
+
+    Atom(t_symbol* sym)
+    {
+        SETSYMBOL(&atom, sym);
+    }
+
+    Atom(t_atom const* a)
+        : atom(*a)
+    {
+        // atom_string() can't print other types, only a broken external sends them
+        auto const type = a->a_type;
+        if (type != A_FLOAT && type != A_SYMBOL && type != A_POINTER && type != A_SEMI && type != A_COMMA && type != A_DOLLAR && type != A_DOLLSYM)
+            SETFLOAT(&atom, 0);
     }
 
     static SmallArray<pd::Atom, 8> atomsFromString(String const& str)
@@ -47,110 +65,67 @@ public:
     {
         auto array = SmallArray<pd::Atom, 8>();
         array.reserve(ac);
-
-        for (int i = 0; i < ac; ++i) {
-            if (av[i].a_type == A_FLOAT) {
-                array.emplace_back(atom_getfloat(av + i));
-            } else if (av[i].a_type == A_SYMBOL) {
-                array.emplace_back(atom_getsymbol(av + i));
-            } else {
-                array.emplace_back();
-            }
-        }
-
+        for (int i = 0; i < ac; ++i)
+            array.emplace_back(av + i);
         return array;
     }
 
-    // The float constructor.
-    Atom(float const val)
-        : type(FLOAT)
-        , value(val)
-    {
-    }
-
-    Atom(t_symbol* sym)
-        : type(SYMBOL)
-        , symbol(sym)
-    {
-    }
-
-    Atom(t_atom const* atom)
-        : type(FLOAT)
-        , value(0)
-    {
-        if (atom->a_type == A_FLOAT) {
-            type = FLOAT;
-            value = atom->a_w.w_float;
-        } else if (atom->a_type == A_SYMBOL) {
-            type = SYMBOL;
-            symbol = atom->a_w.w_symbol;
-        }
-    }
-
-    // Check if the atom is a float.
     bool isFloat() const
     {
-        return type == FLOAT;
+        return atom.a_type == A_FLOAT;
     }
 
-    // Check if the atom is a string.
     bool isSymbol() const
     {
-        return type == SYMBOL;
+        return atom.a_type == A_SYMBOL;
     }
 
-    // Get the float value.
+    // Like atom_getfloat: 0 if this isn't a float
     float getFloat() const
     {
-        // jassert(isFloat());
-        return value;
+        return atom_getfloat(&atom);
     }
 
-    // Get the string.
+    // Like atom_getsymbol: "float" if this isn't a symbol
     t_symbol* getSymbol() const
     {
-        jassert(isSymbol());
-
-        return symbol;
+        return atom_getsymbol(&atom);
     }
 
-    // Get the string.
     String toString() const
     {
-        if (type == FLOAT) {
-            return String(value);
-        }
-        return String::fromUTF8(symbol->s_name);
+        if (isFloat())
+            return String(atom.a_w.w_float);
+        if (isSymbol())
+            return String::fromUTF8(atom.a_w.w_symbol->s_name);
+        return toSmallString().toString();
     }
 
     SmallString toSmallString() const
     {
-        if (type == FLOAT) {
-            return SmallString(value);
-        }
-        return SmallString(symbol->s_name);
+        if (isFloat())
+            return SmallString(atom.a_w.w_float);
+        if (isSymbol())
+            return SmallString(atom.a_w.w_symbol->s_name);
+
+        char buf[MAXPDSTRING];
+        atom_string(&atom, buf, MAXPDSTRING);
+        return SmallString(buf);
     }
 
-    // Compare two atoms.
     bool operator==(Atom const& other) const
     {
-        if (type == SYMBOL) {
-            return other.type == SYMBOL && symbol == other.symbol;
-        }
-        return other.type == FLOAT && value == other.value;
+        if (atom.a_type != other.atom.a_type)
+            return false;
+        if (isFloat())
+            return atom.a_w.w_float == other.atom.a_w.w_float;
+        if (isSymbol())
+            return atom.a_w.w_symbol == other.atom.a_w.w_symbol;
+        return toSmallString() == other.toSmallString();
     }
 
 private:
-    enum Type {
-        FLOAT,
-        SYMBOL
-    };
-
-    Type type;
-    union {
-        float value;
-        t_symbol* symbol;
-    };
+    t_atom atom;
 };
 
 class MessageListener;
