@@ -57,12 +57,16 @@ public:
         auto const centre = knobBounds.getCentre();
         auto const radius = knobBounds.getWidth() * 0.5f * 1.05f;
 
+        // Ticks less than half a pixel apart are indistinguishable
+        auto const maxTicks = static_cast<int>(std::clamp(radius * std::abs(endAngle - startAngle) * 2.0f, 2.0f, 65536.0f));
+        auto const tickCount = std::min(numberOfTicks, maxTicks);
+
         // Calculate the angle between each tick
-        float const angleIncrement = (endAngle - startAngle) / static_cast<float>(jmax(numberOfTicks - 1, 1));
+        float const angleIncrement = (endAngle - startAngle) / static_cast<float>(jmax(tickCount, 2) - 1);
 
         // Position each tick around the larger circle
         float const tickRadius = tickWidth * 0.33f;
-        for (int i = 0; i < numberOfTicks; ++i) {
+        for (int i = 0; i < tickCount; ++i) {
             float const angle = startAngle + i * angleIncrement;
             float const x = centre.getX() + radius * std::cos(angle);
             float const y = centre.getY() + radius * std::sin(angle);
@@ -509,7 +513,9 @@ public:
             if (auto knob = ptr.get<t_fake_knob>()) {
                 knob->x_clicked = 1;
                 sendMessage("list", { pd::Atom(1.0f), pd::Atom(gensym("Up")) });
-                knob->x_clicked = 0;
+                // The knob's output may have deleted it
+                if (auto* knb = knob.get())
+                    knb->x_clicked = 0;
             }
             return true;
         }
@@ -517,7 +523,8 @@ public:
             if (auto knob = ptr.get<t_fake_knob>()) {
                 knob->x_clicked = 1;
                 sendMessage("list", { pd::Atom(1.0f), pd::Atom(gensym("Down")) });
-                knob->x_clicked = 0;
+                if (auto* knb = knob.get())
+                    knb->x_clicked = 0;
             }
             return true;
         }
@@ -681,7 +688,7 @@ public:
     }
     void updateRange()
     {
-        auto const numTicks = std::max(::getValue<int>(steps) - 1, 1);
+        auto const numTicks = std::max(::getValue<int>(steps), 2) - 1;
         auto const interval = ::getValue<bool>(discrete) ? 1.0 / numTicks : std::numeric_limits<double>::epsilon();
         if (::getValue<float>(min) == ::getValue<float>(max)) {
             max = ::getValue<float>(max) + 0.001f;
@@ -712,7 +719,7 @@ public:
             break;
         }
         case hash("range"): {
-            if (atoms.size() >= 2) {
+            if (atoms.size() >= 2 && atoms[0].isFloat() && atoms[1].isFloat()) {
                 setParameterExcludingListener(min, getMinimum());
                 setParameterExcludingListener(max, getMaximum());
                 updateRange();
@@ -723,34 +730,40 @@ public:
             break;
         }
         case hash("angle"): {
-            if (atoms.size()) {
-                auto const range = std::clamp<int>(atoms[0].getFloat(), 0, 360);
+            if (atoms.size() > 0 && atoms[0].isFloat()) {
+                auto const range = clampToInt(atoms[0].getFloat(), 0, 360);
                 setParameterExcludingListener(angularRange, range);
                 updateRotaryParameters();
             }
             break;
         }
         case hash("offset"): {
-            if (atoms.size()) {
-                auto const offset = std::clamp<int>(atoms[0].getFloat(), -180, 180);
+            if (atoms.size() > 0 && atoms[0].isFloat()) {
+                auto const offset = clampToInt(atoms[0].getFloat(), -180, 180);
                 setParameterExcludingListener(angularOffset, offset);
                 updateRotaryParameters();
             }
             break;
         }
         case hash("arc"): {
-            setParameterExcludingListener(showArc, atoms[0].getFloat());
-            knob.showArc(atoms[0].getFloat());
+            if (atoms.size() > 0 && atoms[0].isFloat()) {
+                setParameterExcludingListener(showArc, atoms[0].getFloat());
+                knob.showArc(atoms[0].getFloat());
+            }
             break;
         }
         case hash("start"): {
-            setParameterExcludingListener(arcStart, atoms[0].getFloat());
-            updateArcStart();
+            if (atoms.size() > 0 && atoms[0].isFloat()) {
+                setParameterExcludingListener(arcStart, atoms[0].getFloat());
+                updateArcStart();
+            }
             break;
         }
         case hash("discrete"): {
-            setParameterExcludingListener(discrete, atoms[0].getFloat());
-            updateRange();
+            if (atoms.size() > 0 && atoms[0].isFloat()) {
+                setParameterExcludingListener(discrete, atoms[0].getFloat());
+                updateRange();
+            }
             break;
         }
         case hash("circular"): {
@@ -761,14 +774,16 @@ public:
             break;
         }
         case hash("send"): {
-            if (atoms.size() >= 1)
-                setParameterExcludingListener(sendSymbol, atoms[0].toString());
+            if (atoms.size() >= 1 && !atoms[0].isSymbol())
+                break;
+            setParameterExcludingListener(sendSymbol, atoms.empty() ? String() : atoms[0].toString());
             object->updateIolets();
             break;
         }
         case hash("receive"): {
-            if (atoms.size() >= 1)
-                setParameterExcludingListener(receiveSymbol, atoms[0].toString());
+            if (atoms.size() >= 1 && !atoms[0].isSymbol())
+                break;
+            setParameterExcludingListener(receiveSymbol, atoms.empty() ? String() : atoms[0].toString());
             object->updateIolets();
             break;
         }
@@ -827,7 +842,7 @@ public:
         }
         case hash("number"): {
             if (atoms.size() > 0 && atoms[0].isFloat()) {
-                setParameterExcludingListener(showNumber, static_cast<int>(atoms[0].getFloat()) + 1);
+                setParameterExcludingListener(showNumber, clampToInt(atoms[0].getFloat(), 0, 4) + 1);
                 updateLabel();
             }
             break;
@@ -846,7 +861,7 @@ public:
             break;
         }
         case hash("active"): {
-            if (atoms.size() >= 1) {
+            if (atoms.size() >= 1 && atoms[0].isFloat()) {
                 if (atoms[0].getFloat()) {
                     grabKeyboardFocus();
                 } else {
@@ -856,22 +871,21 @@ public:
             break;
         }
         case hash("jump"): {
-            if (atoms.size() >= 1) {
+            if (atoms.size() >= 1 && atoms[0].isFloat()) {
                 setParameterExcludingListener(jumpOnClick, atoms[0].getFloat());
                 knob.setJumpOnClick(atoms[0].getFloat());
             }
             break;
         }
         case hash("arcstart"): {
-            if (atoms.size() > 0 && atoms[0].isFloat()) {
-                setParameterExcludingListener(arcStart, atoms[0].getFloat());
-                knob.setArcStart(atoms[0].getFloat());
-            }
+            if (auto knb = ptr.get<t_fake_knob>())
+                setParameterExcludingListener(arcStart, knb->x_arcstart);
+            updateArcStart();
             break;
         }
         case hash("var"): {
-            if (atoms.size() > 0 && atoms[0].isSymbol()) {
-                auto sym = atoms[0].toString();
+            if (atoms.empty() || atoms[0].isSymbol()) {
+                auto sym = atoms.empty() ? String() : atoms[0].toString();
                 if (sym == "empty")
                     sym = "";
                 setParameterExcludingListener(variableName, sym);
@@ -879,8 +893,8 @@ public:
             break;
         }
         case hash("param"): {
-            if (atoms.size() > 0 && atoms[0].isSymbol()) {
-                auto sym = atoms[0].toString();
+            if (atoms.empty() || atoms[0].isSymbol()) {
+                auto sym = atoms.empty() ? String() : atoms[0].toString();
                 if (sym == "empty")
                     sym = "";
                 setParameterExcludingListener(parameterName, sym);
@@ -1062,7 +1076,8 @@ public:
     void mouseEnter(MouseEvent const& e) override
     {
         if (::getValue<int>(showNumber) == 5) {
-            labels[0]->setVisible(true);
+            if (auto* label = labels[0])
+                label->setVisible(true);
         }
 
         if (locked) {
@@ -1076,7 +1091,8 @@ public:
     void mouseExit(MouseEvent const& e) override
     {
         if (::getValue<int>(showNumber) == 5) {
-            labels[0]->setVisible(false);
+            if (auto* label = labels[0])
+                label->setVisible(false);
         }
 
         if (locked) {
@@ -1181,7 +1197,8 @@ public:
         if (auto knb = ptr.get<t_fake_knob>()) {
             startRad = degreesToRadians<float>(knb->x_arcstart_angle) + MathConstants<float>::twoPi;
             endRad = degreesToRadians<float>(knb->x_end_angle) + MathConstants<float>::twoPi;
-            numTicks = knb->x_steps * knb->x_ticks;
+            // x_ticks is a flag
+            numTicks = knb->x_ticks ? std::max(knb->x_steps, 0) : 0;
         } else {
             return;
         }
@@ -1195,6 +1212,13 @@ public:
     {
         bgCol = nvgColour(::getValue<Colour>(secondaryColour));
         repaint();
+    }
+
+    static int clampToInt(float const value, int const lower, int const upper)
+    {
+        if (std::isnan(value))
+            return lower;
+        return static_cast<int>(std::clamp<float>(value, lower, upper));
     }
 
     float clipArcStart(float const newArcStart, float const min, float const max)
@@ -1357,10 +1381,11 @@ public:
                 knb->n_size = ::getValue<int>(numberSize);
             updateLabel();
         } else if (value.refersToSameSourceAs(numberPosition)) {
-            if (auto knb = ptr.get<t_fake_knob>()) {
-                auto const& arr = *numberPosition.getValue().getArray();
-                knb->x_xpos = static_cast<int>(arr[0]);
-                knb->x_ypos = static_cast<int>(arr[1]);
+            auto const position = numberPosition.getValue();
+            auto const* arr = position.getArray();
+            if (auto knb = ptr.get<t_fake_knob>(); knb && arr && arr->size() >= 2) {
+                knb->x_xpos = static_cast<int>((*arr)[0]);
+                knb->x_ypos = static_cast<int>((*arr)[1]);
             }
             updateLabel();
         } else if (value.refersToSameSourceAs(transparent)) {
@@ -1408,7 +1433,8 @@ public:
 
             if (auto obj = ptr.get<t_pd>()) {
                 pd_typedmess(obj.get(), cnv->patch.instance->generateSymbol("_set"), 1, &atom);
-                pd_bang(obj.get());
+                if (auto* pdObj = obj.get())
+                    pd_bang(pdObj);
             }
         }
 
