@@ -200,6 +200,11 @@ public:
     {
         addAndMakeVisible(slider);
 
+        iemHelper.iemColourChangedCallback = [this] {
+            backgroundColour = nvgColour(::getValue<Colour>(iemHelper.secondaryColour));
+            slider.setTrackColour(::getValue<Colour>(iemHelper.primaryColour));
+        };
+
         slider.onDragStart = [this] {
             startEdition();
             float const val = slider.getCurrentValue();
@@ -352,8 +357,6 @@ public:
         }
         case hash("color"): {
             iemHelper.receiveObjectMessage(symbol, atoms);
-            backgroundColour = nvgColour(::getValue<Colour>(iemHelper.secondaryColour));
-            slider.setTrackColour(::getValue<Colour>(iemHelper.primaryColour));
             object->repaint();
             break;
         }
