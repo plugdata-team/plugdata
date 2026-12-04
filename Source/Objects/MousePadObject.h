@@ -99,6 +99,10 @@ public:
 
     bool isInsideGraphBounds(MouseEvent const& e) const
     {
+        // The global listener also hears other windows, which can cover this one
+        if (e.originalComponent->getTopLevelComponent() != getTopLevelComponent())
+            return false;
+
         auto const* topLevel = cnv;
         while (auto const* nextCanvas = topLevel->findParentComponentOfClass<Canvas>()) {
             topLevel = nextCanvas;
