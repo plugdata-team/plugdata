@@ -137,9 +137,8 @@ public:
                 bool const isStretchingBottom,
                 bool const isStretchingRight) override
             {
-                auto* nbx = reinterpret_cast<t_fake_numbox*>(object->getPointer());
-
-                nbx->x_fontsize = object->gui->getHeight() - 4;
+                if (auto nbx = object->gui->ptr.get<t_fake_numbox>())
+                    nbx->x_fontsize = object->gui->getHeight() - 4;
 
                 BorderSize<int> const border(Object::margin);
                 border.subtractFrom(bounds);
