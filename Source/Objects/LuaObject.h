@@ -821,7 +821,8 @@ public:
                     if (!file.existsAsFile())
                         return;
 
-                    auto image = ImageFileFormat::loadFrom(file);
+                    // JPEGs and opaque PNGs load as RGB on Windows and Linux, which NVGImage can't upload
+                    auto image = ImageFileFormat::loadFrom(file).convertedToFormat(Image::ARGB);
                     if (!image.isValid())
                         return;
 
