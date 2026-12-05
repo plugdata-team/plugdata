@@ -102,6 +102,9 @@ public:
             points = rescale(points, width);
         }
 
+        if (points.empty())
+            return { };
+
         float const pointOffset = style == Points;
         float const dh = (height - 2) / (scale[0] - scale[1]);
 
@@ -269,9 +272,12 @@ public:
 
     void receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& atoms) override
     {
+        // These also arrive when Pd rejected their arguments
+        auto const hasFloatArg = atoms.not_empty() && atoms[0].isFloat();
+
         switch (hash(symbol->s_name)) {
         case hash("edit"): {
-            if (atoms.size() <= 0)
+            if (!hasFloatArg)
                 break;
             auto shouldBeEditable = static_cast<bool>(atoms[0].getFloat());
             editable = shouldBeEditable;
@@ -279,7 +285,7 @@ public:
             break;
         }
         case hash("rename"): {
-            if (atoms.size() <= 0)
+            if (atoms.empty() || !atoms[0].isSymbol())
                 break;
 
             auto newName = atoms[0].toString();
@@ -298,6 +304,8 @@ public:
             break;
         }
         case hash("style"): {
+            if (!hasFloatArg)
+                break;
             auto newDrawMode = static_cast<int>(atoms[0].getFloat());
             setValueExcludingListener(drawMode, newDrawMode + 1, this);
             updateArrayPath();
@@ -311,15 +319,21 @@ public:
             break;
         }
         case hash("visname"): {
+            if (!hasFloatArg)
+                break;
             updateSettings();
             break;
         }
         case hash("vis"): {
+            if (!hasFloatArg)
+                break;
             visible = atoms[0].getFloat();
             repaint();
             break;
         }
         case hash("resize"): {
+            if (!hasFloatArg)
+                break;
             size = static_cast<int>(atoms[0].getFloat());
             updateSettings();
             repaint();
@@ -371,11 +385,11 @@ public:
 
     void mouseDown(MouseEvent const& e) override
     {
-        if (error || !editable || !e.mods.isLeftButtonDown())
+        if (error || !editable || !e.mods.isLeftButtonDown() || vec.empty())
             return;
         edited = true;
 
-        auto const s = static_cast<float>(vec.size() - 1);
+        auto const s = static_cast<double>(vec.size() - 1);
         auto const w = static_cast<float>(getWidth());
         auto const x = static_cast<float>(e.x);
 
@@ -386,10 +400,11 @@ public:
 
     void mouseDrag(MouseEvent const& e) override
     {
-        if (error || !editable || !e.mods.isLeftButtonDown())
+        // Editing can be enabled mid-drag, lastIndex is then still from an earlier drag
+        if (error || !editable || !edited || !e.mods.isLeftButtonDown() || vec.empty())
             return;
 
-        auto const s = static_cast<float>(vec.size() - 1);
+        auto const s = static_cast<double>(vec.size() - 1);
         auto const w = static_cast<float>(getWidth());
         auto const h = static_cast<float>(getHeight());
         auto const x = static_cast<float>(e.x);
@@ -430,14 +445,13 @@ public:
 
     void mouseUp(MouseEvent const& e) override
     {
+        edited = false;
         if (error || !editable || !e.mods.isLeftButtonDown())
             return;
 
         if (auto ptr = arr.get<t_fake_garray>()) {
             plugdata_forward_message(0, ptr->x_glist, gensym("redraw"), 0, nullptr);
         }
-
-        edited = false;
     }
 
     void update()
@@ -867,7 +881,8 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
             nameValue.addListener(this);
             auto* deleteButton = deleteButtons.add(new SmallIconButton(Icons::Clear));
             deleteButton->onClick = [graph] {
-                graph->deleteArray();
+                if (graph)
+                    graph->deleteArray();
             };
             addAndMakeVisible(deleteButton);
         }
@@ -983,11 +998,13 @@ private:
     {
         if (auto ptr = array.get<t_fake_garray>()) {
             auto* vec = reinterpret_cast<t_word*>(garray_vec(ptr.cast<t_garray>()));
+            auto const numPoints = garray_npoints(ptr.cast<t_garray>());
 
             for (int i = 0; i < arrayValues.size(); i++) {
                 auto& value = *arrayValues[i];
                 if (v.refersToSameSourceAs(value)) {
-                    vec[i].w_float = getValue<float>(value);
+                    if (i < numPoints)
+                        vec[i].w_float = getValue<float>(value);
                     break;
                 }
             }
@@ -1553,8 +1570,11 @@ public:
         if (auto c = ptr.get<t_canvas>()) {
             SmallArray<pd::WeakReference> arrays;
             if (auto* graph = c->gl_list ? pd_checkglist(&c->gl_list->g_pd) : nullptr) {
-                for (auto* gl = graph->gl_list; gl; gl = gl->g_next)
-                    arrays.emplace_back(gl, pd);
+                // Messages to "pd-graphN" can add objects that aren't arrays
+                for (auto* gl = graph->gl_list; gl; gl = gl->g_next) {
+                    if (String::fromUTF8(gl->g_pd->c_name->s_name) == "array")
+                        arrays.emplace_back(gl, pd);
+                }
             }
 
             if (!arrays.empty()) {

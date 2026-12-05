@@ -234,8 +234,12 @@ public:
             }
         }
 
-        float newX = jmap(static_cast<float>(e.x), 3.0f, getWidth() - 3.0f, 0.0f, 1.0f);
-        float newY = jmap(static_cast<float>(e.y), 3.0f, getHeight() - 3.0f, 1.0f, 0.0f);
+        // function.c holds at most MAX_SIZE + 1 points
+        if (points.size() >= 1025)
+            return;
+
+        float const newX = jlimit(points.front().x, points.back().x, jmap(static_cast<float>(e.x), 3.0f, getWidth() - 3.0f, 0.0f, 1.0f));
+        float const newY = jlimit(0.0f, 1.0f, jmap(static_cast<float>(e.y), 3.0f, getHeight() - 3.0f, 1.0f, 0.0f));
 
         dragIdx = points.add_sorted(&compareElements, { newX, newY });
 
@@ -381,7 +385,8 @@ public:
             }
 
             outlet_list(function->x_obj.ob_outlet, gensym("list"), ac - 2, at.data());
-            if (function->x_send != gensym("") && function->x_send->s_thing)
+            // The outlet may have deleted the function
+            if (function.get() && function->x_send != gensym("") && function->x_send->s_thing)
                 pd_list(function->x_send->s_thing, gensym("list"), ac - 2, at.data());
         }
     }
@@ -444,13 +449,13 @@ public:
     {
         switch (symbol) {
         case hash("send"): {
-            if (atoms.size() > 0)
+            if (atoms.size() > 0 && atoms[0].isSymbol())
                 setParameterExcludingListener(sendSymbol, atoms[0].toString());
             object->updateIolets();
             break;
         }
         case hash("receive"): {
-            if (atoms.size() > 0)
+            if (atoms.size() > 0 && atoms[0].isSymbol())
                 setParameterExcludingListener(receiveSymbol, atoms[0].toString());
             object->updateIolets();
             break;

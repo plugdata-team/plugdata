@@ -35,6 +35,27 @@ public:
         listeners.erase(listener);
     }
 
+    // A callback can remove other listeners, so call a copy and skip the ones removed since
+    template<typename Callback>
+    void callListeners(Callback const& callback)
+    {
+        HeapArray<DownloadListener*> snapshot;
+        {
+            ScopedLock const lock(listenersLock);
+            snapshot.reserve(listeners.size());
+            for (auto* listener : listeners)
+                snapshot.add(listener);
+        }
+        for (auto* listener : snapshot) {
+            {
+                ScopedLock const lock(listenersLock);
+                if (!listeners.contains(listener))
+                    continue;
+            }
+            callback(listener);
+        }
+    }
+
     void cancelImageDownloads()
     {
         cancelledImageDownload = true;
@@ -54,9 +75,7 @@ public:
             // here, so no network request is made during testing
             if (mockStoreShouldFail) {
                 MessageManager::callAsync([this] {
-                    for (auto& listener : listeners) {
-                        listener->databaseDownloadFailed();
-                    }
+                    callListeners([](DownloadListener* listener) { listener->databaseDownloadFailed(); });
                 });
                 return;
             }
@@ -70,9 +89,7 @@ public:
 
                 if (!webstream || statusCode >= 400) {
                     MessageManager::callAsync([this] {
-                        for (auto& listener : listeners) {
-                            listener->databaseDownloadFailed();
-                        }
+                        callListeners([](DownloadListener* listener) { listener->databaseDownloadFailed(); });
                     });
                     return;
                 }
@@ -123,9 +140,7 @@ public:
             });
 
             MessageManager::callAsync([this, sortedPatches] {
-                for (auto& listener : listeners) {
-                    listener->databaseDownloadCompleted(sortedPatches);
-                }
+                callListeners([&sortedPatches](DownloadListener* listener) { listener->databaseDownloadCompleted(sortedPatches); });
             });
         });
     }
@@ -211,18 +226,14 @@ public:
                     if (cancelledDownloads.contains(downloadHash)) {
                         cancelledDownloads.erase(downloadHash);
                         MessageManager::callAsync([this, downloadHash]() mutable {
-                            for (auto& listener : listeners) {
-                                listener->patchDownloadCompleted(downloadHash, false);
-                            }
+                            callListeners([downloadHash](DownloadListener* listener) { listener->patchDownloadCompleted(downloadHash, false); });
                         });
                         return;
                     }
                 }
 
                 MessageManager::callAsync([this, downloadHash, progress]() mutable {
-                    for (auto& listener : listeners) {
-                        listener->downloadProgressed(downloadHash, progress);
-                    }
+                    callListeners([downloadHash, progress](DownloadListener* listener) { listener->downloadProgressed(downloadHash, progress); });
                 });
             }
 
@@ -259,9 +270,7 @@ public:
             }
 
             MessageManager::callAsync([this, downloadHash, result] {
-                for (auto& listener : listeners) {
-                    listener->patchDownloadCompleted(downloadHash, result.wasOk());
-                }
+                callListeners([downloadHash, &result](DownloadListener* listener) { listener->patchDownloadCompleted(downloadHash, result.wasOk()); });
             });
         });
     }

@@ -80,47 +80,22 @@ public:
 
     bool receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms)
     {
-        auto setColour = [this](Value& targetValue, pd::Atom const& atom) {
-            if (atom.isSymbol()) {
-                auto const colour = "#FF" + atom.toString().fromFirstOccurrenceOf("#", false, false);
-                gui->setParameterExcludingListener(targetValue, colourToVar(Colour::fromString(colour)));
-            } else {
-                int iemcolor = atom.getFloat();
-
-                if (iemcolor >= 0) {
-                    while (iemcolor >= IEM_GUI_MAX_COLOR)
-                        iemcolor -= IEM_GUI_MAX_COLOR;
-                    while (iemcolor < 0)
-                        iemcolor += IEM_GUI_MAX_COLOR;
-
-                    iemcolor = iemgui_color_hex[iemcolor];
-                } else
-                    iemcolor = (-1 - iemcolor) & 0xffffff;
-
-                auto const colour = convertFromIEMColour(iemcolor);
-                gui->setParameterExcludingListener(targetValue, colourToVar(colour));
-            }
-        };
+        // Pd has handled the message by now, so show the state it ended up with
         switch (symbol) {
         case hash("send"): {
-            if (atoms.size() >= 1)
-                gui->setParameterExcludingListener(sendSymbol, atoms[0].toString());
+            gui->setParameterExcludingListener(sendSymbol, getSendSymbol());
             object->updateIolets();
             return true;
         }
         case hash("receive"): {
-            if (atoms.size() >= 1)
-                gui->setParameterExcludingListener(receiveSymbol, atoms[0].toString());
+            gui->setParameterExcludingListener(receiveSymbol, getReceiveSymbol());
             object->updateIolets();
             return true;
         }
         case hash("color"): {
-            if (atoms.size() > 0)
-                setColour(secondaryColour, atoms[0]);
-            if (atoms.size() > 1)
-                setColour(primaryColour, atoms[1]);
-            if (atoms.size() > 2)
-                setColour(labelColour, atoms[2]);
+            gui->setParameterExcludingListener(secondaryColour, colourToVar(getBackgroundColour()));
+            gui->setParameterExcludingListener(primaryColour, colourToVar(getForegroundColour()));
+            gui->setParameterExcludingListener(labelColour, colourToVar(getLabelColour()));
 
             if (auto* label = gui->getLabel()) {
                 label->setLabelColour(getLabelColour());
@@ -133,24 +108,19 @@ public:
             return true;
         }
         case hash("label"): {
-            if (atoms.size() >= 1 && atoms[0].isSymbol()) {
-                gui->setParameterExcludingListener(labelText, atoms[0].toString());
-                gui->updateLabel();
-            }
+            gui->setParameterExcludingListener(labelText, getExpandedLabelText());
+            gui->updateLabel();
             return true;
         }
         case hash("label_pos"): {
-            if (atoms.size() >= 2) {
-                gui->setParameterExcludingListener(labelPosition, VarArray { var(atoms[0].getFloat()), var(atoms[1].getFloat()) });
-                gui->updateLabel();
-            }
+            if (auto iemgui = ptr.get<t_iemgui>())
+                gui->setParameterExcludingListener(labelPosition, VarArray { var(iemgui->x_ldx), var(iemgui->x_ldy) });
+            gui->updateLabel();
             return true;
         }
         case hash("label_font"): {
-            if (atoms.size() >= 2) {
-                gui->setParameterExcludingListener(labelHeight, static_cast<int>(atoms[1].getFloat()));
-                gui->updateLabel();
-            }
+            gui->setParameterExcludingListener(labelHeight, getFontHeight());
+            gui->updateLabel();
             return true;
         }
         case hash("vis_size"): {
@@ -160,7 +130,7 @@ public:
             return true;
         }
         case hash("init"): {
-            if (atoms.size() >= 1)
+            if (atoms.size() >= 1 && atoms[0].isFloat())
                 gui->setParameterExcludingListener(initialise, static_cast<bool>(atoms[0].getFloat()));
             return true;
         }

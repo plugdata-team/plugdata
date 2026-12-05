@@ -554,22 +554,12 @@ StringArray Connection::getMessageFormated() const
     } else if (name == "list") {
         formatedMessage.add("list (" + String(numArgs) + "):");
         
-        for (int arg = 0; arg < numArgs; arg++) {
-            if (args[arg].isFloat()) {
-                formatedMessage.add(String(args[arg].getFloat()));
-            } else if (args[arg].isSymbol()) {
-                formatedMessage.add(args[arg].toString());
-            }
-        }
+        for (int arg = 0; arg < numArgs; arg++)
+            formatedMessage.add(args[arg].toString());
     } else {
         formatedMessage.add(name);
-        for (int arg = 0; arg < numArgs; arg++) {
-            if (args[arg].isFloat()) {
-                formatedMessage.add(String(args[arg].getFloat()));
-            } else if (args[arg].isSymbol()) {
-                formatedMessage.add(args[arg].toString());
-            }
-        }
+        for (int arg = 0; arg < numArgs; arg++)
+            formatedMessage.add(args[arg].toString());
     }
     return formatedMessage;
 }

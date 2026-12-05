@@ -212,8 +212,9 @@ public:
 
         auto newText = String();
         for (auto& atom : atoms) {
-            if (atom.isFloat()) {
-                newText += String(atom.getFloat()) + " ";
+            if (!atom.isSymbol()) {
+                auto const text = atom.toString();
+                newText += text + (text == ";" ? "\n" : " ");
             } else {
                 auto symbol = atom.toString();
                 auto const* sym = symbol.toRawUTF8();

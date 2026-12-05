@@ -345,9 +345,10 @@ public:
                 bool isStretchingBottom,
                 bool isStretchingRight) override
             {
-                auto* note = reinterpret_cast<t_fake_note*>(object->getPointer());
-                note->x_resized = 1;
-                note->x_max_pixwidth = bounds.getWidth() - Object::doubleMargin;
+                if (auto note = noteObject->ptr.get<t_fake_note>()) {
+                    note->x_resized = 1;
+                    note->x_max_pixwidth = bounds.getWidth() - Object::doubleMargin;
+                }
 
                 // getPdBounds() measures the text at the new width for us
                 bounds = object->gui->getPdBounds().expanded(Object::margin) + object->cnv->canvasOrigin;
@@ -575,7 +576,7 @@ public:
             break;
         }
         case hash("receive"): {
-            if (atoms.size() >= 1)
+            if (atoms.size() >= 1 && atoms[0].isSymbol())
                 setParameterExcludingListener(receiveSymbol, atoms[0].toString());
             break;
         }

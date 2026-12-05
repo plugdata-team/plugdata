@@ -12,7 +12,7 @@ class RadioObject final : public ObjectBase {
 
     bool mouseHover : 1 = false;
     bool alreadyToggled : 1 = false;
-    bool isVertical : 1;
+    bool isVertical : 1 = false;
 
     IEMHelper iemHelper;
 
@@ -119,20 +119,24 @@ public:
         case hash("float"):
         case hash("list"):
         case hash("set"): {
-            selected = std::clamp<float>(atoms[0].getFloat(), 0.0f, numItems - 1);
-            repaint();
+            if (atoms.size() >= 1 && atoms[0].isFloat()) {
+                auto const newValue = atoms[0].getFloat();
+                selected = std::isnan(newValue) ? 0 : static_cast<int>(std::clamp<float>(newValue, 0.0f, std::max(numItems - 1, 0)));
+                repaint();
+            }
             break;
         }
         case hash("orientation"): {
-            if (atoms.size() >= 1) {
-                isVertical = static_cast<bool>(atoms[0].getFloat());
+            if (atoms.size() >= 1 && atoms[0].isFloat()) {
+                if (auto radio = ptr.get<t_radio>())
+                    isVertical = radio->x_orientation;
                 object->updateBounds();
                 updateAspectRatio();
             }
             break;
         }
         case hash("number"): {
-            if (atoms.size() >= 1) {
+            if (atoms.size() >= 1 && atoms[0].isFloat()) {
                 numItems = getMaximum();
                 setParameterExcludingListener(max, numItems);
                 updateAspectRatio();

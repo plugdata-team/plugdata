@@ -247,21 +247,22 @@ public:
 
         case hash("set"):
         case hash("float"):
+        case hash("symbol"):
         case hash("list"): {
-            if (atoms.size() < 1 || !atoms[0].isFloat())
+            if (atoms.empty())
                 break;
             value = atoms[0].getFloat();
             input.setValue(value, dontSendNotification, false);
             break;
         }
         case hash("send"): {
-            if (atoms.size() <= 0)
+            if (atoms.size() >= 1)
                 setParameterExcludingListener(atomHelper.sendSymbol, atoms[0].toString());
             object->updateIolets();
             break;
         }
         case hash("receive"): {
-            if (atoms.size() <= 0)
+            if (atoms.size() >= 1)
                 setParameterExcludingListener(atomHelper.receiveSymbol, atoms[0].toString());
             object->updateIolets();
             break;

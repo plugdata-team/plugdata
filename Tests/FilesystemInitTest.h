@@ -314,7 +314,7 @@ private:
             // In production this dir already exists by the time links are made.
             homeDir.createDirectory();
 
-            bool const extracted = Decompress::extractTarXz(archiveData, archiveSize, versionsDir, archiveSize * 4);
+            bool const extracted = Decompress::extractTarXz(archiveData, archiveSize, versionsDir);
             check(extracted, "cycle " + String(cycle) + ": extractTarXz must succeed");
             check(extractedRoot.isDirectory(), "cycle " + String(cycle) + ": extracted '" + String(rootName) + "' dir must exist");
             check(OSUtils::moveFileTo(extractedRoot, versionDataDir), "cycle " + String(cycle) + ": moving the extracted dir into place must succeed");

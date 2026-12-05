@@ -173,14 +173,14 @@ public:
         case hash("float"):
         case hash("list"):
         case hash("set"): {
-            if (atoms.size() >= 1) {
+            if (atoms.size() >= 1 && atoms[0].isFloat()) {
                 value = atoms[0].getFloat();
                 setToggleStateFromFloat(value);
             }
             break;
         }
         case hash("nonzero"): {
-            if (atoms.size() >= 1)
+            if (atoms.size() >= 1 && atoms[0].isFloat() && atoms[0].getFloat() != 0.0f)
                 setParameterExcludingListener(nonZero, atoms[0].getFloat());
             break;
         }
