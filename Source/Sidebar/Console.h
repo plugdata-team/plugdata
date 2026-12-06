@@ -146,7 +146,9 @@ public:
         repaint();
     }
 
-    class ConsoleComponent final : public Component {
+    class ConsoleComponent final : public Component
+        , private Thread
+        , private AsyncUpdater {
         class UpdateNotification final : public TextButton {
         public:
             explicit UpdateNotification(String const& availableVersion)
@@ -325,20 +327,23 @@ public:
         SmallArray<SafePointer<ConsoleMessage>> selectedItems;
 
         ConsoleComponent(pd::Instance* instance, StackArray<Value, 5>& b, Viewport& v)
-            : settingsValues(b)
+            : Thread("plugdata update check")
+            , settingsValues(b)
             , viewport(v)
             , pd(instance)
         {
             setAccessible(false);
             setWantsKeyboardFocus(true);
 
-            auto const availableUpdateVersion = getAvailableUpdateVersion();
-            if (availableUpdateVersion.isNotEmpty()) {
-                updateNotification = std::make_unique<UpdateNotification>(availableUpdateVersion);
-                addAndMakeVisible(*updateNotification);
-            }
+            startThread(Thread::Priority::low);
+        }
 
-            repaint();
+        ~ConsoleComponent() override
+        {
+            signalThreadShouldExit();
+            releaseInfoStream.cancel();
+            waitForThreadToExit(-1);
+            cancelPendingUpdate();
         }
 
         void focusLost(FocusChangeType cause) override
@@ -550,35 +555,40 @@ public:
             return 0;
         }
 
-        static String getLatestReleaseTag()
+    private:
+        String getLatestReleaseTag()
         {
             auto const testUpdateVersion = SystemStats::getEnvironmentVariable("PLUGDATA_TEST_UPDATE_VERSION", {}).trim();
             if (testUpdateVersion.isNotEmpty())
                 return testUpdateVersion;
 
-            int statusCode = 0;
-            auto releaseInfoStream = URL("https://api.github.com/repos/plugdata-team/plugdata/releases/latest")
-                                         .createInputStream(URL::InputStreamOptions(URL::ParameterHandling::inAddress)
-                                                                .withConnectionTimeoutMs(1000)
-                                                                .withStatusCode(&statusCode)
-                                                                .withExtraHeaders("User-Agent: plugdata\r\nAccept: application/vnd.github+json\r\n"));
-
-            if (statusCode != 200 || releaseInfoStream == nullptr)
+            releaseInfoStream.withConnectionTimeout(1000)
+                .withExtraHeaders("User-Agent: plugdata\r\nAccept: application/vnd.github+json\r\n");
+            if (!releaseInfoStream.connect(nullptr) || releaseInfoStream.getStatusCode() != 200)
                 return {};
 
-            auto releaseInfo = JSON::parse(releaseInfoStream->readEntireStreamAsString());
+            auto releaseInfo = JSON::parse(releaseInfoStream.readEntireStreamAsString());
             auto const latestReleaseVersion = releaseInfo.getProperty("tag_name", {}).toString().trim();
 
             return latestReleaseVersion.containsIgnoreCase("test") ? String() : latestReleaseVersion;
         }
 
-        static String getAvailableUpdateVersion()
+        void run() override
         {
             auto const latestReleaseVersion = normaliseVersionTag(getLatestReleaseTag());
-            if (latestReleaseVersion.isEmpty())
-                return {};
+            if (threadShouldExit() || latestReleaseVersion.isEmpty()
+                || compareVersions(latestReleaseVersion, normaliseVersionTag(PLUGDATA_VERSION)) <= 0)
+                return;
 
-            return compareVersions(latestReleaseVersion, normaliseVersionTag(PLUGDATA_VERSION)) > 0 ? latestReleaseVersion : String();
+            availableUpdateVersion = latestReleaseVersion;
+            triggerAsyncUpdate();
+        }
+
+        void handleAsyncUpdate() override
+        {
+            updateNotification = std::make_unique<UpdateNotification>(availableUpdateVersion);
+            addAndMakeVisible(*updateNotification);
+            update();
         }
 
         int getUpdateNotificationHeight() const
@@ -587,6 +597,8 @@ public:
         }
 
         static constexpr int updateNotificationHeight = 30;
+        WebInputStream releaseInfoStream { URL("https://api.github.com/repos/plugdata-team/plugdata/releases/latest"), false };
+        String availableUpdateVersion;
         std::unique_ptr<UpdateNotification> updateNotification;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ConsoleComponent)
