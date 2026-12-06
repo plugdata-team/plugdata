@@ -31,6 +31,12 @@ class PropertiesPanelProperty;
 using CustomPanelCreateFn = std::function<PropertiesPanelProperty*()>;
 using InteractionFn = std::function<void(bool)>;
 
+struct ParameterCondition {
+    Value* toggle;
+    var state;
+    bool inState; // Whether the parameter is editable while the toggle is in this state, or while it isn't
+};
+
 struct ObjectParameter {
     String name;
     ParameterType type;
@@ -42,6 +48,7 @@ struct ObjectParameter {
     InteractionFn interactionFn;
     bool clip;
     double min, max;
+    SmallArray<ParameterCondition> enabledWhen;
 
     ObjectParameter(String const& name, ParameterType const type, ParameterCategory const category, Value* valuePtr, StringArray const& options, var defaultValue, CustomPanelCreateFn createFn = nullptr, InteractionFn interactionFn = nullptr, bool const clip = false, double const min = 0.0, double const max = 0.0)
         : name(name)
@@ -102,6 +109,20 @@ public:
     void clear()
     {
         objectParameters.clear();
+    }
+
+    // Greys out a parameter in the inspector unless "toggle" is in the given state: a bool, or a combo's item number
+    void enableWhen(Value const* parameter, Value* toggle, var const& state = true, bool const inState = true)
+    {
+        for (auto& param : objectParameters) {
+            if (param.valuePtr == parameter)
+                param.enabledWhen.add({ toggle, state, inState });
+        }
+    }
+
+    void disableWhen(Value const* parameter, Value* toggle, var const& state = true)
+    {
+        enableWhen(parameter, toggle, state, false);
     }
 
     // ========= overloads for making different types of parameters =========

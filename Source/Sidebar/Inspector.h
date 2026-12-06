@@ -85,7 +85,7 @@ class Inspector final : public Component {
             PropertiesPanelProperty::paint(g);
 
             g.setFont(Font(FontOptions(14.5f)));
-            g.setColour(getThemeColours(*this).panelTextColour.withAlpha(0.55f));
+            g.setColour(getThemeColours(*this).panelTextColour.withAlpha(isEnabled() ? 0.55f : 0.3f));
             g.drawText("(mixed)", getLocalBounds().removeFromRight(getWidth() / 2).withTrimmedLeft(5), Justification::centredLeft);
         }
 
@@ -255,7 +255,34 @@ class Inspector final : public Component {
         TextEditor* textEditor = nullptr;
     };
 
+    // Disables a property unless every toggle it depends on is in the right state, in all selected objects
+    struct EnabledWhenListener final : Value::Listener {
+        EnabledWhenListener(PropertiesPanelProperty& property, SmallArray<ParameterCondition> const& conditions)
+            : property(property)
+            , conditions(conditions)
+        {
+            for (auto const& condition : conditions)
+                toggles.add(new Value(*condition.toggle))->addListener(this);
+
+            valueChanged(*toggles[0]);
+        }
+
+        void valueChanged(Value&) override
+        {
+            bool enabled = true;
+            for (int i = 0; i < toggles.size(); i++)
+                enabled = enabled && (conditions[i].state == toggles[i]->getValue()) == conditions[i].inState; // Compares as the state's type, so true matches any non-zero
+
+            property.setEnabled(enabled);
+        }
+
+        PropertiesPanelProperty& property;
+        SmallArray<ParameterCondition> conditions;
+        OwnedArray<Value> toggles;
+    };
+
     PropertiesPanel panel;
+    OwnedArray<EnabledWhenListener> enabledWhenListeners;
     TextButton resetButton;
     SmallArray<ObjectParameters, 6> properties;
     Value lastChangedValue; // Editing another property starts a new undo step
@@ -361,6 +388,7 @@ public:
 
         properties = objectParameters;
 
+        enabledWhenListeners.clear();
         panel.clear();
 
         if (objectParameters.empty()) {
@@ -368,8 +396,8 @@ public:
             return false;
         }
 
-        auto parameterIsInAllObjects = [&objectParameters](ObjectParameter& param, SmallArray<Value*>& values) {
-            auto& [name1, type1, category1, value1, options1, defaultVal1, customComponent1, onInteractionFn1, clip1, min1, max1] = param;
+        auto parameterIsInAllObjects = [&objectParameters](ObjectParameter& param, SmallArray<Value*>& values, SmallArray<ParameterCondition>& conditions) {
+            auto& [name1, type1, category1, value1, options1, defaultVal1, customComponent1, onInteractionFn1, clip1, min1, max1, enabledWhen1] = param;
 
             if (objectParameters.size() > 1 && (name1 == "Size" || name1 == "Position" || name1 == "Height")) {
                 return false;
@@ -378,9 +406,10 @@ public:
             bool isInAllObjects = true;
             for (auto& parameters : objectParameters) {
                 bool hasParameter = false;
-                for (auto& [name2, type2, category2, value2, options2, defaultVal2, customComponent2, onInteractionFn2, clip2, min2, max2] : parameters.getParameters()) {
+                for (auto& [name2, type2, category2, value2, options2, defaultVal2, customComponent2, onInteractionFn2, clip2, min2, max2, enabledWhen2] : parameters.getParameters()) {
                     if (name1 == name2 && type1 == type2 && category1.name == category2.name) {
                         values.add(value2);
+                        conditions.append(enabledWhen2);
                         hasParameter = true;
                         break;
                     }
@@ -402,7 +431,7 @@ public:
             PropertiesArray panels;
             String categoryName;
             for (auto& parameter : params) {
-                auto& [name, type, category, value, options, defaultVal, customComponentFn, onInteractionFn, clip, min, max] = parameter;
+                auto& [name, type, category, value, options, defaultVal, customComponentFn, onInteractionFn, clip, min, max, enabledWhen] = parameter;
                 if (category.order != c)
                     continue;
 
@@ -416,17 +445,21 @@ public:
                     continue;
                 } else {
                     SmallArray<Value*> otherValues;
-                    if (!parameterIsInAllObjects(parameter, otherValues))
+                    SmallArray<ParameterCondition> conditions;
+                    if (!parameterIsInAllObjects(parameter, otherValues, conditions))
                         continue;
-                    if (objectParameters.size() == 1) {
-                        auto newPanel = createPanel(type, name, value, options, clip, min, max, onInteractionFn);
-                        newPanel->setPreferredHeight(32);
-                        panels.add(newPanel);
-                    } else {
-                        auto newPanel = new MixedPropertyComponent(*this, parameter, otherValues);
-                        newPanel->setPreferredHeight(32);
-                        panels.add(newPanel);
-                    }
+
+                    PropertiesPanelProperty* newPanel;
+                    if (objectParameters.size() == 1)
+                        newPanel = createPanel(type, name, value, options, clip, min, max, onInteractionFn);
+                    else
+                        newPanel = new MixedPropertyComponent(*this, parameter, otherValues);
+
+                    newPanel->setPreferredHeight(32);
+                    panels.add(newPanel);
+
+                    if (!conditions.empty())
+                        enabledWhenListeners.add(new EnabledWhenListener(*newPanel, conditions));
                 }
                 categoryName = category.name;
             }

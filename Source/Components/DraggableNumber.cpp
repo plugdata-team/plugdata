@@ -554,7 +554,7 @@ void DraggableNumber::paint(Graphics& g)
         }
 
         g.setFont(font);
-        g.setColour(textColour);
+        g.setColour(textColour.withMultipliedAlpha(isEnabled() ? 1.0f : 0.5f));
         g.drawText(numberText, textArea, Justification::centredLeft, showEllipses);
 
         if (dragMode == Regular) {

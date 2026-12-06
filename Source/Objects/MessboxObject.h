@@ -60,11 +60,13 @@ public:
         setViewportIgnoreDragFlag(false);
 
         objectParameters.addParamSize(&sizeProperty);
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
         objectParameters.addParamColour("Text", cAppearance, &primaryColour, PlugDataColour::canvasTextColourId);
         objectParameters.addParamColourBG(&secondaryColour);
         objectParameters.addParamInt("Font size", cAppearance, &fontSize, 12, true, 1);
         objectParameters.addParamBool("Bold", cAppearance, &bold, { "No", "Yes" }, 0);
-        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
+        objectParameters.disableWhen(&primaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &useTheme);
     }
 
     Colour getTextColour() const

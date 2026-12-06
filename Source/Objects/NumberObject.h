@@ -94,6 +94,7 @@ public:
         objectParameters.addParamFloat("Maximum", cGeneral, &max, 9.999999933815813e36);
         objectParameters.addParamBool("Logarithmic mode", cGeneral, &logMode, { "Off", "On" }, var(false));
         objectParameters.addParamInt("Logarithmic height", cGeneral, &logHeight, var(256), true, 1);
+        objectParameters.enableWhen(&logHeight, &logMode);
         objectParameters.addParamColourFG(&iemHelper.primaryColour);
         objectParameters.addParamColourBG(&iemHelper.secondaryColour);
         objectParameters.addParamReceiveSymbol(&iemHelper.receiveSymbol);

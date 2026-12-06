@@ -96,16 +96,19 @@ public:
         };
 
         objectParameters.addParamInt("Width", cDimensions, &width, var(), true, 1);
-        objectParameters.addParamColour("Text", cAppearance, &primaryColour, PlugDataColour::canvasTextColourId);
-        objectParameters.addParamColourBG(&secondaryColour);
         objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
+        objectParameters.addParamColour("Text", cAppearance, &primaryColour, PlugDataColour::canvasTextColourId);
+        objectParameters.addParamBool("Fill background", cAppearance, &fillBackground, { "No", "Yes" }, 0);
+        objectParameters.addParamColourBG(&secondaryColour);
         objectParameters.addParamFont("Font", cAppearance, &font, "Inter");
         objectParameters.addParamInt("Font size", cAppearance, &fontSize, 14, true, 1);
         objectParameters.addParamBool("Outline", cAppearance, &outline, { "No", "Yes" }, 0);
         objectParameters.addParamBool("Bold", cAppearance, &bold, { "No", "Yes" }, 0);
         objectParameters.addParamBool("Italic", cAppearance, &italic, { "No", "Yes" }, 0);
         objectParameters.addParamBool("Underline", cAppearance, &underline, { "No", "Yes" }, 0);
-        objectParameters.addParamBool("Fill background", cAppearance, &fillBackground, { "No", "Yes" }, 0);
+        objectParameters.enableWhen(&secondaryColour, &fillBackground);
+        objectParameters.disableWhen(&primaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &useTheme);
         objectParameters.addParamCombo("Justification", cAppearance, &justification, { "Left", "Centered", "Right" }, 1);
         objectParameters.addParamReceiveSymbol(&receiveSymbol);
     }

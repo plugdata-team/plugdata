@@ -95,9 +95,11 @@ public:
         setInterceptsMouseClicks(false, false);
 
         objectParameters.addParamSize(&sizeProperty);
-        objectParameters.addParamColourBG(&colour);
-        objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
         objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
+        objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
+        objectParameters.addParamColourBG(&colour);
+        objectParameters.disableWhen(&colour, &useTheme);
+        objectParameters.disableWhen(&colour, &transparent);
     }
 
     ~MousePadObject() override = default;

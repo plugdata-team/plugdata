@@ -63,10 +63,13 @@ public:
         objectParameters.addParamFloat("Interval (ms)", cGeneral, &interval, 100.0f, true, 1);
         objectParameters.addParamFloat("Ramp time (ms)", cGeneral, &ramp, 10.0f, true, 1);
         objectParameters.addParamFloat("Initial value", cGeneral, &init, 0.0f);
-        objectParameters.addParamColourFG(&primaryColour);
-        objectParameters.addParamColourBG(&secondaryColour);
         objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
+        objectParameters.addParamColourFG(&primaryColour);
         objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
+        objectParameters.addParamColourBG(&secondaryColour);
+        objectParameters.disableWhen(&primaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &transparent);
     }
 
     Colour getForegroundColour() const

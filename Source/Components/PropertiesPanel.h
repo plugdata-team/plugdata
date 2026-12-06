@@ -64,6 +64,17 @@ public:
         repaint();
     }
 
+    // JUCE still sends mouse events to disabled components, which would let them be edited
+    bool hitTest(int const x, int const y) override
+    {
+        return isEnabled() && PropertyComponent::hitTest(x, y);
+    }
+
+    void enablementChanged() override
+    {
+        repaint();
+    }
+
     void refresh() override { }
 };
 

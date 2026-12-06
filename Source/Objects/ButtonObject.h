@@ -38,15 +38,18 @@ public:
         : ObjectBase(obj, parent)
     {
         objectParameters.addParamSize(&sizeProperty);
-        objectParameters.addParamColourFG(&primaryColour);
-        objectParameters.addParamColourBG(&secondaryColour);
-        objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" });
-        objectParameters.addParamBool("Oval", cAppearance, &oval, { "No", "Yes" });
         objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
+        objectParameters.addParamColourFG(&primaryColour);
+        objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" });
+        objectParameters.addParamColourBG(&secondaryColour);
+        objectParameters.addParamBool("Oval", cAppearance, &oval, { "No", "Yes" });
         objectParameters.addParamCombo("Mode", cGeneral, &modeProperty, { "Latch", "Toggle", "Bang", "Click" }, 1);
         objectParameters.addParamBool("Read Only", cGeneral, &readOnly, { "No", "Yes" });
         objectParameters.addParamReceiveSymbol(&receiveSymbol);
         objectParameters.addParamSendSymbol(&sendSymbol);
+        objectParameters.disableWhen(&primaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &transparent);
 
         updateColours();
     }

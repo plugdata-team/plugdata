@@ -443,9 +443,9 @@ public:
         objectParameters.addParamSize(&sizeProperty, true);
         objectParameters.addParamFloat("Minimum", cGeneral, &min, 0.0f);
         objectParameters.addParamFloat("Maximum", cGeneral, &max, 127.0f);
-        objectParameters.addParamFloat("Initial value", cGeneral, &initialValue, 0.0f);
         objectParameters.addParamFloat("Default value", cGeneral, &defaultValue, 0.0f);
         objectParameters.addParamBool("Save state", cGeneral, &saveState, { "No", "Yes" }, 0);
+        objectParameters.addParamFloat("Initial value", cGeneral, &initialValue, 0.0f);
         objectParameters.addParamBool("Loadbang", cGeneral, &loadbang, { "No", "Yes" }, 1);
         objectParameters.addParamInt("Angular range", cGeneral, &angularRange, 320, true, 0, 360);
         objectParameters.addParamInt("Angular offset", cGeneral, &angularOffset, 0, true, 0, 360);
@@ -468,14 +468,24 @@ public:
         objectParameters.addParamInt("Size", cLabel, &numberSize, 3, true, 8);
         objectParameters.addParamRangeInt("Position", cLabel, &numberPosition, { 6, -15 });
 
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
         objectParameters.addParamColourFG(&primaryColour);
+        objectParameters.addParamColour("Arc", cAppearance, &arcColour, PlugDataColour::guiObjectInternalOutlineColourId);
+        objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
         objectParameters.addParamColourBG(&secondaryColour);
 
-        objectParameters.addParamColour("Arc", cAppearance, &arcColour, PlugDataColour::guiObjectInternalOutlineColourId);
-        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
         objectParameters.addParamBool("Square", cAppearance, &square, { "No", "Yes" }, 1);
         objectParameters.addParamBool("Show arc", cAppearance, &showArc, { "No", "Yes" }, 1);
-        objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
+        objectParameters.disableWhen(&initialValue, &saveState);
+        objectParameters.enableWhen(&arcStart, &showArc);
+        objectParameters.disableWhen(&numberSize, &showNumber, 1);
+        objectParameters.disableWhen(&numberPosition, &showNumber, 1);
+        objectParameters.enableWhen(&exponential, &logMode, 3);
+        objectParameters.disableWhen(&jumpOnClick, &readOnly);
+        objectParameters.disableWhen(&primaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &useTheme);
+        objectParameters.disableWhen(&arcColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &transparent);
     }
 
     void onConstrainerCreate() override

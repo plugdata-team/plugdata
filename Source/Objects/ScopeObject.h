@@ -37,21 +37,28 @@ public:
     {
 
         objectParameters.addParamSize(&sizeProperty);
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
         objectParameters.addParamColourFG(&primaryColour);
         objectParameters.addParamColour("Grid", cAppearance, &gridColour, PlugDataColour::guiObjectInternalOutlineColourId);
-        objectParameters.addParamColourBG(&secondaryColour);
-        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
         objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
+        objectParameters.addParamColourBG(&secondaryColour);
         objectParameters.addParamInt("Line width", cAppearance, &lineWidth, 1, true, 1, 4);
         objectParameters.addParamBool("Auto fit", cGeneral, &autoMode, { "No", "Yes" }, 0);
-        objectParameters.addParamCombo("Trigger mode", cGeneral, &triggerMode, { "None", "Up", "Down" }, 1);
-        objectParameters.addParamFloat("Trigger value", cGeneral, &triggerValue, 0.0f);
         objectParameters.addParamInt("Samples per point", cGeneral, &samplesPerPoint, 256, true, 2, 8192);
         objectParameters.addParamInt("Buffer size", cGeneral, &bufferSize, 128, true, 8, SCOPE_MAXBUFSIZE);
+        objectParameters.addParamCombo("Trigger mode", cGeneral, &triggerMode, { "None", "Up", "Down" }, 1);
+        objectParameters.addParamFloat("Trigger value", cGeneral, &triggerValue, 0.0f);
         objectParameters.addParamInt("Delay", cGeneral, &delay, 0, true, 0);
         objectParameters.addParamRange("Signal Range", cGeneral, &signalRange, VarArray { var(-1.0f), var(1.0f) });
 
         objectParameters.addParamReceiveSymbol(&receiveSymbol);
+        objectParameters.disableWhen(&primaryColour, &useTheme);
+        objectParameters.disableWhen(&gridColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &transparent);
+        objectParameters.disableWhen(&samplesPerPoint, &autoMode);
+        objectParameters.disableWhen(&bufferSize, &autoMode);
+        objectParameters.disableWhen(&triggerValue, &triggerMode, 1);
 
         startTimerHz(25);
     }

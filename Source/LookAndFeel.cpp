@@ -699,7 +699,7 @@ void PlugDataLook::drawLabel(Graphics& g, Label& label)
         auto const textArea = getLabelBorderSize(label).subtractedFrom(label.getLocalBounds());
 
         g.setFont(font);
-        g.setColour(label.findColour(Label::textColourId));
+        g.setColour(label.findColour(Label::textColourId).withMultipliedAlpha(alpha));
 
         g.drawFittedText(label.getText(), textArea, label.getJustificationType(), 1, label.getMinimumHorizontalScale());
 

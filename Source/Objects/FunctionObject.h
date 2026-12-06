@@ -29,15 +29,18 @@ public:
         : ObjectBase(ptr, object)
     {
         objectParameters.addParamSize(&sizeProperty);
-        objectParameters.addParamColourFG(&primaryColour);
-        objectParameters.addParamColourBG(&secondaryColour);
         objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
+        objectParameters.addParamColourFG(&primaryColour);
         objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
+        objectParameters.addParamColourBG(&secondaryColour);
         objectParameters.addParamRange("Range", cGeneral, &range, { 0.0f, 1.0f });
         objectParameters.addParamReceiveSymbol(&receiveSymbol);
         objectParameters.addParamSendSymbol(&sendSymbol);
         objectParameters.addParamBool("Initialise", cGeneral, &initialise, { "No", "Yes" }, 0);
         objectParameters.addParamBool("Loadbang", cGeneral, &loadbang, { "No", "Yes" }, 1);
+        objectParameters.disableWhen(&primaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &transparent);
     }
 
     void update() override

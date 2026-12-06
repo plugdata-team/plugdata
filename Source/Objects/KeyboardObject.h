@@ -16,7 +16,8 @@ class KeyboardObject final : public ObjectBase
     Value sendSymbol = SynchronousValue();
     Value receiveSymbol = SynchronousValue();
     Value toggleMode = SynchronousValue();
-    Value velocity = SynchronousValue();
+    Value fixedVelocity = SynchronousValue();
+    Value velocity = SynchronousValue(127);
     Value sizeProperty = SynchronousValue();
 
     UnorderedMap<int, int> lastKeys;
@@ -36,9 +37,11 @@ public:
         objectParameters.addParamInt("Num. octaves", cGeneral, &octaves, 4, true, 1, 10);
         objectParameters.addParamInt("Key width", cGeneral, &keyWidth, 16, true, 7);
         objectParameters.addParamBool("Toggle Mode", cGeneral, &toggleMode, { "Off", "On" }, 0);
-        objectParameters.addParamInt("Fixed velocity", cGeneral, &velocity, 0, true, 0, 127);
+        objectParameters.addParamBool("Fixed velocity", cGeneral, &fixedVelocity, { "Off", "On" }, 0);
+        objectParameters.addParamInt("Velocity", cGeneral, &velocity, 127, true, 1, 127);
         objectParameters.addParamReceiveSymbol(&receiveSymbol);
         objectParameters.addParamSendSymbol(&sendSymbol);
+        objectParameters.enableWhen(&velocity, &fixedVelocity);
 
         startTimer(50);
     }
@@ -55,7 +58,9 @@ public:
             octaves.setValue(std::clamp(obj->x_octaves, 1, 10));
             keyWidth.setValue(obj->x_space);
             toggleMode.setValue(obj->x_toggle_mode);
-            velocity.setValue(obj->x_norm);
+            fixedVelocity.setValue(obj->x_norm > 0);
+            if (obj->x_norm > 0)
+                velocity.setValue(obj->x_norm);
             sizeProperty.setValue(obj->x_height);
 
             auto sndSym = obj->x_snd_set ? String::fromUTF8(obj->x_snd_raw->s_name) : getBinbufSymbol(7);
@@ -237,9 +242,9 @@ public:
         } else if (value.refersToSameSourceAs(toggleMode)) {
             auto const toggle = getValue<int>(toggleMode);
             sendMessage("toggle", { static_cast<float>(toggle) });
-        } else if (value.refersToSameSourceAs(velocity)) {
+        } else if (value.refersToSameSourceAs(fixedVelocity) || value.refersToSameSourceAs(velocity)) {
             if (auto obj = ptr.get<t_fake_keyboard>())
-                obj->x_norm = std::clamp(getValue<int>(velocity), 0, 127);
+                obj->x_norm = getValue<bool>(fixedVelocity) ? std::clamp(getValue<int>(velocity), 1, 127) : 0;
         }
     }
 
@@ -490,7 +495,7 @@ public:
 
     std::pair<int, int> positionToNoteAndVelocity(Point<float> const pos) const
     {
-        auto const velocityAt = [fixed = getValue<int>(velocity)](float const depth) {
+        auto const velocityAt = [fixed = getValue<bool>(fixedVelocity) ? getValue<int>(velocity) : 0](float const depth) {
             return fixed > 0 ? fixed : static_cast<int>(jmax(0.0f, depth) * 127);
         };
         auto constexpr rangeStart = 0;

@@ -46,11 +46,12 @@ public:
         objectParameters.addParamString("No selection label", cGeneral, &labelNoSelection);
         objectParameters.addParamInt("Font size", cGeneral, &fontSize, 13, true, 0);
         objectParameters.addParamBool("Save state", cGeneral, &savestate, { "No", "Yes" });
-        objectParameters.addParamBool("Loadbang", cGeneral, &loadbang, { "No", "Yes" });
         objectParameters.addParamInt("Initial index", cGeneral, &initialIndex, -1, true, -1);
+        objectParameters.addParamBool("Loadbang", cGeneral, &loadbang, { "No", "Yes" });
         objectParameters.addParamCombo("Output", cGeneral, &outputMode, { "Index", "Item", "Both" }, 1);
         objectParameters.addParamBool("Save contents", cGeneral, &keepContents, { "No", "Yes" }, 1);
         objectParameters.addParamBool("Outline", cAppearance, &outline, { "No", "Yes" }, 1);
+        objectParameters.disableWhen(&initialIndex, &savestate);
 
         updateColours();
     }
