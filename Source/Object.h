@@ -169,15 +169,8 @@ private:
     RateReducer rateReducer = RateReducer(30);
 
     float activeStateAlpha = 0.0f;
-    VBlankAnimatorUpdater updater { this };
-    Animator activityStateFade = ValueAnimatorBuilder { }
-                                     .withDurationMs(450)
-                                     .withEasing(Easings::createEaseInOut())
-                                     .withValueChangedCallback([this](float v) {
-                                         activeStateAlpha = 1.0f - v;
-                                         repaint();
-                                     })
-                                     .build();
+    std::unique_ptr<VBlankAnimatorUpdater> updater;
+    std::optional<Animator> activityStateFade;
 
     std::unique_ptr<TextEditor> newObjectEditor;
 

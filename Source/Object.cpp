@@ -54,7 +54,6 @@ Object::Object(Canvas* parent, String const& name, Point<int> const position)
     if (!getValue<bool>(locked)) {
         showEditor();
     }
-    updater.addAnimator(activityStateFade);
 }
 
 Object::Object(pd::WeakReference const& object, Canvas* parent)
@@ -66,7 +65,6 @@ Object::Object(pd::WeakReference const& object, Canvas* parent)
     initialise();
 
     setType("", object);
-    updater.addAnimator(activityStateFade);
 }
 
 Object::~Object()
@@ -494,8 +492,22 @@ void Object::triggerOverlayActiveState()
     if (!cnv->shouldShowObjectActivity())
         return;
 
+    // Created on first use, most objects never show activity
+    if (!activityStateFade) {
+        activityStateFade = ValueAnimatorBuilder {}
+                                .withDurationMs(450)
+                                .withEasing(Easings::createEaseInOut())
+                                .withValueChangedCallback([this](float v) {
+                                    activeStateAlpha = 1.0f - v;
+                                    repaint();
+                                })
+                                .build();
+        updater = std::make_unique<VBlankAnimatorUpdater>(this);
+        updater->addAnimator(*activityStateFade);
+    }
+
     activeStateAlpha = 1.0f;
-    activityStateFade.start();
+    activityStateFade->start();
 }
 
 void Object::lookAndFeelChanged()
