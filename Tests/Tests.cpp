@@ -184,7 +184,8 @@ void runTests(PluginEditor* editor)
 
         PlugDataTestRunner runner(logFile);
 
-        Array<UnitTest*> tests = { &saveOverwriteTest,
+        Array<UnitTest*> tests = { &onboardingTest,
+            &saveOverwriteTest,
             &subpatchTabTest,
             &nestedPatchTest,
             &saveCloseRaceTest,
@@ -204,7 +205,6 @@ void runTests(PluginEditor* editor)
             &textEditorDialogTest,
             &exportProgressTest,
             &smallUITest,
-            &onboardingTest,
             &commandInputTest,
             &editWorkflowTest,
             &undoRedoTest,
