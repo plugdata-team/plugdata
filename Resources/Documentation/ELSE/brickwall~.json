@@ -11,8 +11,8 @@
     {
       "messages": [
         {
-          "type": "float/signal",
-          "description": "signal to be filtered"
+          "type": "float/signals",
+          "description": "signals to be filtered"
         }
       ],
       "repeat": false
@@ -31,8 +31,8 @@
     {
       "messages": [
         {
-          "type": "signal",
-          "description": "the filtered signal"
+          "type": "signals",
+          "description": "the filtered signals"
         }
       ],
       "repeat": false
@@ -40,7 +40,7 @@
   ],
   "arguments": [
     {
-      "type": "",
+      "type": "float",
       "description": "cutoff in Hz",
       "default": "0.75 * Nyquist"
     }

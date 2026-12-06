@@ -57,20 +57,20 @@
   "flags": [],
   "methods": [
     {
-      "type": "play <list>",
-      "description": "plays all tracks or tracks from the given list"
+      "type": "rec",
+      "description": "records in all tracks"
+    },
+    {
+      "type": "play",
+      "description": "plays all tracks"
+    },
+    {
+      "type": "stop",
+      "description": "stops (rec/play) all tracks"
     },
     {
       "type": "speed <float>",
       "description": "sets playback speed in %"
-    },
-    {
-      "type": "record <list>",
-      "description": "records all tracks or tracks from the given list"
-    },
-    {
-      "type": "stop <list>",
-      "description": "stops (rec/play) all tracks or tracks from the given list"
     },
     {
       "type": "mute <list>",
@@ -79,10 +79,6 @@
     {
       "type": "unmute <list>",
       "description": "unmutes all tracks or tracks from the given list"
-    },
-    {
-      "type": "clear <list>",
-      "description": "clears all tracks or tracks from the given list"
     },
     {
       "type": "open <symbol>",

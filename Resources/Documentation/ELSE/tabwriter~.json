@@ -12,8 +12,12 @@
     {
       "messages": [
         {
-          "type": "float/signal",
-          "description": "signal to record into an array channel 0"
+          "type": "signals",
+          "description": "signal to record into array channel 0 (all channels with -mc)"
+        },
+        {
+          "type": "float",
+          "description": "nonzero is the same as 'rec', 0 is the same as 'stop'"
         },
         {
           "type": "rec",
@@ -79,12 +83,12 @@
   ],
   "flags": [
     {
-      "name": "-continue <float>",
-      "description": ""
+      "name": "-continue",
+      "description": "sets to continue mode"
     },
     {
-      "name": "-loop <float>",
-      "description": ""
+      "name": "-loop",
+      "description": "sets to loop recording mode"
     },
     {
       "name": "-start <float>",
@@ -97,6 +101,10 @@
     {
       "name": "-ch <float>",
       "description": "number of channels"
+    },
+    {
+      "name": "-mc",
+      "description": "sets to multichannel input recording, with a single signal inlet"
     }
   ],
   "methods": [
@@ -127,7 +135,11 @@
     {
       "type": "loop <float>",
       "description": "nonzero enables loop recording, 0 disables it"
+    },
+    {
+      "type": "ch <float>",
+      "description": "sets number of channels when created with the -mc flag"
     }
   ],
-  "body": "[tabwriter~] records up to 64 signal channels into arrays and can be triggered with sample accuracy."
+  "body": "[tabwriter~] records up to 64 signal channels into arrays and can be triggered with sample accuracy. With the -mc flag, it records a multichannel signal from a single inlet."
 }

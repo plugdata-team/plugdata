@@ -55,7 +55,7 @@
   "arguments": [
     {
       "type": "float",
-      "description": "number of channels (obligatory)",
+      "description": "number of channels",
       "default": "16"
     },
     {
@@ -76,5 +76,5 @@
       "description": "list of frequency (in MIDI) for each channel"
     }
   ],
-  "body": "[vocoder~] is classic cross synthesis channel vocoder abstraction."
+  "body": "[vocoder~] is classic cross synthesis channel vocoder abstraction. The number of output channels is the maximum of both inputs' channel counts. If both inputs have the same number of channels, each synth and control source pair is independent; otherwise the input with fewer channels wraps around."
 }

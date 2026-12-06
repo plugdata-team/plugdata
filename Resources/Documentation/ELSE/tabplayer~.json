@@ -31,11 +31,11 @@
     {
       "messages": [
         {
-          "type": "signal",
-          "description": "the playback of a channel"
+          "type": "signals",
+          "description": "the playback of channel $nth (all channels with -mc)"
         }
       ],
-      "repeat": false
+      "repeat": true
     },
     {
       "messages": [
@@ -91,6 +91,10 @@
     {
       "name": "-lagrange",
       "description": "sets to lagrange interpolation mode (default spline)"
+    },
+    {
+      "name": "-mc",
+      "description": "sets to multichannel output, with a single signal outlet"
     }
   ],
   "methods": [
@@ -165,6 +169,10 @@
     {
       "type": "spline",
       "description": "sets to spline interpolation (default)"
+    },
+    {
+      "type": "ch <float>",
+      "description": "sets number of channels when created with the -mc flag"
     }
   ],
   "body": "[tabplayer~] plays arrays, it's more powerful than [tabplay~] as it has multichannel support and can play backwards and in different speeds. It can also loop."

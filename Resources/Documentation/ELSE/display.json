@@ -73,6 +73,14 @@
     {
       "name": "-fgcolor <symbol>",
       "description": "text color in hexadecimal (default #404040)"
+    },
+    {
+      "name": "-hidesel",
+      "description": "hides the 'symbol' and 'list' selectors"
+    },
+    {
+      "name": "-fontsize <float>",
+      "description": "sets the font size, 0 uses the patch's font size (default 0)"
     }
   ],
   "methods": [],

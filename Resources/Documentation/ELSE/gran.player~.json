@@ -35,7 +35,7 @@
       "messages": [
         {
           "type": "float",
-          "description": "sets transposition in cents"
+          "description": "sets playing speed in %"
         }
       ],
       "repeat": false
