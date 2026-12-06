@@ -27,7 +27,7 @@
         },
         {
           "type": "float",
-          "description": "1/0 when in latch mode"
+          "description": "1/0 when in gate mode"
         },
         {
           "type": "list",
@@ -60,8 +60,8 @@
       "description": "sets to \"report size\" mode (default no report)"
     },
     {
-      "name": "-latch",
-      "description": "sets to \"latch\" mode (default \"bang\" mode)"
+      "name": "-gate",
+      "description": "sets to \"gate\" mode (default \"bang\" mode)"
     }
   ],
   "methods": [
@@ -70,8 +70,8 @@
       "description": "open an image file named by the symbol"
     },
     {
-      "type": "latch <float>",
-      "description": "nonzero sets to latch mode"
+      "type": "gate <float>",
+      "description": "nonzero sets to gate mode"
     },
     {
       "type": "outline <float>",
@@ -94,5 +94,5 @@
       "description": "sets a receive symbol"
     }
   ],
-  "body": "[pic] loads image pictures that you can interact with. It only works with file types: .gif, .ppm & .pgm. you click on the picture and it sends a bang (default) or 1 when clicking and 0 when releasing (when in latch mode)."
+  "body": "[pic] loads image pictures that you can interact with. It only works with file types: .gif, .ppm & .pgm. you click on the picture and it sends a bang (default) or 1 when clicking and 0 when releasing (when in gate mode)."
 }

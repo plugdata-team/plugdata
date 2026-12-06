@@ -124,7 +124,7 @@ globCopy(project_root + "/Libraries/pure-data/extra/**/*-help.pd", "./Abstractio
 globCopy(project_root + "/Libraries/pd-else/Abstractions/Control/*.pd", "./Abstractions/else")
 globCopy(project_root + "/Libraries/pd-else/Abstractions/Audio/*.pd", "./Abstractions/else")
 globCopy(project_root + "/Libraries/pd-else/Abstractions/Extra/*.pd", "./Abstractions/else")
-globCopy(project_root + "/Libraries/pd-else/Source/Extra/*.lua", "./Abstractions/else")
+globCopy(project_root + "/Libraries/pd-else/Source/Extra/luadeps/*.lua", "./Abstractions/else")
 globCopy(project_root + "/Libraries/pd-else/Source/Control/*.pd_luajit", "./Abstractions/else")
 globCopy(project_root + "/Libraries/pd-else/Source/Audio/*.pd_luajit", "./Abstractions/else")
 copyFile(project_root + "/Resources/Patches/lua.pd_luajit", "./Abstractions/else")

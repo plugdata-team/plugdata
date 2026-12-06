@@ -2152,8 +2152,10 @@ private:
         "grain.live.grain", "synth.voice.template",
         "vocoder.band_clone", "f2s~-help",
         "rev1-final", "rev1-stage", "bpclone", "libpd_receive",
-        "multi.slider.clone.ex", "pvoc~", "gran~", "convpartition",
+        "multi.slider.clone.ex", "gran~", "convpartition",
         "gatehold.unit", "gaterelease.unit",
+        "pvoc.player.ch~", "pvoc.mc~", "gran.mc~", "stretch.shift~",
+        "vocoder_clone", "bp2clone",
         "else", "cyclone", "circle-gui"
     };
 };

@@ -9,7 +9,7 @@ class PictureObject final : public ObjectBase
     , public AsyncUpdater {
 
     Value filename = SynchronousValue();
-    Value latch = SynchronousValue();
+    Value gate = SynchronousValue();
     Value outline = SynchronousValue();
     Value reportSize = SynchronousValue();
     Value sendSymbol = SynchronousValue();
@@ -26,7 +26,7 @@ public:
         : ObjectBase(ptr, object)
     {
         objectParameters.addParamString("File", cGeneral, &filename, "");
-        objectParameters.addParamBool("Latch", cGeneral, &latch, { "No", "Yes" }, 0);
+        objectParameters.addParamBool("Gate", cGeneral, &gate, { "No", "Yes" }, 0);
         objectParameters.addParamBool("Outline", cAppearance, &outline, { "No", "Yes" }, 0);
         objectParameters.addParamBool("Report Size", cAppearance, &reportSize, { "No", "Yes" }, 0);
         objectParameters.addParamReceiveSymbol(&receiveSymbol);
@@ -52,7 +52,7 @@ public:
         if (!e.mods.isLeftButtonDown())
             return;
 
-        if (getValue<bool>(latch)) {
+        if (getValue<bool>(gate)) {
             if (auto pic = ptr.get<t_fake_pic>()) {
                 outlet_float(pic->x_outlet, 1.0f);
                 if (pic->x_send != gensym("") && pic->x_send->s_thing)
@@ -69,7 +69,7 @@ public:
 
     void mouseUp(MouseEvent const& e) override
     {
-        if (getValue<bool>(latch)) {
+        if (getValue<bool>(gate)) {
             if (auto pic = ptr.get<t_fake_pic>()) {
                 outlet_float(pic->x_outlet, 0.0f);
                 if (pic->x_send != gensym("") && pic->x_send->s_thing)
@@ -89,7 +89,7 @@ public:
                 }
             }
 
-            latch = pic->x_latch;
+            gate = pic->x_gate;
             outline = pic->x_outline;
             reportSize = pic->x_size;
 
@@ -110,7 +110,7 @@ public:
     void receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms) override
     {
         switch (symbol) {
-        case hash("latch"):
+        case hash("gate"):
         case hash("offset"):
         case hash("outline"):
         case hash("open"):
@@ -186,9 +186,9 @@ public:
     {
         if (value.refersToSameSourceAs(filename)) {
             triggerAsyncUpdate();
-        } else if (value.refersToSameSourceAs(latch)) {
+        } else if (value.refersToSameSourceAs(gate)) {
             if (auto pic = ptr.get<t_fake_pic>())
-                pic->x_latch = getValue<int>(latch);
+                pic->x_gate = getValue<int>(gate);
         } else if (value.refersToSameSourceAs(outline)) {
             if (auto pic = ptr.get<t_fake_pic>())
                 pic->x_outline = getValue<int>(outline);

@@ -12,7 +12,7 @@
       "messages": [
         {
           "type": "bang",
-          "description": "outputs a bang in bang mode; outputs the current state without changing it in latch or toggle mode; ignored in click mode"
+          "description": "outputs a bang in bang mode; outputs the current state without changing it in gate or toggle mode; ignored in click mode"
         },
         {
           "type": "float",
@@ -37,11 +37,11 @@
   "flags": [
     {
       "name": "-bng",
-      "description": "sets to bang mode (default latch)"
+      "description": "sets to bang mode (default gate)"
     },
     {
       "name": "-tgl",
-      "description": "sets to toggle mode (default latch)"
+      "description": "sets to toggle mode (default gate)"
     },
     {
       "name": "-oval",
@@ -85,13 +85,13 @@
     },
     {
       "name": "-click",
-      "description": "sets to click mode (default latch)"
+      "description": "sets to click mode (default gate)"
     }
   ],
   "methods": [
     {
-      "type": "latch",
-      "description": "sets to latch mode"
+      "type": "gate",
+      "description": "sets to gate mode"
     },
     {
       "type": "tgl",

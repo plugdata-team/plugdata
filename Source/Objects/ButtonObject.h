@@ -25,7 +25,7 @@ class ButtonObject final : public ObjectBase {
     NVGcolor bgCol;
 
     enum Mode {
-        Latch,
+        Gate,
         Toggle,
         Bang,
         Click
@@ -43,7 +43,7 @@ public:
         objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" });
         objectParameters.addParamColourBG(&secondaryColour);
         objectParameters.addParamBool("Oval", cAppearance, &oval, { "No", "Yes" });
-        objectParameters.addParamCombo("Mode", cGeneral, &modeProperty, { "Latch", "Toggle", "Bang", "Click" }, 1);
+        objectParameters.addParamCombo("Mode", cGeneral, &modeProperty, { "Gate", "Toggle", "Bang", "Click" }, 1);
         objectParameters.addParamBool("Read Only", cGeneral, &readOnly, { "No", "Yes" });
         objectParameters.addParamReceiveSymbol(&receiveSymbol);
         objectParameters.addParamSendSymbol(&sendSymbol);
@@ -121,7 +121,7 @@ public:
     {
         if (!alreadyTriggered) {
 
-            if (mode == Latch) {
+            if (mode == Gate) {
                 state = true;
             } else if (mode == Toggle) {
                 state = !state;
@@ -155,7 +155,7 @@ public:
     void untoggleObject() override
     {
         if (alreadyTriggered) {
-            if (mode == Latch) {
+            if (mode == Gate) {
                 state = false;
                 if (auto button = ptr.get<t_fake_button>()) {
                     outlet_float(button->x_obj.ob_outlet, 0);
@@ -223,7 +223,7 @@ public:
         if (!e.mods.isLeftButtonDown())
             return;
 
-        if (mode == Latch) {
+        if (mode == Gate) {
             state = true;
         } else if (mode == Toggle) {
             state = !state;
@@ -293,7 +293,7 @@ public:
                 SETFLOAT(list + 3, e.mods.isCommandDown() || e.mods.isAltDown());
                 outlet_list(button->x_obj.ob_outlet, pd->generateSymbol("list"), 4, list);
             }
-        } else if (mode == Latch) {
+        } else if (mode == Gate) {
             state = false;
             if (auto button = ptr.get<t_fake_button>()) {
                 outlet_float(button->x_obj.ob_outlet, 0);
@@ -420,7 +420,7 @@ public:
             break;
         }
         case hash("click"):
-        case hash("latch"):
+        case hash("gate"):
         case hash("bang"):
         case hash("toggle"):
         case hash("bng"):

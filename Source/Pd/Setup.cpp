@@ -1002,6 +1002,7 @@ void bicoeff2_setup();
 void bitnormal_tilde_setup();
 void biquads_tilde_setup();
 void blocksize_tilde_setup();
+void bp2_tilde_setup();
 void break_setup();
 void brown_tilde_setup();
 void buffer_setup();
@@ -1214,6 +1215,7 @@ void tanh_tilde_setup();
 void tabplayer_tilde_setup();
 void tabreader_setup();
 void tabreader_tilde_setup();
+void setup_tabreader0x2emc_tilde();
 void tabwriter_tilde_setup();
 void tempo_tilde_setup();
 void setup_timed0x2egate_tilde();
@@ -1351,6 +1353,7 @@ void setup_dict0x2esize();
 void setup_nlist0x2eappend();
 void setup_nlist0x2edelete();
 void setup_nlist0x2edepth();
+void setup_nlist0x2edive();
 void setup_nlist0x2eflat();
 void setup_nlist0x2eget();
 void setup_nlist0x2einsert();
@@ -1358,7 +1361,7 @@ void setup_nlist0x2eiter();
 void setup_nlist0x2elen();
 void setup_nlist0x2eprepend();
 void setup_nlist0x2eset();
-void setup_nlist0x2etraverse();
+void setup_nlist0x2esweep();
 void setup_nlist0x2ewalk();
 
 #ifdef ENABLE_FFMPEG
@@ -1586,6 +1589,7 @@ void Setup::initialiseELSE()
     bitnormal_tilde_setup();
     biquads_tilde_setup();
     blocksize_tilde_setup();
+    bp2_tilde_setup();
     break_setup();
     brown_tilde_setup();
     buffer_setup();
@@ -1792,6 +1796,7 @@ void Setup::initialiseELSE()
     tabplayer_tilde_setup();
     tabreader_setup();
     tabreader_tilde_setup();
+    setup_tabreader0x2emc_tilde();
     tabwriter_tilde_setup();
     tempo_tilde_setup();
     setup_timed0x2egate_tilde();
@@ -1926,6 +1931,7 @@ void Setup::initialiseELSE()
     setup_nlist0x2eappend();
     setup_nlist0x2edelete();
     setup_nlist0x2edepth();
+    setup_nlist0x2edive();
     setup_nlist0x2eflat();
     setup_nlist0x2eget();
     setup_nlist0x2einsert();
@@ -1933,7 +1939,7 @@ void Setup::initialiseELSE()
     setup_nlist0x2elen();
     setup_nlist0x2eprepend();
     setup_nlist0x2eset();
-    setup_nlist0x2etraverse();
+    setup_nlist0x2esweep();
     setup_nlist0x2ewalk();
 
 #ifdef ENABLE_SFIZZ

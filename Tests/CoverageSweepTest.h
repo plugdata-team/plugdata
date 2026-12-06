@@ -525,7 +525,7 @@ private:
             if (auto* button = dynamic_cast<ButtonObject*>(object->gui.get())) {
                 for (auto const selector : {
                          "bgcolor", "fgcolor", "readonly", "transparent", "oval",
-                         "float", "click", "latch", "bang", "toggle" })
+                         "float", "click", "gate", "bang", "toggle" })
                     button->receiveObjectMessage(hash(selector), number);
             }
 
