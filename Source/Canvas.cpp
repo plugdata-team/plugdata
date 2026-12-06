@@ -203,8 +203,6 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
     , presentationMode(false)
     , canvasOrigin(Point<int>(infiniteCanvasSize / 2, infiniteCanvasSize / 2))
     , graphArea(nullptr)
-    , pathUpdater(new ConnectionPathUpdater(this))
-    , globalMouseListener(this)
     , parameters(this)
 {
     selectedComponents.addChangeListener(this);
@@ -239,24 +237,6 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
     graphSize.addListener(this);
     graphPosition.addListener(this);
 
-    globalMouseListener.globalMouseMove = [this](MouseEvent const& e) {
-        lastMouseX = e.x;
-        lastMouseY = e.y;
-    };
-    globalMouseListener.globalMouseDrag = [this](MouseEvent const& e) {
-        lastMouseX = e.x;
-        lastMouseY = e.y;
-    };
-
-    canvasBorderResizer = std::make_unique<BorderResizer>(this);
-    canvasBorderResizer->onDrag = [this] {
-        patchWidth = std::max(0, canvasBorderResizer->getBounds().getCentreX() - canvasOrigin.x);
-        patchHeight = std::max(0, canvasBorderResizer->getBounds().getCentreY() - canvasOrigin.y);
-    };
-
-    canvasBorderResizer->setCentrePosition(canvasOrigin.x + patchBounds.getWidth(), canvasOrigin.y + patchBounds.getHeight());
-    addAndMakeVisible(canvasBorderResizer.get());
-
     // initialize to default zoom
     auto const defaultZoom = SettingsFile::getInstance()->getPropertyAsValue("default_zoom");
     zoomScale.setValue(getValue<float>(defaultZoom) / 100.0f);
@@ -274,6 +254,15 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
         isGraph = false;
     }
     if (!isGraph) {
+        pathUpdater = std::make_unique<ConnectionPathUpdater>(this);
+        canvasBorderResizer = std::make_unique<BorderResizer>(this);
+        canvasBorderResizer->onDrag = [this] {
+            patchWidth = std::max(0, canvasBorderResizer->getBounds().getCentreX() - canvasOrigin.x);
+            patchHeight = std::max(0, canvasBorderResizer->getBounds().getCentreY() - canvasOrigin.y);
+        };
+        canvasBorderResizer->setCentrePosition(canvasOrigin.x + patchBounds.getWidth(), canvasOrigin.y + patchBounds.getHeight());
+        addAndMakeVisible(canvasBorderResizer.get());
+
         auto* canvasViewport = new CanvasViewport(editor, this);
         canvasViewport->onScroll = [this] {
             if (suggestor) {
@@ -1073,7 +1062,7 @@ void Canvas::synchroniseSplitCanvas()
 void Canvas::performSynchronise()
 {
     // Write pending connection paths first, or popPathState() below reverts them to Pd's old path
-    if (pathUpdater->isTimerRunning())
+    if (pathUpdater && pathUpdater->isTimerRunning())
         pathUpdater->timerCallback();
 
     static bool alreadyFlushed = false;

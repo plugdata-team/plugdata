@@ -288,11 +288,8 @@ private:
 
     void parentHierarchyChanged() override;
 
-    GlobalMouseListener globalMouseListener;
-
     bool dimensionsAreBeingEdited = false;
 
-    int lastMouseX, lastMouseY;
     LassoComponent<WeakReference<Component>> lasso;
 
     RateReducer canvasRateReducer = RateReducer(90);
