@@ -4,6 +4,9 @@
  // WARRANTIES, see the file, "LICENSE.txt," in this distribution.
  */
 
+#include <juce_core/juce_core.h>
+#include <mutex>
+
 extern "C" {
 #include <string.h>
 #include <m_pd.h>
@@ -1381,6 +1384,9 @@ void pdlua_setup(char const* datadir, char* vers, int vers_len);
 void pdlua_instance_setup();
 
 void fftw_instance_setup();
+char const* fftw_instance_version();
+char* fftw_instance_setup_with_wisdom(char const*);
+void fftw_instance_free_wisdom(char*);
 }
 
 namespace pd {
@@ -1457,10 +1463,64 @@ void Setup::initialisePdLua(char const* datadir, char* vers, int const vers_len)
     set_plugdata_object_probe_enabled(0);
 }
 
+static juce::File fftWisdomFile()
+{
+    using namespace juce;
+#if JUCE_MAC || JUCE_IOS
+    auto root = File::getSpecialLocation(File::userApplicationDataDirectory).getChildFile("Caches");
+#elif JUCE_WINDOWS
+    auto const local = SystemStats::getEnvironmentVariable("LOCALAPPDATA", {});
+    auto root = File::isAbsolutePath(local) ? File(local) : File::getSpecialLocation(File::userApplicationDataDirectory);
+#else
+    auto const xdg = SystemStats::getEnvironmentVariable("XDG_CACHE_HOME", {});
+    auto root = File::isAbsolutePath(xdg) ? File(xdg) : File::getSpecialLocation(File::userHomeDirectory).getChildFile(".cache");
+#endif
+#if ENABLE_TESTING
+    auto const testDirectory = SystemStats::getEnvironmentVariable("PLUGDATA_TEST_DATA_DIR", {});
+    if (File::isAbsolutePath(testDirectory))
+        root = File(testDirectory);
+#endif
+#if JUCE_ARM
+    auto const* arch = "arm";
+#else
+    auto const* arch = "x86";
+#endif
+    // Bump v1 if the sizes or planning flags change. FFTW also checks its
+    // own build fingerprint when importing.
+    auto const name = String(fftw_instance_version()) + "-" + arch + String(int(sizeof(void*) * 8)) + "-v1.wisdom";
+    return root.getChildFile("plugdata").getChildFile(name);
+}
+
+static void initialiseFftPlans()
+{
+    static std::once_flag firstInstance;
+    bool prepared = false;
+    std::call_once(firstInstance, [&prepared] {
+        auto const file = fftWisdomFile();
+        std::string wisdom;
+        if (auto stream = file.createInputStream()) {
+            auto const size = stream->getTotalLength();
+            if (size > 0 && size <= 1024 * 1024) {
+                wisdom.resize(static_cast<size_t>(size));
+                if (stream->read(wisdom.data(), static_cast<int>(size)) != size)
+                    wisdom.clear();
+            }
+        }
+
+        std::unique_ptr<char, decltype(&fftw_instance_free_wisdom)> measured(
+            fftw_instance_setup_with_wisdom(wisdom.c_str()), fftw_instance_free_wisdom);
+        prepared = true;
+        if (measured && file.getParentDirectory().createDirectory().wasOk())
+            file.replaceWithData(measured.get(), std::strlen(measured.get()));
+    });
+    if (!prepared)
+        fftw_instance_setup();
+}
+
 void Setup::initialisePdInstance()
 {
     pdlua_instance_setup();
-    fftw_instance_setup();
+    initialiseFftPlans();
 
     t_atom zz[ndefaultfont + 2];
     SETSYMBOL(zz, gensym("."));
