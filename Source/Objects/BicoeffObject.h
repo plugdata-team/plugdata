@@ -8,7 +8,7 @@
 class BicoeffGraph final : public Component
     , public NVGComponent {
 
-    float a1 = 0, a2 = 0, b0 = 1, b1 = 0, b2 = 0;
+    float a0 = 1, a1 = 0, a2 = 0, b1 = 0, b2 = 0, sampleRate = 44100;
 
     float filterGain = 0.5f;
 
@@ -39,6 +39,7 @@ public:
     StringArray filterTypeNames = { "allpass", "lowpass", "highpass", "bandpass", "resonant", "bandstop", "eq", "lowshelf", "highshelf" };
 
     FilterType filterType = EQ;
+    bool transparent = false;
 
     explicit BicoeffGraph(Object* parent)
         : NVGComponent(this)
@@ -53,29 +54,27 @@ public:
         update(false);
     }
 
-    void setFilterType(FilterType const type, std::optional<float> freq, std::optional<float> q, std::optional<float> gain)
+    void setFilter(FilterType const type, float const freq, float const q, float const gain)
     {
         filterType = type;
-        if(freq.has_value()) filterCentre = freq.value();
-        if(q.has_value()) filterWidth = q.value();
-        if(gain.has_value()) filterGain = gain.value();
+        filterCentre = (12.0f * std::log2(std::max(freq, 0.1f) / 440.0f) + 69.0f - 16.766f) / 120.0f;
+        filterWidth = std::log2(1.0f + std::asinh(1.0f / (2.0f * std::max(q, 0.000001f))) * 2.0f / std::log(2.0f)) / 10.0f;
+        filterGain = (25.0f - gain) / 50.0f;
+
+        filterX1 = filterCentre - filterWidth / 2.0f;
+        filterX2 = filterCentre + filterWidth / 2.0f;
 
         update(false);
-        saveProperties();
     }
 
-    // Hack to make it remember the bounds and filter type...
-    void saveProperties()
+    void setCoefficients(t_fake_bicoeff const* x)
     {
-        auto const b = object->getObjectBounds();
-        auto const dim = String(" -dim ") + String(b.getWidth()) + " " + String(b.getHeight());
-        auto const type = String(" -type ") + String(filterTypeNames[static_cast<int>(filterType)]);
-        auto const buftext = String("bicoeff") + dim + type;
-
-        if (auto gobj = object->gui->ptr.get<t_gobj>()) {
-            if (auto* ptr = pd::Interface::checkObject(gobj.get()))
-                binbuf_text(ptr->te_binbuf, buftext.toRawUTF8(), buftext.getNumBytesAsUTF8());
-        }
+        a0 = x->x_a0;
+        a1 = x->x_a1;
+        a2 = x->x_a2;
+        b1 = x->x_b1;
+        b2 = x->x_b2;
+        sampleRate = sys_getsr() > 0 ? sys_getsr() : 44100.0f;
     }
 
     bool canResizefilterAmplitude() const
@@ -83,7 +82,7 @@ public:
         return filterType == Highshelf || filterType == Lowshelf || filterType == EQ;
     }
 
-    auto calcMagnitudePhase(float const f, float const a1, float const a2, float const b0, float const b1, float const b2) const
+    auto calcMagnitudePhase(float const f) const
     {
         struct MagnitudeAndPhase {
             float magnitude, phase;
@@ -94,10 +93,10 @@ public:
         float const y1 = sin(-1.0 * f);
         float const y2 = sin(-2.0 * f);
 
-        float const a = b0 + b1 * x1 + b2 * x2;
-        float const b = b1 * y1 + b2 * y2;
-        float const c = 1.0f - a1 * x1 - a2 * x2;
-        float const d = 0.0f - a1 * y1 - a2 * y2;
+        float const a = a0 + a1 * x1 + a2 * x2;
+        float const b = a1 * y1 + a2 * y2;
+        float const c = 1.0f - b1 * x1 - b2 * x2;
+        float const d = 0.0f - b1 * y1 - b2 * y2;
         float const numerMag = sqrt(a * a + b * b);
         float const numerArg = atan2(b, a);
         float const denomMag = sqrt(c * c + d * d);
@@ -127,70 +126,12 @@ public:
         return MagnitudeAndPhase { logMagnitude, scaledPhase };
     }
 
-    auto calcCoefficients() const
-    {
-        struct AlphaAndOmega {
-            float alpha, omega;
-        };
-
-        float const nn = filterCentre * 120.0f + 16.766f;
-        float const nn2 = (filterWidth + filterCentre) * 120.0f + 16.766f;
-        float const f = mtof(nn);
-        float const bwf = mtof(nn2);
-        float const bw = bwf / f - 1.0f;
-
-        float const omega = MathConstants<float>::pi * 2.0 * f / 44100.0f;
-        float const alpha = std::sin(omega) * std::sinh(std::log(2.0) / 2.0 * bw * omega / std::sin(omega));
-
-        return AlphaAndOmega { alpha, omega };
-    }
-
     void update(bool sendChageMessage)
     {
-        switch (filterType) {
-        case Allpass: {
-            allpass();
-            break;
-        }
-        case Lowpass: {
-            lowpass();
-            break;
-        }
-        case Highpass: {
-            highpass();
-            break;
-        }
-        case Bandpass: {
-            bandpass();
-            break;
-        }
-        case Resonant: {
-            resonant();
-            break;
-        }
-        case Bandstop: {
-            bandstop();
-            break;
-        }
-        case EQ: {
-            eq();
-            break;
-        }
-        case Lowshelf: {
-            lowshelf();
-            break;
-        }
-        case Highshelf: {
-            highshelf();
-            break;
-        }
-        default:
-            break;
-        }
-
         if(sendChageMessage) {
             auto type = StackArray<const char*, 9>{"allpass", "lowpass", "highpass", "bandpass", "resonant", "bandstop", "eq", "lowshelf", "highshelf"}[static_cast<int>(filterType)];
-            graphChangeCallback(type, filterCentre, filterWidth, filterGain);
+            auto const q = 1.0f / (2.0f * std::sinh(std::log(2.0f) / 2.0f * (std::exp2(std::max(filterWidth, 0.0001f) * 10.0f) - 1.0f)));
+            graphChangeCallback(type, mtof(filterCentre * 120.0f + 16.766f), q, 25.0f - filterGain * 50.0f);
         }
 
         magnitudePath.clear();
@@ -204,17 +145,17 @@ public:
             auto const x = numPoints > 0 ? static_cast<float>(i) * width / numPoints : 0.0f;
             auto const nn = x / width * 120.0f + 16.766f;
             auto const freq = mtof(nn);
-            auto const [magnitude, phase] = calcMagnitudePhase(MathConstants<float>::pi * 2.0f * freq / 44100.0f, a1, a2, b0, b1, b2);
+            auto const [magnitude, phase] = calcMagnitudePhase(MathConstants<float>::pi * 2.0f * freq / sampleRate);
+            auto const y = filterType == Allpass ? phase : magnitude;
 
-            if (!std::isfinite(magnitude)) {
+            if (!std::isfinite(y)) {
                 continue;
             }
 
-            if (i == 0) {
-                magnitudePath.startNewSubPath(x, magnitude);
-
+            if (magnitudePath.isEmpty()) {
+                magnitudePath.startNewSubPath(x, y);
             } else {
-                magnitudePath.lineTo(x, magnitude);
+                magnitudePath.lineTo(x, y);
             }
         }
 
@@ -234,6 +175,7 @@ public:
         lastX1 = filterX1;
         lastX2 = filterX2;
         lastGain = filterGain;
+        lastDragPosition = e.getPosition();
 
         repaint();
     }
@@ -264,15 +206,6 @@ public:
         }
     }
 
-    void mouseUp(MouseEvent const& e) override
-    {
-        auto newPosition = e.getPosition();
-        if(lastDragPosition != newPosition) {
-            update(true);
-            lastDragPosition = newPosition;
-        }
-    }
-
     void resized() override
     {
         update(false);
@@ -283,7 +216,7 @@ public:
         auto const& colours = getThemeColours(*this);
 
         auto const b = getLocalBounds();
-        auto const backgroundColour = nvgColour(colours.guiObjectBackgroundColour);
+        auto const backgroundColour = transparent ? nanovg::nvgRGBA(0, 0, 0, 0) : nvgColour(colours.guiObjectBackgroundColour);
         auto const selectedOutlineColour = nvgColour(colours.objectSelectedOutlineColour);
         auto const outlineColour = nvgColour(colours.objectOutlineColour);
 
@@ -314,42 +247,12 @@ public:
 
     void changeBandWidth(float const x, float const y, float const previousX, float const previousY)
     {
-        float const xScale = x / getWidth();
-        float const previousXScale = previousX / getWidth();
+        auto const dx = (x - previousX) / getWidth();
+        auto const halfWidth = std::clamp((lastX2 - lastX1) / 2.0f + (previousX / getWidth() < filterCentre ? -dx : dx), 0.0f, 0.15f);
 
-        float const dx = xScale - previousXScale;
-        if (previousXScale < filterCentre) {
-            if (xScale < 0.0f) {
-                filterX1 = 0;
-                filterX2 = filterWidth;
-            } else if (xScale < filterCentre - 0.15f) {
-                filterX1 = filterCentre - 0.15f;
-                filterX2 = filterCentre + 0.15f;
-            } else if (xScale > filterCentre) {
-                filterX1 = filterCentre;
-                filterX2 = filterCentre;
-            } else {
-                filterX1 = xScale;
-                filterX2 = lastX2 - dx;
-            }
-        } else {
-            if (xScale >= 1.0f) {
-                filterX2 = 0;
-                filterX1 = filterWidth;
-            } else if (xScale > filterCentre + 0.15f) {
-                filterX1 = filterCentre - 0.15f;
-                filterX2 = filterCentre + 0.15f;
-            } else if (xScale < filterCentre) {
-                filterX1 = filterCentre;
-                filterX2 = filterCentre;
-            } else {
-                filterX2 = xScale;
-                filterX1 = lastX1 - dx;
-            }
-        }
-
+        filterX1 = filterCentre - halfWidth;
+        filterX2 = filterCentre + halfWidth;
         filterWidth = filterX2 - filterX1;
-        filterCentre = filterX1 + filterWidth / 2.0f;
 
         moveGain(y, previousY);
     }
@@ -381,174 +284,16 @@ public:
         float const dy = (y - previousY) / getHeight();
         filterGain = std::clamp<float>(lastGain + dy, 0.0f, 1.0f);
     }
-
-    void setCoefficients(float const a0, float const a1, float const a2, float const b0, float const b1, float const b2)
-    {
-        this->a1 = -a1 / a0;
-        this->a2 = -a2 / a0;
-        this->b0 = b0 / a0;
-        this->b1 = b1 / a0;
-        this->b2 = b2 / a0;
-    }
-
-    // lowpass
-    //    f0 = frequency in Hz
-    //    bw = bandwidth where 1 is an octave
-    void lowpass()
-    {
-        auto [alpha, omega] = calcCoefficients();
-
-        float const b1 = 1.0 - cos(omega);
-        float const b0 = b1 / 2.0;
-        float const b2 = b0;
-        float const a0 = 1.0 + alpha;
-        float const a1 = -2.0 * cos(omega);
-        float const a2 = 1.0 - alpha;
-
-        setCoefficients(a0, a1, a2, b0, b1, b2);
-    }
-
-    // highpass
-    void highpass()
-    {
-        auto [alpha, omega] = calcCoefficients();
-
-        float const b1 = -1 * (1.0 + cos(omega));
-        float const b0 = -b1 / 2.0;
-        float const b2 = b0;
-        float const a0 = 1.0 + alpha;
-        float const a1 = -2.0 * cos(omega);
-        float const a2 = 1.0 - alpha;
-
-        setCoefficients(a0, a1, a2, b0, b1, b2);
-    }
-
-    // bandpass
-    void bandpass()
-    {
-        auto [alpha, omega] = calcCoefficients();
-
-        constexpr float b1 = 0;
-        float const b0 = alpha;
-        float const b2 = -b0;
-        float const a0 = 1.0 + alpha;
-        float const a1 = -2.0 * cos(omega);
-        float const a2 = 1.0 - alpha;
-
-        setCoefficients(a0, a1, a2, b0, b1, b2);
-    }
-
-    // resonant
-    void resonant()
-    {
-        auto [alpha, omega] = calcCoefficients();
-
-        constexpr float b1 = 0;
-        float const b0 = sin(omega) / 2;
-        float const b2 = -b0;
-        float const a0 = 1.0 + alpha;
-        float const a1 = -2.0 * cos(omega);
-        float const a2 = 1.0 - alpha;
-
-        setCoefficients(a0, a1, a2, b0, b1, b2);
-    }
-
-    void bandstop()
-    {
-        auto [alpha, omega] = calcCoefficients();
-
-        float const b1 = -2.0 * cos(omega);
-        constexpr float b0 = 1;
-        constexpr float b2 = 1;
-        float const a0 = 1.0 + alpha;
-        float const a1 = b1;
-        float const a2 = 1.0 - alpha;
-
-        setCoefficients(a0, a1, a2, b0, b1, b2);
-    }
-
-    void eq()
-    {
-        auto [alpha, omega] = calcCoefficients();
-
-        float const gain = std::min<float>(filterGain, 1.0f);
-        float const amp = pow(10.0, -1.0 * (gain * 50.0 - 25.0) / 40.0);
-        float const alphamulamp = alpha * amp;
-        float const alphadivamp = alpha / amp;
-
-        float const b1 = -2.0 * cos(omega);
-        float const b0 = 1.0 + alphamulamp;
-        float const b2 = 1.0 - alphamulamp;
-        float const a0 = 1.0 + alphadivamp;
-        float const a1 = b1;
-        float const a2 = 1.0 - alphadivamp;
-
-        setCoefficients(a0, a1, a2, b0, b1, b2);
-    }
-
-    void lowshelf()
-    {
-        auto [alpha, omega] = calcCoefficients();
-
-        float const gain = std::min<float>(filterGain, 1.0f);
-        float const amp = pow(10.0, -1.0 * (gain * 50.0 - 25.0) / 40.0);
-
-        float const alphaMod = 2.0 * sqrt(amp) * alpha;
-        float const cosOmega = cos(omega);
-        float const ampPlus = amp + 1.0;
-        float const ampMin = amp - 1.0;
-
-        float const b0 = amp * (ampPlus - ampMin * cosOmega + alphaMod);
-        float const b1 = 2.0 * amp * (ampMin - ampPlus * cosOmega);
-        float const b2 = amp * (ampPlus - ampMin * cosOmega - alphaMod);
-        float const a0 = ampPlus + ampMin * cosOmega + alphaMod;
-        float const a1 = -2.0 * (ampMin + ampPlus * cosOmega);
-        float const a2 = ampPlus + ampMin * cosOmega - alphaMod;
-
-        setCoefficients(a0, a1, a2, b0, b1, b2);
-    }
-
-    void highshelf()
-    {
-        auto [alpha, omega] = calcCoefficients();
-
-        float const gain = std::min<float>(filterGain, 1.0f);
-        float const amp = pow(10.0, -1.0 * (gain * 50.0 - 25.0) / 40.0);
-
-        float const alphaMod = 2.0 * sqrt(amp) * alpha;
-        float const cosOmega = cos(omega);
-        float const ampPlus = amp + 1.0;
-        float const ampMin = amp - 1.0;
-
-        float const b0 = amp * (ampPlus + ampMin * cosOmega + alphaMod);
-        float const b1 = -2.0 * amp * (ampMin + ampPlus * cosOmega);
-        float const b2 = amp * (ampPlus + ampMin * cosOmega - alphaMod);
-        float const a0 = ampPlus - ampMin * cosOmega + alphaMod;
-        float const a1 = 2.0 * (ampMin - ampPlus * cosOmega);
-        float const a2 = ampPlus - ampMin * cosOmega - alphaMod;
-
-        setCoefficients(a0, a1, a2, b0, b1, b2);
-    }
-
-    void allpass()
-    {
-        auto [alpha, omega] = calcCoefficients();
-
-        float const b0 = 1.0 - alpha;
-        float const b1 = -2.0 * cos(omega);
-        float const b2 = 1.0 + alpha;
-        float const a0 = b2;
-        float const a1 = b1;
-        float const a2 = b0;
-
-        setCoefficients(a0, a1, a2, b0, b1, b2);
-    }
 };
 
 class BicoeffObject final : public ObjectBase {
 
     BicoeffGraph graph;
     Value sizeProperty = SynchronousValue();
+    Value filterType = SynchronousValue();
+    Value saveState = SynchronousValue();
+    Value loadbang = SynchronousValue();
+    Value transparent = SynchronousValue();
 
 public:
     BicoeffObject(pd::WeakReference const& obj, Object* parent)
@@ -558,10 +303,20 @@ public:
         addAndMakeVisible(graph);
 
         graph.graphChangeCallback = [this](SmallString type, float freq, float q, float gain) {
-            sendMessage(type, { freq, q, gain });
+            if (graph.canResizefilterAmplitude())
+                sendMessage(type, { freq, q, gain });
+            else
+                sendMessage(type, { freq, q });
+
+            if (auto bicoeff = ptr.get<t_fake_bicoeff>())
+                graph.setCoefficients(bicoeff.get());
         };
 
         objectParameters.addParamSize(&sizeProperty);
+        objectParameters.addParamCombo("Type", cGeneral, &filterType, { "Allpass", "Lowpass", "Highpass", "Bandpass", "Resonant", "Bandstop", "EQ", "Lowshelf", "Highshelf" }, 7);
+        objectParameters.addParamBool("Save state", cGeneral, &saveState, { "No", "Yes" }, 0);
+        objectParameters.addParamBool("Loadbang", cGeneral, &loadbang, { "No", "Yes" }, 1);
+        objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
     }
 
     void resized() override
@@ -584,6 +339,18 @@ public:
             pd::Interface::getObjectBounds(patch, gobj.get(), &x, &y, &w, &h);
 
             sizeProperty = VarArray { var(w), var(h) };
+        }
+
+        if (auto bicoeff = ptr.get<t_fake_bicoeff>()) {
+            saveState = bicoeff->x_savestate;
+            loadbang = bicoeff->x_lb;
+            transparent = bicoeff->x_transparent;
+            graph.transparent = bicoeff->x_transparent;
+            auto const type = graph.filterTypeNames.indexOf(bicoeff->x_type->s_name);
+            if (type >= 0)
+                filterType = type + 1;
+            graph.setCoefficients(bicoeff.get());
+            graph.setFilter(type >= 0 ? static_cast<BicoeffGraph::FilterType>(type) : graph.filterType, bicoeff->x_cf, bicoeff->x_q_s, bicoeff->x_g);
         }
     }
 
@@ -613,6 +380,21 @@ public:
             sendMessage("dim", { static_cast<float>(width), static_cast<float>(height) });
 
             object->updateBounds();
+        } else if (v.refersToSameSourceAs(filterType)) {
+            auto const type = std::clamp(getValue<int>(filterType) - 1, 0, graph.filterTypeNames.size() - 1);
+            sendMessage(graph.filterTypeNames[type].toRawUTF8());
+            updateProperties();
+        } else if (v.refersToSameSourceAs(saveState)) {
+            if (auto bicoeff = ptr.get<t_fake_bicoeff>())
+                bicoeff->x_savestate = getValue<bool>(saveState);
+        } else if (v.refersToSameSourceAs(loadbang)) {
+            if (auto bicoeff = ptr.get<t_fake_bicoeff>())
+                bicoeff->x_lb = getValue<bool>(loadbang);
+        } else if (v.refersToSameSourceAs(transparent)) {
+            if (auto bicoeff = ptr.get<t_fake_bicoeff>())
+                bicoeff->x_transparent = getValue<bool>(transparent);
+            graph.transparent = getValue<bool>(transparent);
+            repaint();
         }
     }
 
@@ -636,59 +418,23 @@ public:
             pd::Interface::moveObject(patch, gobj.get(), b.getX(), b.getY());
             sendMessage("dim", { static_cast<float>(b.getWidth()) - 1, static_cast<float>(b.getHeight()) - 1 });
         }
-
-        graph.saveProperties();
     }
 
     void receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms) override
     {
-        // Like bicoeff.c, only use the arguments when there are exactly as many as the filter type takes
-        size_t const numParams = symbol == hash("eq") || symbol == hash("lowshelf") || symbol == hash("highshelf") ? 3 : 2;
-        auto const getParam = [&atoms, numParams](size_t const index) -> std::optional<float> {
-            if (atoms.size() != numParams || index >= numParams)
-                return std::nullopt;
-            return atoms[index].getFloat();
-        };
-
-        std::optional<float> freq = getParam(0);
-        std::optional<float> q = getParam(1);
-        std::optional<float> gain = getParam(2);
-
         switch (symbol) {
-        case hash("allpass"): {
-            graph.setFilterType(BicoeffGraph::Allpass, freq, q, gain);
-            break;
-        }
-        case hash("lowpass"): {
-            graph.setFilterType(BicoeffGraph::Lowpass, freq, q, gain);
-            break;
-        }
-        case hash("highpass"): {
-            graph.setFilterType(BicoeffGraph::Highpass, freq, q, gain);
-            break;
-        }
-        case hash("bandpass"): {
-            graph.setFilterType(BicoeffGraph::Bandpass, freq, q, gain);
-            break;
-        }
-        case hash("bandstop"): {
-            graph.setFilterType(BicoeffGraph::Bandstop, freq, q, gain);
-            break;
-        }
-        case hash("resonant"): {
-            graph.setFilterType(BicoeffGraph::Resonant, freq, q, gain);
-            break;
-        }
-        case hash("eq"): {
-            graph.setFilterType(BicoeffGraph::EQ, freq, q, gain);
-            break;
-        }
-        case hash("lowshelf"): {
-            graph.setFilterType(BicoeffGraph::Lowshelf, freq, q, gain);
-            break;
-        }
-        case hash("highshelf"): {
-            graph.setFilterType(BicoeffGraph::Highshelf, freq, q, gain);
+        case hash("allpass"):
+        case hash("lowpass"):
+        case hash("highpass"):
+        case hash("bandpass"):
+        case hash("bandstop"):
+        case hash("resonant"):
+        case hash("eq"):
+        case hash("lowshelf"):
+        case hash("highshelf"):
+        case hash("savestate"):
+        case hash("transparent"): {
+            updateProperties();
             break;
         }
         default:
