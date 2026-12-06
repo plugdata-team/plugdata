@@ -22,7 +22,13 @@ class ScopeObject final : public ObjectBase
     Value secondaryColour = SynchronousValue();
     Value receiveSymbol = SynchronousValue();
     Value sizeProperty = SynchronousValue();
+    Value useTheme = SynchronousValue();
+    Value transparent = SynchronousValue();
+    Value lineWidth = SynchronousValue();
+    Value autoMode = SynchronousValue();
 
+    int mode = 0;
+    float rangeMin = -1.0f, rangeMax = 1.0f, frequency = 0.0f;
     bool freezeScope = false;
 
 public:
@@ -34,10 +40,14 @@ public:
         objectParameters.addParamColourFG(&primaryColour);
         objectParameters.addParamColour("Grid", cAppearance, &gridColour, PlugDataColour::guiObjectInternalOutlineColourId);
         objectParameters.addParamColourBG(&secondaryColour);
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
+        objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
+        objectParameters.addParamInt("Line width", cAppearance, &lineWidth, 1, true, 1, 4);
+        objectParameters.addParamBool("Auto fit", cGeneral, &autoMode, { "No", "Yes" }, 0);
         objectParameters.addParamCombo("Trigger mode", cGeneral, &triggerMode, { "None", "Up", "Down" }, 1);
         objectParameters.addParamFloat("Trigger value", cGeneral, &triggerValue, 0.0f);
         objectParameters.addParamInt("Samples per point", cGeneral, &samplesPerPoint, 256, true, 2, 8192);
-        objectParameters.addParamInt("Buffer size", cGeneral, &bufferSize, 128, true, 0, SCOPE_MAXBUFSIZE * 4);
+        objectParameters.addParamInt("Buffer size", cGeneral, &bufferSize, 128, true, 8, SCOPE_MAXBUFSIZE);
         objectParameters.addParamInt("Delay", cGeneral, &delay, 0, true, 0);
         objectParameters.addParamRange("Signal Range", cGeneral, &signalRange, VarArray { var(-1.0f), var(1.0f) });
 
@@ -67,6 +77,10 @@ public:
             primaryColour = colourToVar(colourFromSymbol(scope->x_fg));
             gridColour = colourToVar(colourFromSymbol(scope->x_gg));
             sizeProperty = VarArray { var(scope->x_width), var(scope->x_height) };
+            useTheme = scope->x_theme;
+            transparent = scope->x_transparent;
+            lineWidth = scope->x_linewidth;
+            autoMode = scope->x_auto;
 
             auto rcvSym = scope->x_rcv_set ? String::fromUTF8(scope->x_rcv_raw->s_name) : getBinbufSymbol(22);
             receiveSymbol = rcvSym != "empty" ? rcvSym : "";
@@ -131,14 +145,16 @@ public:
         auto const b = getLocalBounds().toFloat();
 
         auto const outlineColour = nvgColour(object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+        bool const theme = getValue<bool>(useTheme);
+        auto const backgroundColour = getValue<bool>(transparent) ? Colours::transparentBlack : theme ? colours.guiObjectBackgroundColour : getValue<Colour>(secondaryColour);
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), nvgColour(getValue<Colour>(secondaryColour)), outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), nvgColour(backgroundColour), outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
 
         auto const dx = getWidth() * 0.125f;
         auto const dy = getHeight() * 0.25f;
 
         nanovg::nvgBeginPath(nvg);
-        nanovg::nvgStrokeColor(nvg, nvgColour(getValue<Colour>(gridColour)));
+        nanovg::nvgStrokeColor(nvg, nvgColour(theme ? colours.guiObjectInternalOutlineColour : getValue<Colour>(gridColour)));
         nanovg::nvgStrokeWidth(nvg, 1.0f);
 
         auto xx = dx;
@@ -159,10 +175,11 @@ public:
 
         NVGScopedState scopedState(nvg);
         nanovg::nvgIntersectScissor(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight());
-        if (!(y_buffer.empty() || x_buffer.empty())) {
+        auto const lineColour = theme ? colours.canvasTextColour : getValue<Colour>(primaryColour);
+        if (mode && !x_buffer.empty()) {
             nanovg::nvgBeginPath(nvg);
-            nanovg::nvgStrokeColor(nvg, nvgColour(getValue<Colour>(primaryColour)));
-            nanovg::nvgStrokeWidth(nvg, 2.0f);
+            nanovg::nvgStrokeColor(nvg, nvgColour(lineColour));
+            nanovg::nvgStrokeWidth(nvg, getValue<int>(lineWidth) + 1.0f);
             nanovg::nvgLineJoin(nvg, NVG_ROUND);
             nanovg::nvgLineCap(nvg, NVG_ROUND);
 
@@ -170,75 +187,44 @@ public:
 
             float const w = getWidth() - 4;
             float const h = getHeight() - 4;
+            float const lo = std::min(rangeMin, rangeMax);
+            float const scale = 1.0f / std::abs(rangeMax - rangeMin);
+            float const dt = 1.0f / x_buffer.size();
 
-            nanovg::nvgMoveTo(nvg, x_buffer[0] * w + offset, y_buffer[0] * h + offset);
-
-            for (size_t i = 1; i < y_buffer.size(); i++) {
-                nanovg::nvgLineTo(nvg, x_buffer[i] * w + offset, y_buffer[i] * h + offset);
+            for (size_t i = 0; i < x_buffer.size(); i++) {
+                float const x = (x_buffer[i] - lo) * scale, y = (y_buffer[i] - lo) * scale, t = dt * i;
+                auto const p = mode == 1 ? Point(t, 1.0f - x) : mode == 2 ? Point(y, 1.0f - t) : Point(x, 1.0f - y);
+                (i ? nanovg::nvgLineTo : nanovg::nvgMoveTo)(nvg, p.x * w + offset, p.y * h + offset);
             }
             nanovg::nvgStroke(nvg);
         }
+
+        if (getValue<bool>(autoMode) && frequency > 0)
+            Fonts::drawText(cnv->editor->getNanoLLGC(), String::formatted("%.*f Hz", frequency < 1000 ? 1 : 0, frequency), b.reduced(4, 2), Fonts::getDefaultFont().withHeight(11), lineColour, Justification::bottomLeft);
     }
 
     void timerCallback() override
     {
-        if (freezeScope)
+        if (freezeScope || !isShowing())
             return;
-
-        int mode = 0;
-        int bufsize = 0;
-        float min = 0.0f;
-        float max = 1.0f;
 
         if (object->iolets.size() == 3)
             object->iolets[2]->setVisible(false);
 
         if (auto scope = ptr.get<t_fake_scope>()) {
-            bufsize = scope->x_bufsize;
-            min = scope->x_min;
-            max = scope->x_max;
+            size_t const size = scope->x_bufsize;
+            if (size == x_buffer.size() && mode == scope->x_xymode && rangeMin == scope->x_min && rangeMax == scope->x_max && frequency == scope->x_freq
+                && std::equal(x_buffer.begin(), x_buffer.end(), scope->x_xbuflast) && std::equal(y_buffer.begin(), y_buffer.end(), scope->x_ybuflast))
+                return;
+
+            x_buffer.resize(size);
+            y_buffer.resize(size);
+            std::copy_n(scope->x_xbuflast, size, x_buffer.data());
+            std::copy_n(scope->x_ybuflast, size, y_buffer.data());
             mode = scope->x_xymode;
-
-            if (x_buffer.size() != bufsize) {
-                x_buffer.resize(bufsize);
-                y_buffer.resize(bufsize);
-            }
-
-            std::copy_n(scope->x_xbuflast, bufsize, x_buffer.data());
-            std::copy_n(scope->x_ybuflast, bufsize, y_buffer.data());
-        }
-
-        // Normalise the buffers
-        if (min > max) {
-            std::swap(min, max);
-        }
-
-        float const dx = 1.0f / static_cast<float>(bufsize); // Normalized step size
-
-        float const range = max - min;
-        float const scale = 1.0f / range;
-
-        switch (mode) {
-        case 1: {
-            for (int n = 0; n < bufsize; n++) {
-                y_buffer[n] = 1.0f - (x_buffer[n] - min) * scale;
-                x_buffer[n] = dx * n;
-            }
-        } break;
-        case 2: {
-            for (int n = 0; n < bufsize; n++) {
-                x_buffer[n] = (y_buffer[n] - min) * scale;
-                y_buffer[n] = 1.0f - dx * n;
-            }
-        } break;
-        case 3: {
-            for (int n = 0; n < bufsize; n++) {
-                x_buffer[n] = (x_buffer[n] - min) * scale;
-                y_buffer[n] = 1.0f - (y_buffer[n] - min) * scale;
-            }
-        } break;
-        default:
-            break;
+            rangeMin = scope->x_min;
+            rangeMax = scope->x_max;
+            frequency = scope->x_freq;
         }
 
         repaint();
@@ -274,14 +260,25 @@ public:
         } else if (v.refersToSameSourceAs(primaryColour)) {
             if (auto scope = ptr.get<t_fake_scope>())
                 scope->x_fg = colourToSymbol(primaryColour);
+            setUseTheme(false);
         } else if (v.refersToSameSourceAs(secondaryColour)) {
             if (auto scope = ptr.get<t_fake_scope>())
                 scope->x_bg = colourToSymbol(secondaryColour);
+            setUseTheme(false);
         } else if (v.refersToSameSourceAs(gridColour)) {
             if (auto scope = ptr.get<t_fake_scope>())
                 scope->x_gg = colourToSymbol(gridColour);
+            setUseTheme(false);
+        } else if (v.refersToSameSourceAs(useTheme)) {
+            setUseTheme(getValue<bool>(useTheme));
+        } else if (v.refersToSameSourceAs(transparent)) {
+            if (auto scope = ptr.get<t_fake_scope>())
+                scope->x_transparent = getValue<bool>(transparent);
+        } else if (v.refersToSameSourceAs(lineWidth)) {
+            if (auto scope = ptr.get<t_fake_scope>())
+                scope->x_linewidth = std::clamp(getValue<int>(lineWidth), 1, 4);
         } else if (v.refersToSameSourceAs(bufferSize)) {
-            bufferSize = std::clamp<int>(getValue<int>(bufferSize), 0, SCOPE_MAXBUFSIZE * 4);
+            bufferSize = std::clamp<int>(getValue<int>(bufferSize), 8, SCOPE_MAXBUFSIZE);
 
             if (auto scope = ptr.get<t_fake_scope>()) {
                 scope->x_bufsize = bufferSize.getValue();
@@ -308,11 +305,21 @@ public:
         } else if (v.refersToSameSourceAs(triggerValue)) {
             if (auto scope = ptr.get<t_fake_scope>())
                 scope->x_triglevel = getValue<int>(triggerValue);
+        } else if (v.refersToSameSourceAs(autoMode)) {
+            sendMessage("auto", { getValue<float>(autoMode) });
         } else if (v.refersToSameSourceAs(receiveSymbol)) {
             auto const symbol = receiveSymbol.toString();
             sendMessage("receive", { pd->generateSymbol(symbol) });
             object->updateIolets();
         }
+        repaint();
+    }
+
+    void setUseTheme(bool const theme)
+    {
+        if (auto scope = ptr.get<t_fake_scope>())
+            scope->x_theme = theme;
+        setParameterExcludingListener(useTheme, theme);
     }
 
     void receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms) override
@@ -324,6 +331,9 @@ public:
         case hash("gridcolor"):
         case hash("colors"):
         case hash("theme"):
+        case hash("transparent"):
+        case hash("linewidth"):
+        case hash("auto"):
         case hash("range"):
         case hash("nsamples"):
         case hash("nlines"):
@@ -331,6 +341,7 @@ public:
         case hash("trigger"):
         case hash("triglevel"): {
             updateProperties();
+            repaint();
             break;
         }
         default:

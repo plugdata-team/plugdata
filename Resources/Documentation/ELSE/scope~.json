@@ -95,6 +95,10 @@
     {
       "name": "-linewidth <float>",
       "description": "sets the signal line width, 1 to 4 (default 1)"
+    },
+    {
+      "name": "-auto",
+      "description": "fits two periods of the fundamental automatically"
     }
   ],
   "methods": [
@@ -157,6 +161,10 @@
     {
       "type": "receive <symbol>",
       "description": "receive symbol (default empty)"
+    },
+    {
+      "type": "auto <float>",
+      "description": "nonzero fits two periods of the fundamental (default 0)"
     }
   ],
   "body": "[scope~] displays a signal in the style of an oscilloscope."
