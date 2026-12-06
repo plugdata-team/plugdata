@@ -8,13 +8,6 @@
 
 class Recorder {
 public:
-    Recorder()
-        : backgroundThread("Audio Recorder Thread")
-    {
-        formatManager.registerBasicFormats();
-        backgroundThread.startThread();
-    }
-
     ~Recorder() { stopWriting(); }
 
     void prepare(double const sampleRateToUse, int const numChannelsToUse)
@@ -51,29 +44,23 @@ private:
     {
         stopWriting();
 
+        if (sampleRate <= 0 || numChannels <= 0)
+            return;
+
         // Record to a temp WAV; on stop we re-encode to the user's chosen format.
         tempFile = std::make_unique<TemporaryFile>(".wav");
-        startWriting(tempFile->getFile(), formatManager.findFormatForFileExtension("wav"));
-    }
-
-    void startWriting(File const& file, AudioFormat* format)
-    {
-        if (format == nullptr)
-            return;
-
-        file.deleteFile();
-        auto fileStream = std::unique_ptr<OutputStream>(file.createOutputStream());
+        std::unique_ptr<OutputStream> fileStream = tempFile->getFile().createOutputStream();
         if (fileStream == nullptr)
             return;
-
-        int const bitDepth = format->getPossibleBitDepths().contains(24) ? 24 : 16;
 
         auto const options = AudioFormatWriterOptions { }
                                  .withSampleRate(sampleRate)
                                  .withNumChannels(numChannels)
-                                 .withBitsPerSample(bitDepth);
+                                 .withBitsPerSample(24);
 
-        if (auto writer = format->createWriterFor(fileStream, options)) {
+        if (auto writer = WavAudioFormat().createWriterFor(fileStream, options)) {
+            if (!backgroundThread.isThreadRunning() && !backgroundThread.startThread())
+                return;
             threadedWriter.reset(new AudioFormatWriter::ThreadedWriter(
                 writer.release(), backgroundThread, 32768));
 
@@ -103,18 +90,7 @@ private:
         Dialogs::showAudioExportDialog(&editor->openedDialog, editor, recordingFile);
     }
 
-    AudioFormat* findFormatForFile(File const& file) const
-    {
-        for (int i = 0; i < formatManager.getNumKnownFormats(); ++i) {
-            auto* f = formatManager.getKnownFormat(i);
-            if (f->getFileExtensions().contains(file.getFileExtension(), true))
-                return f;
-        }
-        return nullptr;
-    }
-
-    AudioFormatManager formatManager;
-    TimeSliceThread backgroundThread;
+    TimeSliceThread backgroundThread { "Audio Recorder Thread" };
     std::unique_ptr<AudioFormatWriter::ThreadedWriter> threadedWriter;
 
     CriticalSection writerLock;
