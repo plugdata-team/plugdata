@@ -346,7 +346,9 @@ public:
         case hash("float"):
         case hash("set"): {
             if (atoms.size() >= 1 && atoms[0].isFloat()) {
-                currentItem = std::clamp(static_cast<int>(atoms[0].getFloat()), -1, items.size() - 1);
+                // Like menu_set(): negative or NaN means no selection
+                auto const value = atoms[0].getFloat();
+                currentItem = !(value >= 0.0f) ? -1 : value >= items.size() ? items.size() - 1 : static_cast<int>(value);
                 if (currentItem >= 0) {
                     currentText = items[currentItem];
                 }
