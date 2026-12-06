@@ -38,7 +38,7 @@ NVGSurface::NVGSurface(PluginEditor* e)
     glContext = std::make_unique<OpenGLContext>();
     glContext->setRenderer(this);
     glContext->setComponentPaintingEnabled(false);
-    auto pixelFormat = OpenGLPixelFormat(8, 8, 16, 8);
+    auto pixelFormat = OpenGLPixelFormat(8, 8, 0, 0);
     glContext->setPixelFormat(pixelFormat);
 #    ifdef NANOVG_GL3_IMPLEMENTATION
     glContext->setPreferredProfile(OpenGLProfile::core);
