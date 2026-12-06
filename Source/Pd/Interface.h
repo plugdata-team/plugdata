@@ -34,16 +34,22 @@ struct ScopedCurrentCanvas {
     t_canvas* glist;
     int hadWindow = 0;
     int hadEditor = 0;
-    ScopedCurrentCanvas(t_glist* x)
+    ScopedCurrentCanvas(t_glist* x, bool const mayDeleteObjects = false)
         : glist(x)
     {
         hadWindow = glist->gl_havewindow;
         hadEditor = glist->gl_editor != nullptr;
+        // Like canvas_vis(): free the rtexts left in the parent's editor, or deleting objects here leaves them behind
+        if (mayDeleteObjects && !hadWindow)
+            glist_deletertextsforgraph(glist);
         glist->gl_havewindow = 1;
     }
 
     ~ScopedCurrentCanvas()
     {
+        // Free the rtexts made in the graph's own editor, or closing it later frees them twice
+        if (!hadWindow && glist->gl_editor && glist->gl_isgraph && glist->gl_owner && !glist->gl_isclone)
+            glist_clearrtexts(glist);
         if (!hadEditor && glist->gl_owner && glist->gl_editor)
             canvas_destroy_editor(glist);
         glist->gl_havewindow = hadWindow;
@@ -623,7 +629,7 @@ struct Interface {
             int x_pixheight;
         };
 
-        ScopedCurrentCanvas scopedCurrent(cnv);
+        ScopedCurrentCanvas scopedCurrent(cnv, true); // deselecting the object retypes it, which deletes it
         auto const wasEditMode = cnv->gl_edit;
         canvas_editmode(cnv, 1);
 
