@@ -370,7 +370,7 @@ public:
 class ConnectionPathUpdater final : public Timer {
     Canvas* canvas;
 
-    moodycamel::ReaderWriterQueue<std::pair<Component::SafePointer<Connection>, t_symbol*>> connectionUpdateQueue = moodycamel::ReaderWriterQueue<std::pair<Component::SafePointer<Connection>, t_symbol*>>(4096);
+    moodycamel::ReaderWriterQueue<std::pair<Component::SafePointer<Connection>, t_symbol*>> connectionUpdateQueue;
 
 public:
     explicit ConnectionPathUpdater(Canvas* cnv)
