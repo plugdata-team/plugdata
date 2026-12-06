@@ -248,7 +248,6 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
         lastMouseY = e.y;
     };
 
-    suggestor = std::make_unique<SuggestionComponent>();
     canvasBorderResizer = std::make_unique<BorderResizer>(this);
     canvasBorderResizer->onDrag = [this] {
         patchWidth = std::max(0, canvasBorderResizer->getBounds().getCentreX() - canvasOrigin.x);
@@ -752,7 +751,8 @@ void Canvas::performRender(NVGcontext* nvg, Rectangle<int> invalidRegion)
         nanovg::nvgDrawRoundedRect(nvg, lassoBounds.getX(), lassoBounds.getY(), lassoBounds.getWidth(), lassoBounds.getHeight(), nvgColour(colours.objectSelectedOutlineColour.withAlpha(0.075f)), nvgColour(colours.canvasBackgroundColour.interpolatedWith(colours.objectSelectedOutlineColour, 0.65f)), 0.0f);
     }
 
-    suggestor->renderAutocompletion(nvg);
+    if (suggestor)
+        suggestor->renderAutocompletion(nvg);
 
     // Draw the search panel's selected object over all other objects
     // Because objects can be underneath others
@@ -2744,11 +2744,14 @@ void Canvas::orderConnections()
 
 void Canvas::showSuggestions(Object* object, TextEditor* textEditor)
 {
+    if (!suggestor)
+        suggestor = std::make_unique<SuggestionComponent>();
     suggestor->createCalloutBox(object, textEditor);
 }
 void Canvas::hideSuggestions()
 {
-    suggestor->removeCalloutBox();
+    if (suggestor)
+        suggestor->removeCalloutBox();
 }
 
 // Makes component selected
