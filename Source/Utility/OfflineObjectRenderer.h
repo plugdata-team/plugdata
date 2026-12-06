@@ -26,25 +26,23 @@ struct PlugDataLook;
 class OfflineObjectRenderer {
 public:
     static ImageWithOffset patchToMaskedImage(PlugDataLook const& look, String const& patch, float scale, bool makeInvalidImage = false);
-    static SmallArray<Rectangle<int>> getObjectBoundsForPatch(String const& patch, int limit = -1);
+    // Share abstraction lookups (including misses) across a single set of previews.
+    using GraphSizes = UnorderedMap<String, std::optional<Point<int>>>;
+    static SmallArray<Rectangle<int>> getObjectBoundsForPatch(String const& patch, int limit = -1, GraphSizes* sizes = nullptr);
 
     static std::pair<SmallArray<bool>, SmallArray<bool>> countIolets(String const& patch);
     static bool checkIfPatchIsValid(String const& patch);
 
 private:
-    static bool parseGraphSize(String const& objectText, Rectangle<int>& bounds);
+    static bool parseGraphSize(String const& objectText, Rectangle<int>& bounds, GraphSizes& sizes);
 
     static ImageWithOffset patchToTempImage(String const& patch, float scale);
 
     enum PatchItemType {
         Object,
         Comment,
-        Message,
-        Connection,
-        CanvasStart,
-        CanvasEnd,
-        GraphCoords
+        Message
     };
 
-    static void parsePatch(String const& patch, int limit, std::function<void(PatchItemType, int, String const&)> callback);
+    static void parsePatch(String const& patch, int limit, int targetDepth, std::function<void(PatchItemType, StringArray&)> callback);
 };

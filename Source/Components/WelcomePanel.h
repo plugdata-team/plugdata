@@ -854,19 +854,32 @@ public:
 
     void handleAsyncUpdate() override
     {
+        if (!isVisible())
+            return;
+
         contentComponent.removeAllChildren();
-
         recentlyOpenedTiles.clear();
-
-        auto& recentlyOpenedTree = SettingsFile::getInstance()->getProperty<VarArray>("recently_opened");
+        libraryTiles.clear();
 
         if (currentTab == Home) {
             contentComponent.addAndMakeVisible(*newPatchTile);
             contentComponent.addAndMakeVisible(*openPatchTile);
+            buildRecentTiles();
         } else {
             contentComponent.addAndMakeVisible(*storeTile);
+            findLibraryPatches();
         }
 
+        contentComponent.repaint();
+        if (searchQuery.isNotEmpty())
+            setSearchQuery(searchQuery);
+        resized();
+    }
+
+    void buildRecentTiles()
+    {
+        OfflineObjectRenderer::GraphSizes graphSizes;
+        auto& recentlyOpenedTree = SettingsFile::getInstance()->getProperty<VarArray>("recently_opened");
         for (int i = recentlyOpenedTree.size() - 1; i >= 0; i--) {
             auto& subTree = recentlyOpenedTree.getReference(i);
             auto patchFile = File(subTree.getProperty("path", "").toString());
@@ -907,7 +920,7 @@ public:
                         scopedStream = url.createInputStream(URL::InputStreamOptions(URL::ParameterHandling::inAddress));
                     }
 #endif
-                    silhouette = OfflineObjectRenderer::getObjectBoundsForPatch(patchFile.loadFileAsString(), 1000);
+                    silhouette = OfflineObjectRenderer::getObjectBoundsForPatch(patchFile.loadFileAsString(), 1000, &graphSizes);
                     patchSilhouetteCache[patchFile.getFullPathName()] = silhouette;
                 }
             }
@@ -954,20 +967,10 @@ public:
             contentComponent.addAndMakeVisible(tile);
         }
 
-        contentComponent.repaint();
-        findLibraryPatches();
-
-        // Perform search again if we update content while we have search text
-        if (searchQuery.isNotEmpty()) {
-            setSearchQuery(searchQuery);
-        }
-        resized();
     }
 
     void findLibraryPatches()
     {
-        libraryTiles.clear();
-
         auto addTile = [this](HeapArray<std::pair<File, var>> patches) {
             patches.sort([](auto const& versionA, auto const& versionB) -> int {
                 auto& jsonA = versionA.second;
@@ -1129,7 +1132,8 @@ public:
 
         void filesystemChanged() override
         {
-            panel.triggerAsyncUpdate();
+            if (panel.currentTab == Library)
+                panel.triggerAsyncUpdate();
         }
     };
 

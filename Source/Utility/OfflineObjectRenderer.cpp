@@ -5,6 +5,7 @@
 */
 
 #include "OfflineObjectRenderer.h"
+#include <string_view>
 #include <juce_cryptography/juce_cryptography.h>
 #include "Constants.h"
 #include "PluginEditor.h"
@@ -48,48 +49,35 @@ ImageWithOffset OfflineObjectRenderer::patchToMaskedImage(PlugDataLook const& lo
     return ImageWithOffset(output, image.offset);
 }
 
-bool OfflineObjectRenderer::parseGraphSize(String const& objectText, Rectangle<int>& bounds)
+bool OfflineObjectRenderer::parseGraphSize(String const& objectText, Rectangle<int>& bounds, GraphSizes& sizes)
 {
     auto const patchName = objectText.upToFirstOccurrenceOf(" ", false, false).upToFirstOccurrenceOf(";", false, false).upToFirstOccurrenceOf("\\", false, false);
     if (patchName.isEmpty())
         return false;
 
-    auto const patchFile = pd::Library::findPatch(patchName);
-    if (!patchFile.existsAsFile())
-        return false;
-
-    auto const patchAsString = patchFile.loadFileAsString();
-    auto const lines = StringArray::fromLines(patchAsString.trim());
-    if (lines.size()) {
-        auto const graphCoordsLine = lines[lines.size() - 1];
-        auto const tokens = StringArray::fromTokens(graphCoordsLine, true);
-
-        if (tokens[0] == "#X" && tokens[1] == "coords" && tokens.size() >= 8 && tokens[6].containsOnly("-0123456789") && tokens[7].containsOnly("-0123456789")) {
-            bounds = bounds.withSize(tokens[6].getIntValue(), tokens[7].getIntValue());
-            return true;
+    auto [entry, inserted] = sizes.try_emplace(patchName);
+    if (inserted) {
+        auto const patchFile = pd::Library::findPatch(patchName);
+        if (patchFile != File()) {
+            // Graph dimensions are on the last line. Avoid allocating and
+            // tokenizing the rest of the abstraction.
+            auto const patch = patchFile.loadFileAsString().trimEnd();
+            auto const line = patch.fromLastOccurrenceOf("\n", false, false).fromLastOccurrenceOf("\r", false, false);
+            auto const tokens = StringArray::fromTokens(line, true);
+            if (tokens.size() >= 8 && tokens[0] == "#X" && tokens[1] == "coords" && tokens[6].containsOnly("-0123456789") && tokens[7].containsOnly("-0123456789"))
+                entry->second = Point<int>(tokens[6].getIntValue(), tokens[7].getIntValue());
         }
     }
 
-    return false;
+    if (!entry->second)
+        return false;
+    bounds = bounds.withSize(entry->second->x, entry->second->y);
+    return true;
 }
 
-void OfflineObjectRenderer::parsePatch(String const& patch, int limit, std::function<void(PatchItemType, int, String const&)> callback)
+void OfflineObjectRenderer::parsePatch(String const& patch, int limit, int targetDepth, std::function<void(PatchItemType, StringArray&)> callback)
 {
     int canvasDepth = patch.startsWith("#N canvas") ? -1 : 0;
-
-    auto isComment = [](StringArray const& tokens) {
-        return tokens[0] == "#X" && tokens[1] == "text" && tokens.size() >= 4 && tokens[1] != "f" && tokens[2].containsOnly("-0123456789") && tokens[3].containsOnly("-0123456789");
-    };
-    auto isMessage = [](StringArray const& tokens) {
-        return tokens[0] == "#X" && tokens[1] == "msg" && tokens.size() >= 4 && tokens[1] != "f" && tokens[2].containsOnly("-0123456789") && tokens[3].containsOnly("-0123456789");
-    };
-    auto isObject = [](StringArray const& tokens) {
-        return tokens[0] == "#X" && tokens[1] != "connect" && tokens.size() >= 4 && tokens[1] != "f" && tokens[2].containsOnly("-0123456789") && tokens[3].containsOnly("-0123456789");
-    };
-
-    auto isConnection = [](StringArray const& tokens) {
-        return tokens[0] == "#X" && tokens[1] == "connect" && tokens[2].containsOnly("0123456789") && tokens[3].containsOnly("0123456789") && tokens[4].containsOnly("0123456789") && tokens[5].containsOnly("0123456789");
-    };
 
     auto isStartingCanvas = [](StringArray const& tokens) {
         return tokens[0] == "#N" && tokens[1] == "canvas" && tokens.size() >= 6 && tokens[2].containsOnly("-0123456789") && tokens[3].containsOnly("-0123456789") && tokens[4].containsOnly("-0123456789") && tokens[5].containsOnly("-0123456789");
@@ -107,64 +95,60 @@ void OfflineObjectRenderer::parsePatch(String const& patch, int limit, std::func
     String canvasName;
     bool hasGraphCoords = false;
     int objectCount = 0;
-    for (auto& line : StringArray::fromLines(patch)) {
-        if(limit > -1 && objectCount > limit) break;
+    std::string_view remaining(patch.toRawUTF8());
+    while (!remaining.empty() && (limit < 0 || objectCount < limit)) {
+        auto const end = remaining.find_first_of("\r\n");
+        auto line = remaining.substr(0, end);
+        remaining.remove_prefix(end == std::string_view::npos ? remaining.size() : end + 1);
 
-        line = line.upToLastOccurrenceOf(";", false, false);
+        if (!line.starts_with("#X") && !line.starts_with("#N"))
+            continue;
+        if (line.starts_with("#X connect ")) {
+            ++objectCount;
+            continue;
+        }
 
-        auto tokens = StringArray::fromTokens(line, true);
+        // Ignore nested content, but keep track of canvas boundaries and
+        // graph coordinates so the parent still gets a subpatch rectangle.
+        if (canvasDepth != targetDepth && line.starts_with("#X ")
+            && !line.starts_with("#X restore ") && !line.starts_with("#X coords ")) {
+            ++objectCount;
+            continue;
+        }
 
+        line = line.substr(0, line.rfind(';'));
+        auto tokens = StringArray::fromTokens(String::fromUTF8(line.data(), static_cast<int>(line.size())), true);
         if (isStartingCanvas(tokens)) {
             if (tokens.size() > 6)
                 canvasName = tokens[6];
-
-            callback(CanvasStart, canvasDepth, "");
-            canvasDepth++;
-        }
-
-        if (isComment(tokens)) {
-            callback(Comment, canvasDepth, line);
-            objectCount++;
-        } else if (isMessage(tokens)) {
-            callback(Message, canvasDepth, line);
-            objectCount++;
-        } else if (isObject(tokens)) {
-            callback(Object, canvasDepth, line);
-            objectCount++;
-        } else if (isConnection(tokens)) {
-            callback(Connection, canvasDepth, line);
-            objectCount++;
-        }
-
-        if (isGraphCoords(tokens)) {
-            callback(GraphCoords, canvasDepth, "");
+            ++canvasDepth;
+        } else if (isGraphCoords(tokens)) {
             nextGraphCoords = Rectangle<int>(tokens[6].getIntValue(), tokens[7].getIntValue());
             hasGraphCoords = true;
-        }
-
-        if (isEndingCanvas(tokens)) {
-            callback(CanvasEnd, canvasDepth, "");
-            if (hasGraphCoords) {
-                callback(Object, canvasDepth, line + " " + String(nextGraphCoords.getWidth()) + " " + String(nextGraphCoords.getHeight()));
-                hasGraphCoords = false;
-            } else {
-                callback(Object, canvasDepth, line + " " + String(canvasName.length() * 12) + " 24");
+        } else if (isEndingCanvas(tokens)) {
+            --canvasDepth;
+            if (canvasDepth == targetDepth) {
+                tokens.add(String(hasGraphCoords ? nextGraphCoords.getWidth() : canvasName.length() * 12));
+                tokens.add(String(hasGraphCoords ? nextGraphCoords.getHeight() : 24));
+                callback(Object, tokens);
             }
-            canvasDepth--;
+            hasGraphCoords = false;
+            ++objectCount;
+        } else if (tokens.size() >= 4 && tokens[0] == "#X" && tokens[1] != "f" && tokens[1] != "connect"
+                   && tokens[2].containsOnly("-0123456789") && tokens[3].containsOnly("-0123456789")) {
+            if (canvasDepth == targetDepth)
+                callback(tokens[1] == "text" ? Comment : tokens[1] == "msg" ? Message : Object, tokens);
+            ++objectCount;
         }
     }
 }
 
-SmallArray<Rectangle<int>> OfflineObjectRenderer::getObjectBoundsForPatch(String const& patch, int limit)
+SmallArray<Rectangle<int>> OfflineObjectRenderer::getObjectBoundsForPatch(String const& patch, int limit, GraphSizes* sizes)
 {
     SmallArray<Rectangle<int>> objectBounds;
-
-    parsePatch(patch, limit, [&objectBounds](PatchItemType const type, int const depth, String const& text) {
-        if ((type != PatchItemType::Object && type != PatchItemType::Message && type != PatchItemType::Comment) || depth != 0)
-            return;
-
-        auto tokens = StringArray::fromTokens(text, true);
-
+    GraphSizes localSizes;
+    auto& graphSizes = sizes ? *sizes : localSizes;
+    parsePatch(patch, limit, 0, [&](PatchItemType, StringArray& tokens) {
         if ((tokens[1] == "floatatom" || tokens[1] == "symbolatom" || tokens[1] == "listatom") && tokens.size() > 11) {
             auto const height = tokens[11].getIntValue();
             objectBounds.add(Rectangle<int>(tokens[2].getIntValue(), tokens[3].getIntValue(), tokens[4].getIntValue() * sys_fontwidth(height) + 3, (height == 0 ? 12 : height) + 7));
@@ -186,7 +170,7 @@ SmallArray<Rectangle<int>> OfflineObjectRenderer::getObjectBoundsForPatch(String
             } else {
                 int autoWidth = 0;
                 for (auto const& text : textString) {
-                    autoWidth += CachedStringWidth<15>::calculateStringWidth(text + " ");
+                    autoWidth += jmax(7.0f, CachedStringWidth<15>::calculateSingleLineWidth(text + " "));
                 }
                 textAreaWidth = jmin(92 * 8, autoWidth);
             }
@@ -195,7 +179,7 @@ SmallArray<Rectangle<int>> OfflineObjectRenderer::getObjectBoundsForPatch(String
             int lineWidth = 0;
             int wordIdx = 0;
             while (wordIdx < textString.size()) {
-                lineWidth += CachedStringWidth<15>::calculateStringWidth(textString[wordIdx] + " ");
+                lineWidth += jmax(7.0f, CachedStringWidth<15>::calculateSingleLineWidth(textString[wordIdx] + " "));
                 if (lineWidth > textAreaWidth) {
                     if (wordsInLine == 1) {
                         break;
@@ -284,13 +268,13 @@ SmallArray<Rectangle<int>> OfflineObjectRenderer::getObjectBoundsForPatch(String
 
             tokens.removeRange(0, 4);
             auto const text = tokens.joinIntoString(" ");
-            auto const wasGraph = parseGraphSize(text, bounds);
+            auto const wasGraph = parseGraphSize(text, bounds, graphSizes);
 
             if (!wasGraph) {
                 if (text.contains(", f")) {
                     bounds = bounds.withWidth(text.fromFirstOccurrenceOf("f", false, false).getIntValue() * 8 + 11);
                 } else {
-                    bounds = bounds.withWidth(CachedStringWidth<15>::calculateStringWidth(text) + 11);
+                    bounds = bounds.withWidth(jmax(7.0f, CachedStringWidth<15>::calculateSingleLineWidth(text)) + 11);
                 }
             }
 
@@ -379,9 +363,8 @@ std::pair<SmallArray<bool>, SmallArray<bool>> OfflineObjectRenderer::countIolets
                 return { { false }, { false } };
 
             auto const patchAsString = patchFile.loadFileAsString();
-            parsePatch(patchAsString, -1, [&inlets, &outlets](PatchItemType const type, int const depth, String const& text) {
-                if (type == Object && depth == 0) {
-                    auto tokens = StringArray::fromTokens(text.trim(), true);
+            parsePatch(patchAsString, -1, 0, [&inlets, &outlets](PatchItemType const type, StringArray& tokens) {
+                if (type == Object) {
                     if (tokens.size() >= 5) {
                         auto const& name = tokens.getReference(4);
                         if (name.startsWith("inlet~"))
@@ -397,9 +380,8 @@ std::pair<SmallArray<bool>, SmallArray<bool>> OfflineObjectRenderer::countIolets
             });
         }
     } else {
-        parsePatch(trimmedPatch, -1, [&inlets, &outlets](PatchItemType const type, int const depth, String const& text) {
-            if (type == Object && depth == 1) {
-                auto tokens = StringArray::fromTokens(text.trim(), true);
+        parsePatch(trimmedPatch, -1, 1, [&inlets, &outlets](PatchItemType const type, StringArray& tokens) {
+            if (type == Object) {
                 if (tokens.size() >= 5) {
                     auto const& objectText = tokens.getReference(4);
                     if (objectText.startsWith("inlet~"))
