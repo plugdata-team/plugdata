@@ -833,78 +833,18 @@ void Dialogs::showCanvasRightClickMenu(Canvas* cnv, Component* originalComponent
             object->repaint();
 
         switch (result) {
-        case ToFront: {
-            auto objects = cnv->patch.getObjects();
-
-            // The FORWARD double for loop makes sure that they keep their original order
-            cnv->patch.startUndoSequence("ToFront");
-            for (auto& o : objects) {
-                for (auto* selectedObject : selectedObjects) {
-                    if (o == selectedObject->getPointer()) {
-                        selectedObject->toFront(false);
-                        if (selectedObject->gui)
-                            selectedObject->gui->moveToFront();
-                    }
-                }
-            }
-            cnv->patch.endUndoSequence("ToFront");
-            cnv->synchronise();
+        case ToFront:
+            cnv->arrangeObjects(selectedObjects, Arrange::ToFront);
             break;
-        }
-        case Forward: {
-            auto objects = cnv->patch.getObjects();
-
-            // The FORWARD double for loop makes sure that they keep their original order
-            cnv->patch.startUndoSequence("MoveForward");
-            for (auto& o : objects) {
-                for (auto* selectedObject : selectedObjects) {
-                    if (o == selectedObject->getPointer()) {
-                        selectedObject->toFront(false);
-                        if (selectedObject->gui)
-                            selectedObject->gui->moveForward();
-                    }
-                }
-            }
-            cnv->patch.endUndoSequence("MoveForward");
-            cnv->synchronise();
+        case Forward:
+            cnv->arrangeObjects(selectedObjects, Arrange::Forward);
             break;
-        }
-        case Backward: {
-            auto objects = cnv->patch.getObjects();
-
-            cnv->patch.startUndoSequence("MoveBackward");
-            // The REVERSE double for loop makes sure that they keep their original order
-            for (int i = objects.size() - 1; i >= 0; i--) {
-                for (auto* selectedObject : selectedObjects) {
-                    if (objects[i] == selectedObject->getPointer()) {
-                        selectedObject->toBack();
-                        if (selectedObject->gui)
-                            selectedObject->gui->moveBackward();
-                    }
-                }
-            }
-            cnv->patch.endUndoSequence("MoveBackward");
-            cnv->synchronise();
+        case Backward:
+            cnv->arrangeObjects(selectedObjects, Arrange::Backward);
             break;
-        }
-        case ToBack: {
-            auto objects = cnv->patch.getObjects();
-
-            cnv->patch.startUndoSequence("ToBack");
-            // The REVERSE double for loop makes sure that they keep their original order
-            for (int i = objects.size() - 1; i >= 0; i--) {
-                for (auto* selectedObject : selectedObjects) {
-                    if (objects[i] == selectedObject->getPointer()) {
-                        selectedObject->toBack();
-                        if (selectedObject->gui)
-                            selectedObject->gui->moveToBack();
-                    }
-                }
-            }
-            cnv->patch.endUndoSequence("ToBack");
-            cnv->synchronise();
+        case ToBack:
+            cnv->arrangeObjects(selectedObjects, Arrange::ToBack);
             break;
-        }
         case Help:
             object->openHelpPatch();
             break;

@@ -184,6 +184,13 @@ enum Align {
     VDistribute
 };
 
+enum class Arrange {
+    ToFront,
+    Forward,
+    Backward,
+    ToBack
+};
+
 namespace PlatformStrings {
 inline String getBrowserTip()
 {

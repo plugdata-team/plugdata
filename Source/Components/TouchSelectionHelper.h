@@ -129,69 +129,10 @@ public:
             });
 
             TouchPopupMenu orderMenu;
-            orderMenu.addItem("To Front", [cnv, selectedObjects] {
-                auto objects = cnv->patch.getObjects();
-                cnv->patch.startUndoSequence("ToFront");
-                for (auto& o : objects) {
-                    for (auto* selectedObject : selectedObjects) {
-                        if (o == selectedObject->getPointer()) {
-                            selectedObject->toFront(false);
-                            if (selectedObject->gui)
-                                selectedObject->gui->moveToFront();
-                        }
-                    }
-                }
-                cnv->patch.endUndoSequence("ToFront");
-                cnv->synchronise();
-            });
-            orderMenu.addItem("Move forward", [cnv, selectedObjects] {
-                auto objects = cnv->patch.getObjects();
-                cnv->patch.startUndoSequence("MoveForward");
-                for (auto& o : objects) {
-                    for (auto* selectedObject : selectedObjects) {
-                        if (o == selectedObject->getPointer()) {
-                            selectedObject->toFront(false);
-                            if (selectedObject->gui)
-                                selectedObject->gui->moveForward();
-                        }
-                    }
-                }
-                cnv->patch.endUndoSequence("MoveForward");
-                cnv->synchronise();
-            });
-            orderMenu.addItem("Move backward", [cnv, selectedObjects] {
-                auto objects = cnv->patch.getObjects();
-
-                cnv->patch.startUndoSequence("MoveBackward");
-                for (int i = objects.size() - 1; i >= 0; i--) {
-                    for (auto* selectedObject : selectedObjects) {
-                        if (objects[i] == selectedObject->getPointer()) {
-                            selectedObject->toBack();
-                            if (selectedObject->gui)
-                                selectedObject->gui->moveBackward();
-                        }
-                    }
-                }
-                cnv->patch.endUndoSequence("MoveBackward");
-                cnv->synchronise();
-            });
-
-            orderMenu.addItem("To Back", [cnv, selectedObjects] {
-                auto objects = cnv->patch.getObjects();
-
-                cnv->patch.startUndoSequence("ToBack");
-                for (int i = objects.size() - 1; i >= 0; i--) {
-                    for (auto* selectedObject : selectedObjects) {
-                        if (objects[i] == selectedObject->getPointer()) {
-                            selectedObject->toBack();
-                            if (selectedObject->gui)
-                                selectedObject->gui->moveToBack();
-                        }
-                    }
-                }
-                cnv->patch.endUndoSequence("ToBack");
-                cnv->synchronise();
-            });
+            orderMenu.addItem("To Front", [cnv, selectedObjects] { cnv->arrangeObjects(selectedObjects, Arrange::ToFront); });
+            orderMenu.addItem("Move forward", [cnv, selectedObjects] { cnv->arrangeObjects(selectedObjects, Arrange::Forward); });
+            orderMenu.addItem("Move backward", [cnv, selectedObjects] { cnv->arrangeObjects(selectedObjects, Arrange::Backward); });
+            orderMenu.addItem("To Back", [cnv, selectedObjects] { cnv->arrangeObjects(selectedObjects, Arrange::ToBack); });
 
             touchMenu.addSubMenu("Align", alignMenu, objectSelectedInEdit && multiple);
             touchMenu.addSubMenu("Order", orderMenu, objectSelectedInEdit);

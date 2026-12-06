@@ -143,6 +143,7 @@ public:
     void cancelConnectionCreation();
 
     void alignObjects(Align alignment);
+    void arrangeObjects(SmallArray<Object*> const& selection, Arrange arrangement);
 
     void undo();
     void redo();

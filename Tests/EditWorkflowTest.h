@@ -57,6 +57,25 @@ private:
         }
     }
 
+    String order()
+    {
+        cnv->performSynchronise();
+        StringArray texts;
+        for (auto* obj : cnv->objects)
+            texts.add(obj->gui ? obj->gui->getText().toString() : String());
+        return texts.joinIntoString(", ");
+    }
+
+    void arrange(StringArray const& texts, Arrange const arrangement)
+    {
+        SmallArray<Object*> selection;
+        for (auto* obj : cnv->objects) {
+            if (obj->gui && texts.contains(obj->gui->getText().toString()))
+                selection.add(obj);
+        }
+        cnv->arrangeObjects(selection, arrangement);
+    }
+
     void buildSteps()
     {
         // --- Multi-selection ---
@@ -147,6 +166,30 @@ private:
         steps.add([this] {
             expect(objectCount() == baseline, "undo must restore the deleted object");
             expect(connectionCount() == baselineConnections, "undo must restore the deleted object's connections");
+        });
+
+        // --- Arrange (+ undo) ---
+        steps.add([this] {
+            beginTest("Arrange");
+            baselineOrder = order();
+            expectEquals(baselineOrder, String("osc~ 440, *~ 0.5, dac~, metro 250, print"));
+
+            arrange({ "osc~ 440", "*~ 0.5" }, Arrange::Forward);
+            expectEquals(order(), String("dac~, osc~ 440, *~ 0.5, metro 250, print"), "move forward must move adjacent selected objects together");
+            arrange({ "metro 250", "print" }, Arrange::Forward);
+            expectEquals(order(), String("dac~, osc~ 440, *~ 0.5, metro 250, print"), "move forward must leave objects already at the front in place");
+            arrange({ "*~ 0.5", "metro 250" }, Arrange::Backward);
+            expectEquals(order(), String("dac~, *~ 0.5, metro 250, osc~ 440, print"), "move backward must move each selected object one step");
+            arrange({ "dac~", "*~ 0.5" }, Arrange::ToFront);
+            expectEquals(order(), String("metro 250, osc~ 440, print, dac~, *~ 0.5"), "to front must keep the selected objects' order");
+            arrange({ "print", "*~ 0.5" }, Arrange::ToBack);
+            expectEquals(order(), String("print, *~ 0.5, metro 250, osc~ 440, dac~"), "to back must keep the selected objects' order");
+
+            for (int i = 0; i < 4; i++)
+                cnv->undo();
+        });
+        steps.add([this] {
+            expectEquals(order(), baselineOrder, "undoing the arrange steps must restore the original order");
         });
 
         // --- Zoom ---
@@ -267,5 +310,6 @@ private:
     Component::SafePointer<Canvas> cnv;
     Component::SafePointer<Canvas> otherCanvas;
     int baseline = 0, baselineConnections = 0, tabCountBefore = 0;
+    String baselineOrder;
     bool clipboardWorks = false;
 };

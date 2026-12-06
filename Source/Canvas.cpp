@@ -2496,6 +2496,51 @@ void Canvas::alignObjects(Align const alignment)
     patch.endUndoSequence("Align objects");
 }
 
+void Canvas::arrangeObjects(SmallArray<Object*> const& selection, Arrange const arrangement)
+{
+    static constexpr char const* undoNames[] = { "ToFront", "MoveForward", "MoveBackward", "ToBack" };
+    auto const undoName = undoNames[static_cast<int>(arrangement)];
+
+    // Move the objects nearest to their destination first, so they keep their order. One-step moves
+    // leave selected objects that are already bunched at the front or back where they are.
+    bool const backToFront = arrangement == Arrange::ToFront || arrangement == Arrange::Backward;
+    auto pdObjects = patch.getObjects();
+    int const numObjects = pdObjects.size();
+    bool atEdge = true;
+
+    patch.startUndoSequence(undoName);
+    for (int n = 0; n < numObjects; n++) {
+        auto const& ptr = pdObjects[backToFront ? n : numObjects - 1 - n];
+        Object* obj = nullptr;
+        for (auto* selected : selection) {
+            if (ptr == selected->getPointer())
+                obj = selected;
+        }
+        atEdge = atEdge && obj;
+        if (!obj || !obj->gui)
+            continue;
+
+        switch (arrangement) {
+        case Arrange::ToFront:
+            obj->gui->moveToFront();
+            break;
+        case Arrange::Forward:
+            if (!atEdge)
+                obj->gui->moveForward();
+            break;
+        case Arrange::Backward:
+            if (!atEdge)
+                obj->gui->moveBackward();
+            break;
+        case Arrange::ToBack:
+            obj->gui->moveToBack();
+            break;
+        }
+    }
+    patch.endUndoSequence(undoName);
+    synchronise();
+}
+
 void Canvas::undo()
 {
 

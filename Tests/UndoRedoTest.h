@@ -247,13 +247,16 @@ private:
             ModifierKeys::currentModifiers = modifiersWere;
         });
         addAction("change order", [this] {
-            // Same steps as the "To Front" item in the object's right-click menu
-            if (auto* obj = find("tgl")) {
-                cnv->patch.startUndoSequence("ToFront");
-                obj->gui->moveToFront();
-                cnv->patch.endUndoSequence("ToFront");
-                cnv->synchronise();
-            }
+            if (auto* obj = find("tgl"))
+                cnv->arrangeObjects({ obj }, Arrange::ToFront);
+        });
+        addAction("move forward", [this] {
+            if (auto* obj = find("print d"))
+                cnv->arrangeObjects({ obj }, Arrange::Forward);
+        });
+        addAction("move backward", [this] {
+            if (auto* obj = find("+ 1"))
+                cnv->arrangeObjects({ obj }, Arrange::Backward);
         });
         steps.add([this] {
             if (auto* obj = find("metro 500"))

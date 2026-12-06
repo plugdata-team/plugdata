@@ -933,17 +933,14 @@ private:
     static void arrangeObjectOneStep(t_canvas* cnv, t_gobj* obj, int const forward)
     {
         t_gobj* y_begin = cnv->gl_list;
-        t_gobj const* y_end = y_begin;
-
-        while (y_end->g_next) {
-            y_end = y_end->g_next;
-        }
-
-        // TODO: this doesn't work right for moving one step, canvas_undo_set_arrange only works for going all the way to back or to front
-        canvas_undo_add(cnv, UNDO_ARRANGE, "arrange",
-            canvas_undo_set_arrange(cnv, obj, forward));
-
         int const current_idx = glist_getindex(cnv, obj);
+
+        // Already at the end or beginning
+        if (forward ? !obj->g_next : current_idx == 0)
+            return;
+
+        canvas_undo_add(cnv, UNDO_ARRANGE, "arrange",
+            canvas_undo_set_arrange_index(cnv, obj, current_idx + (forward ? 1 : -1)));
 
         // Find the previous object
         t_gobj* prev_obj;
@@ -958,10 +955,6 @@ private:
         t_gobj* next_obj = obj->g_next ? obj->g_next : nullptr;
 
         if (forward) {
-            // Already at the end
-            if (obj == y_end)
-                return;
-
             // Swap positions with the next object
             if (next_obj) {
                 obj->g_next = next_obj->g_next;
@@ -973,10 +966,6 @@ private:
                 }
             }
         } else {
-            // Already at the beginning
-            if (!prev_obj)
-                return;
-
             t_gobj* prev_prev = nullptr;
             int prev_indx = 0;
             for (prev_prev = y_begin; prev_prev; prev_prev = prev_prev->g_next, prev_indx++) {
