@@ -152,8 +152,9 @@ public:
                 continue;
             }
 
-            if (magnitudePath.isEmpty()) {
+            if (i == 0) {
                 magnitudePath.startNewSubPath(x, y);
+
             } else {
                 magnitudePath.lineTo(x, y);
             }
