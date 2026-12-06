@@ -10,66 +10,24 @@ class VUScale final : public ObjectLabel {
     StringArray scaleText = { "+12", "+6", "+2", "-0dB", "-2", "-6", "-12", "-20", "-30", "-50", "-99" };
     unsigned scaleDecim = 0b10001001001; // reverse bitwise for controlling which scale text shows when too small to display all
 
-    NVGcolor labelColor;
-    StackArray<NVGImage, 11> scaleImages;
-    NVGcontext* lastContext = nullptr;
-
 public:
-    VUScale()
-    {
-    }
-
-    ~VUScale() override
-    {
-    }
-
-    void setLabelColour(Colour const& colour)
-    {
-        labelColor = nvgColour(colour);
-        repaint();
-    }
-
-    void updateScales(NVGcontext* nvg)
-    {
-        // We calculate the largest size the text will ever be (canvas zoom * UI scale * desktop scale)
-        auto constexpr maxUIScale = 3 * 2 * 2;
-        auto constexpr maxScaledHeight = 20 * maxUIScale;
-        auto const maxScaledWidth = getWidth() * maxUIScale;
-
-        if (!scaleImages[0].isValid() || lastContext != nvg) {
-            for (int i = 0; i < 11; i++) {
-                // generate scale images that are max size of canvas * UI scale
-                scaleImages[i] = NVGImage(nvg, maxScaledWidth, maxScaledHeight, [this, i](Graphics& g) {
-                    g.addTransform(AffineTransform::scale(maxUIScale));
-                    g.setColour(Colours::white);
-                    // Draw + or -
-                    g.setFont(Fonts::getMonospaceFont().withHeight(9));
-                    g.drawText(scaleText.getReference(i).substring(0, 1), getLocalBounds().withHeight(20), Justification::centredLeft, false);
-                    // Draw dB value
-                    g.setFont(Fonts::getDefaultFont().withHeight(9));
-                    g.drawText(scaleText.getReference(i).substring(1), getLocalBounds().withHeight(20).withLeft(5), Justification::centredLeft, false); }, NVGImage::AlphaImage | NVGImage::MipMap);
-            }
-            lastContext = nvg;
-        }
-    }
-
     void renderLabel(NVGGraphicsContext& llgc) override
     {
-        auto* nvg = llgc.getContext();
-
         if (!isVisible())
             return;
 
-        updateScales(nvg);
-
+        auto const colour = findColour(Label::textColourId);
+        auto const signFont = Fonts::getMonospaceFont().withHeight(9);
+        auto const valueFont = Fonts::getDefaultFont().withHeight(9);
         bool const decimScaleText = getHeight() < 90;
 
         for (int i = 0; i < 11; i++) {
             if (decimScaleText && !(scaleDecim & 1 << i))
                 continue;
-            float const scaleTextYPos = static_cast<float>(i) * (getHeight() - 20) / 10.0f;
-            nanovg::nvgFillPaint(nvg, nanovg::nvgImageAlphaPattern(nvg, 0, scaleTextYPos, getWidth(), 20, 0, scaleImages[i].getImageId(), labelColor));
-            nanovg::nvgFillRect(nvg, 0, scaleTextYPos, getWidth(), 20);
+            auto const row = Rectangle<float>(0, static_cast<float>(i) * (getHeight() - 20) / 10.0f, getWidth(), 20);
+            auto const& text = scaleText.getReference(i);
+            Fonts::drawText(&llgc, text.substring(0, 1), row, signFont, colour);
+            Fonts::drawText(&llgc, text.substring(1), row.withLeft(5), valueFont, colour);
         }
     }
 };
