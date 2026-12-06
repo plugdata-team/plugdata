@@ -33,6 +33,8 @@ public:
     Value colour = SynchronousValue();
     Value lineWidth = SynchronousValue();
     Value showName = SynchronousValue();
+    Value editableProperty = SynchronousValue();
+    Value visibleProperty = SynchronousValue();
     bool visible = true;
     bool arrayNeedsUpdate = true;
     Path arrayPath;
@@ -52,7 +54,7 @@ public:
 
         updateParameters();
 
-        for (auto* value : SmallArray<Value*> { &name, &size, &drawMode, &saveContents, &range, &colour, &lineWidth, &showName }) {
+        for (auto* value : SmallArray<Value*> { &name, &size, &drawMode, &saveContents, &range, &colour, &lineWidth, &showName, &editableProperty, &visibleProperty }) {
             // TODO: implement undo/redo for these values!
             // how does pd even do this? since it's not a gobj?
             value->addListener(this);
@@ -284,6 +286,7 @@ public:
                 break;
             auto shouldBeEditable = static_cast<bool>(atoms[0].getFloat());
             editable = shouldBeEditable;
+            setValueExcludingListener(editableProperty, editable, this);
             setInterceptsMouseClicks(shouldBeEditable, false);
             break;
         }
@@ -332,6 +335,7 @@ public:
             if (!hasFloatArg)
                 break;
             visible = atoms[0].getFloat();
+            setValueExcludingListener(visibleProperty, visible, this);
             repaint();
             break;
         }
@@ -615,6 +619,9 @@ public:
                     pd->sendDirectMessage(garray.get(), "visname", { static_cast<float>(getValue<bool>(showName)) });
                 canvas_dirty(garray->x_glist, 1);
             }
+        } else if (value.refersToSameSourceAs(editableProperty) || value.refersToSameSourceAs(visibleProperty)) {
+            if (auto garray = arr.get<t_fake_garray>())
+                pd->sendDirectMessage(garray.get(), value.refersToSameSourceAs(editableProperty) ? "edit" : "vis", { static_cast<float>(getValue<bool>(value)) });
         }
     }
 
@@ -676,6 +683,13 @@ public:
         setValueExcludingListener(colour, colourToVar(getContentColour()), this);
         setValueExcludingListener(lineWidth, getLineWidth(), this);
         setValueExcludingListener(showName, getNameIsVisible(), this);
+        if (auto ptr = arr.get<t_fake_garray>()) {
+            auto* scalar = ptr->x_scalar;
+            editable = ptr->x_edit;
+            visible = template_getfloat(template_findbyname(scalar->sc_template), gensym("v"), scalar->sc_vec, 1);
+        }
+        setValueExcludingListener(editableProperty, editable, this);
+        setValueExcludingListener(visibleProperty, visible, this);
         repaint();
     }
 
@@ -874,7 +888,7 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
     HeapArray<Value> nameValues;
 
     std::function<void()> syncCanvas = [] { };
-    static constexpr int propertiesPerArray = 8;
+    static constexpr int propertiesPerArray = 10;
 
     ArrayPropertiesPanel(std::function<void()> const& addArrayCallback, std::function<void()> const& syncCanvasFunc)
         : PropertiesPanelProperty("array")
@@ -905,6 +919,8 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
             addAndMakeVisible(properties.add(new PropertiesPanel::EditableComponent<int>("Line width", graph->lineWidth, true, 1)));
             addAndMakeVisible(properties.add(new PropertiesPanel::ColourComponent("Colour", graph->colour)));
             addAndMakeVisible(properties.add(new PropertiesPanel::BoolComponent("Show name", graph->showName, { "No", "Yes" })));
+            addAndMakeVisible(properties.add(new PropertiesPanel::BoolComponent("Editable", graph->editableProperty, { "No", "Yes" })));
+            addAndMakeVisible(properties.add(new PropertiesPanel::BoolComponent("Visible", graph->visibleProperty, { "No", "Yes" })));
 
             // To detect name changes, so we can redraw the array title
             nameValues.add(Value());
