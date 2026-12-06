@@ -1,0 +1,37 @@
+name: Close issues waiting for information
+
+on:
+  schedule:
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only log what would happen'
+        type: boolean
+        default: true
+
+permissions:
+  issues: write
+
+jobs:
+  needs-info:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v11
+        with:
+          debug-only: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          only-issue-labels: needs-info
+          days-before-issue-stale: 30
+          days-before-issue-close: 14
+          days-before-pr-stale: -1
+          days-before-pr-close: -1
+          stale-issue-label: no-response
+          labels-to-remove-when-unstale: no-response
+          close-issue-reason: not_planned
+          operations-per-run: 300
+          stale-issue-message: >
+            This issue is waiting for more information and has had no activity for 30 days.
+            It will be closed in 14 days unless someone comments.
+          close-issue-message: >
+            Closing because there was no reply. If this still happens on the latest version,
+            please comment here or open a new issue with your OS, plugdata version and steps to reproduce.
