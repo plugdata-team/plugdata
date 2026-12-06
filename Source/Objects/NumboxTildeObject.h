@@ -24,6 +24,8 @@ class NumboxTildeObject final : public ObjectBase
     Value primaryColour = SynchronousValue();
     Value secondaryColour = SynchronousValue();
     Value sizeProperty = SynchronousValue();
+    Value useTheme = SynchronousValue();
+    Value transparent = SynchronousValue();
 
 public:
     NumboxTildeObject(pd::WeakReference const& obj, Object* parent)
@@ -32,8 +34,7 @@ public:
     {
 
         input.onEditorShow = [this]() {
-            auto const fg = ::getValue<Colour>(primaryColour);
-            input.setColour(Label::textWhenEditingColourId, fg);
+            input.setColour(Label::textWhenEditingColourId, getForegroundColour());
             input.setColour(TextEditor::outlineColourId, Colours::transparentBlack);
         };
 
@@ -64,11 +65,37 @@ public:
         objectParameters.addParamFloat("Initial value", cGeneral, &init, 0.0f);
         objectParameters.addParamColourFG(&primaryColour);
         objectParameters.addParamColourBG(&secondaryColour);
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
+        objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
+    }
+
+    Colour getForegroundColour() const
+    {
+        return ::getValue<bool>(useTheme) ? getThemeColours().canvasTextColour : ::getValue<Colour>(primaryColour);
+    }
+
+    void updateColours()
+    {
+        input.setColour(Label::textColourId, getForegroundColour());
+        repaint();
+    }
+
+    void setUseTheme(bool const theme)
+    {
+        if (auto numbox = ptr.get<t_fake_numbox>())
+            numbox->x_theme = theme;
+        setParameterExcludingListener(useTheme, theme);
+        updateColours();
+    }
+
+    void lookAndFeelChanged() override
+    {
+        updateColours();
     }
 
     void update() override
     {
-        if (input.isShowing())
+        if (input.isBeingEdited())
             return;
 
         input.setText(input.formatNumber(getValue()), dontSendNotification);
@@ -86,7 +113,11 @@ public:
             secondaryColour = colourToVar(Colour::fromString(String::fromUTF8(object->x_bg->s_name).replace("#", "ff")));
             mode = object->x_outmode;
             sizeProperty = VarArray { var(object->x_width), var(object->x_height) };
+            useTheme = object->x_theme;
+            transparent = object->x_transparent;
         }
+
+        updateColours();
     }
 
     Rectangle<int> getPdBounds() override
@@ -215,8 +246,16 @@ public:
             }
         } else if (value.refersToSameSourceAs(primaryColour)) {
             setForegroundColour(::getValue<Colour>(primaryColour).toString());
+            setUseTheme(false);
         } else if (value.refersToSameSourceAs(secondaryColour)) {
             setBackgroundColour(::getValue<Colour>(secondaryColour).toString());
+            setUseTheme(false);
+        } else if (value.refersToSameSourceAs(useTheme)) {
+            setUseTheme(::getValue<bool>(useTheme));
+        } else if (value.refersToSameSourceAs(transparent)) {
+            if (auto numbox = ptr.get<t_fake_numbox>())
+                numbox->x_transparent = ::getValue<bool>(transparent);
+            repaint();
         }
     }
 
@@ -243,7 +282,7 @@ public:
         auto const& colours = getThemeColours();
 
         auto const b = getLocalBounds().toFloat();
-        auto const backgroundColour = ::getValue<Colour>(secondaryColour);
+        auto const backgroundColour = ::getValue<bool>(transparent) ? Colours::transparentBlack : ::getValue<bool>(useTheme) ? colours.guiObjectBackgroundColour : ::getValue<Colour>(secondaryColour);
         bool const selected = object->isSelected() && !cnv->isGraph;
         auto const outlineColour = selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
 
@@ -278,6 +317,27 @@ public:
         }
 
         return 0.0f;
+    }
+
+    void receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms) override
+    {
+        switch (symbol) {
+        case hash("size"):
+        case hash("width"):
+        case hash("range"):
+        case hash("ramp"):
+        case hash("rate"):
+        case hash("load"):
+        case hash("fgcolor"):
+        case hash("bgcolor"):
+        case hash("colors"):
+        case hash("theme"):
+        case hash("transparent"):
+            updateProperties();
+            break;
+        default:
+            break;
+        }
     }
 
     float getMinimum() const

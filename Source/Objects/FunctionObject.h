@@ -18,6 +18,9 @@ class FunctionObject final : public ObjectBase {
     Value sendSymbol = SynchronousValue();
     Value receiveSymbol = SynchronousValue();
     Value sizeProperty = SynchronousValue();
+    Value useTheme = SynchronousValue();
+    Value transparent = SynchronousValue();
+    Value loadbang = SynchronousValue();
 
     SmallArray<Point<float>> points;
 
@@ -28,10 +31,13 @@ public:
         objectParameters.addParamSize(&sizeProperty);
         objectParameters.addParamColourFG(&primaryColour);
         objectParameters.addParamColourBG(&secondaryColour);
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
+        objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
         objectParameters.addParamRange("Range", cGeneral, &range, { 0.0f, 1.0f });
         objectParameters.addParamReceiveSymbol(&receiveSymbol);
         objectParameters.addParamSendSymbol(&sendSymbol);
         objectParameters.addParamBool("Initialise", cGeneral, &initialise, { "No", "Yes" }, 0);
+        objectParameters.addParamBool("Loadbang", cGeneral, &loadbang, { "No", "Yes" }, 1);
     }
 
     void update() override
@@ -41,6 +47,9 @@ public:
             primaryColour = colourToVar(colourFromHexArray(function->x_fgcolor));
             sizeProperty = VarArray { var(function->x_width), var(function->x_height) };
             initialise = function->x_savestate;
+            loadbang = function->x_lb;
+            useTheme = function->x_theme;
+            transparent = function->x_transparent;
 
             VarArray const arr = { function->x_min, function->x_max };
             range = var(arr);
@@ -108,9 +117,9 @@ public:
         bool const editing = cnv->locked == var(true) || cnv->presentationMode == var(true) || ModifierKeys::getCurrentModifiers().isCtrlDown();
 
         auto const b = getLocalBounds().toFloat();
-        auto const backgroundColour = nvgColour(getValue<Colour>(secondaryColour));
-
-        auto const foregroundColour = nvgColour(getValue<Colour>(primaryColour));
+        bool const theme = getValue<bool>(useTheme);
+        auto const backgroundColour = getValue<bool>(transparent) ? nanovg::nvgRGBA(0, 0, 0, 0) : nvgColour(theme ? colours.guiObjectBackgroundColour : getValue<Colour>(secondaryColour));
+        auto const foregroundColour = nvgColour(theme ? colours.commentTextColour : getValue<Colour>(primaryColour));
         auto const selectedOutlineColour = nvgColour(colours.objectSelectedOutlineColour);
         auto const outlineColour = nvgColour(colours.objectOutlineColour);
 
@@ -408,10 +417,22 @@ public:
                 object->updateBounds();
             } else if (v.refersToSameSourceAs(primaryColour)) {
                 colourToHexArray(getValue<Colour>(primaryColour), function->x_fgcolor);
+                function->x_theme = 0;
+                setParameterExcludingListener(useTheme, false);
                 repaint();
             } else if (v.refersToSameSourceAs(secondaryColour)) {
                 colourToHexArray(getValue<Colour>(secondaryColour), function->x_bgcolor);
+                function->x_theme = 0;
+                setParameterExcludingListener(useTheme, false);
                 repaint();
+            } else if (v.refersToSameSourceAs(useTheme)) {
+                function->x_theme = getValue<bool>(useTheme);
+                repaint();
+            } else if (v.refersToSameSourceAs(transparent)) {
+                function->x_transparent = getValue<bool>(transparent);
+                repaint();
+            } else if (v.refersToSameSourceAs(loadbang)) {
+                function->x_lb = getValue<bool>(loadbang);
             } else if (v.refersToSameSourceAs(sendSymbol)) {
                 auto const symbol = sendSymbol.toString();
                 sendMessage("send", { pd->generateSymbol(symbol) });
@@ -482,6 +503,7 @@ public:
         case hash("bgcolor"):
         case hash("colors"):
         case hash("theme"):
+        case hash("transparent"):
         case hash("set"): {
             updateProperties();
             break;

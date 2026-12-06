@@ -12,7 +12,9 @@ class MousePadObject final : public ObjectBase {
 
     Point<int> lastPosition;
     Value sizeProperty = SynchronousValue();
-    NVGcolor fillColour;
+    Value colour = SynchronousValue();
+    Value transparent = SynchronousValue();
+    Value useTheme = SynchronousValue();
 
 public:
     MousePadObject(pd::WeakReference const& ptr, Object* object)
@@ -93,6 +95,9 @@ public:
         setInterceptsMouseClicks(false, false);
 
         objectParameters.addParamSize(&sizeProperty);
+        objectParameters.addParamColourBG(&colour);
+        objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
     }
 
     ~MousePadObject() override = default;
@@ -123,6 +128,7 @@ public:
 
         auto const b = getLocalBounds().toFloat();
         auto const outlineColour = nvgColour(object->isSelected() && !cnv->isGraph ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+        auto const fillColour = getValue<bool>(transparent) ? nanovg::nvgRGBA(0, 0, 0, 0) : nvgColour(getValue<bool>(useTheme) ? colours.guiObjectBackgroundColour : getValue<Colour>(colour));
 
         nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), fillColour, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
     }
@@ -156,8 +162,11 @@ public:
     {
         if (auto pad = ptr.get<t_fake_pad>()) {
             sizeProperty = VarArray { var(pad->x_w), var(pad->x_h) };
-            fillColour = nvgColour(Colour(pad->x_color[0], pad->x_color[1], pad->x_color[2]));
+            colour = colourToVar(Colour(pad->x_color[0], pad->x_color[1], pad->x_color[2]));
+            transparent = pad->x_transparent;
+            useTheme = pad->x_theme;
         }
+        repaint();
     }
 
     void updateSizeProperty() override
@@ -185,6 +194,22 @@ public:
             }
 
             object->updateBounds();
+        } else if (value.refersToSameSourceAs(colour)) {
+            if (auto pad = ptr.get<t_fake_pad>()) {
+                colourToHexArray(getValue<Colour>(colour), pad->x_color);
+                pad->x_bg = pd->generateSymbol("#" + getValue<Colour>(colour).toString().substring(2));
+                pad->x_theme = 0;
+            }
+            setParameterExcludingListener(useTheme, false);
+            repaint();
+        } else if (value.refersToSameSourceAs(transparent)) {
+            if (auto pad = ptr.get<t_fake_pad>())
+                pad->x_transparent = getValue<bool>(transparent);
+            repaint();
+        } else if (value.refersToSameSourceAs(useTheme)) {
+            if (auto pad = ptr.get<t_fake_pad>())
+                pad->x_theme = getValue<bool>(useTheme);
+            repaint();
         }
     }
 
@@ -203,11 +228,10 @@ public:
     void receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms) override
     {
         switch (symbol) {
-        case hash("color"): {
-            if (auto pad = ptr.get<t_fake_pad>()) {
-                fillColour = nvgColour(Colour(pad->x_color[0], pad->x_color[1], pad->x_color[2]));
-            }
-            repaint();
+        case hash("color"):
+        case hash("theme"):
+        case hash("transparent"): {
+            updateProperties();
             break;
         }
         default:

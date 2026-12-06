@@ -372,6 +372,8 @@ class KnobObject final : public ObjectBase {
     Value max = SynchronousValue(0.0f);
 
     Value initialValue = SynchronousValue();
+    Value defaultValue = SynchronousValue();
+    Value saveState = SynchronousValue();
     Value loadbang = SynchronousValue();
     Value circular = SynchronousValue();
     Value showTicks = SynchronousValue();
@@ -400,8 +402,9 @@ class KnobObject final : public ObjectBase {
 
     Value sizeProperty = SynchronousValue();
     Value transparent = SynchronousValue();
+    Value useTheme = SynchronousValue();
 
-    NVGcolor bgCol;
+    NVGcolor bgCol, arcCol;
 
     String typeBuffer;
 
@@ -441,6 +444,8 @@ public:
         objectParameters.addParamFloat("Minimum", cGeneral, &min, 0.0f);
         objectParameters.addParamFloat("Maximum", cGeneral, &max, 127.0f);
         objectParameters.addParamFloat("Initial value", cGeneral, &initialValue, 0.0f);
+        objectParameters.addParamFloat("Default value", cGeneral, &defaultValue, 0.0f);
+        objectParameters.addParamBool("Save state", cGeneral, &saveState, { "No", "Yes" }, 0);
         objectParameters.addParamBool("Loadbang", cGeneral, &loadbang, { "No", "Yes" }, 1);
         objectParameters.addParamInt("Angular range", cGeneral, &angularRange, 320, true, 0, 360);
         objectParameters.addParamInt("Angular offset", cGeneral, &angularOffset, 0, true, 0, 360);
@@ -467,6 +472,7 @@ public:
         objectParameters.addParamColourBG(&secondaryColour);
 
         objectParameters.addParamColour("Arc", cAppearance, &arcColour, PlugDataColour::guiObjectInternalOutlineColourId);
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
         objectParameters.addParamBool("Square", cAppearance, &square, { "No", "Yes" }, 1);
         objectParameters.addParamBool("Show arc", cAppearance, &showArc, { "No", "Yes" }, 1);
         objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
@@ -590,6 +596,8 @@ public:
 
         if (auto knb = ptr.get<t_fake_knob>()) {
             initialValue = knb->x_load;
+            defaultValue = knb->x_default;
+            saveState = knb->x_savestate;
             loadbang = knb->x_lb;
             steps = knb->x_steps;
             showTicks = knb->x_ticks;
@@ -603,6 +611,7 @@ public:
             primaryColour = colourToVar(getForegroundColour());
             secondaryColour = colourToVar(getBackgroundColour());
             transparent = knb->x_transparent;
+            useTheme = knb->x_theme;
             arcColour = colourToVar(getArcColour());
             square = knb->x_square;
             sizeProperty = knb->x_size;
@@ -631,8 +640,6 @@ public:
         sendSymbol = getSendSymbol();
         receiveSymbol = getReceiveSymbol();
 
-        knob.setFgColour(getForegroundColour());
-        knob.setArcColour(getArcColour());
         updateRotaryParameters();
 
         updateArcStart();
@@ -781,30 +788,17 @@ public:
             object->updateIolets();
             break;
         }
-        case hash("fgcolor"): {
-            setParameterExcludingListener(primaryColour, colourToVar(getForegroundColour()));
-            knob.setFgColour(getForegroundColour());
-            updateColours();
-            break;
-        }
-        case hash("bgcolor"): {
-            setParameterExcludingListener(secondaryColour, colourToVar(getBackgroundColour()));
-            updateColours();
-            break;
-        }
-        case hash("colors"): {
+        case hash("fgcolor"):
+        case hash("bgcolor"):
+        case hash("arccolor"):
+        case hash("colors"):
+        case hash("theme"): {
             setParameterExcludingListener(primaryColour, colourToVar(getForegroundColour()));
             setParameterExcludingListener(secondaryColour, colourToVar(getBackgroundColour()));
             setParameterExcludingListener(arcColour, colourToVar(getArcColour()));
-            knob.setFgColour(getForegroundColour());
-            knob.setArcColour(getArcColour());
+            if (auto knb = ptr.get<t_fake_knob>())
+                setParameterExcludingListener(useTheme, knb->x_theme);
             updateColours();
-            break;
-        }
-        case hash("arccolor"): {
-            setParameterExcludingListener(arcColour, colourToVar(getArcColour()));
-            knob.setArcColour(getArcColour());
-            repaint();
             break;
         }
         case hash("init"):
@@ -812,6 +806,14 @@ public:
             if (auto knb = ptr.get<t_fake_knob>()) {
                 setParameterExcludingListener(initialValue, knb->x_load);
                 knob.setValue(getValue());
+            }
+            break;
+        }
+        case hash("default"):
+        case hash("savestate"): {
+            if (auto knb = ptr.get<t_fake_knob>()) {
+                setParameterExcludingListener(defaultValue, knb->x_default);
+                setParameterExcludingListener(saveState, knb->x_savestate);
             }
             break;
         }
@@ -942,7 +944,7 @@ public:
             if (!::getValue<bool>(showArc)) {
                 nanovg::nvgBeginPath(nvg);
                 nanovg::nvgStrokeWidth(nvg, lineThickness);
-                nanovg::nvgStrokeColor(nvg, nvgColour(::getValue<Colour>(arcColour)));
+                nanovg::nvgStrokeColor(nvg, arcCol);
                 nanovg::nvgCircle(nvg, b.getCentreX(), b.getCentreY(), b.getWidth() / 2.7f);
                 nanovg::nvgStroke(nvg);
             }
@@ -1203,8 +1205,27 @@ public:
 
     void updateColours()
     {
-        bgCol = nvgColour(::getValue<Colour>(secondaryColour));
+        auto const& colours = getThemeColours();
+        bool const theme = ::getValue<bool>(useTheme);
+        auto const arc = theme ? colours.guiObjectInternalOutlineColour : ::getValue<Colour>(arcColour);
+        knob.setFgColour(theme ? colours.canvasTextColour : ::getValue<Colour>(primaryColour));
+        knob.setArcColour(arc);
+        arcCol = nvgColour(arc);
+        bgCol = nvgColour(theme ? colours.guiObjectBackgroundColour : ::getValue<Colour>(secondaryColour));
         repaint();
+    }
+
+    void setUseTheme(bool const theme)
+    {
+        if (auto knb = ptr.get<t_fake_knob>())
+            knb->x_theme = theme;
+        setParameterExcludingListener(useTheme, theme);
+        updateColours();
+    }
+
+    void lookAndFeelChanged() override
+    {
+        updateColours();
     }
 
     float clipArcStart(float const newArcStart, float const min, float const max)
@@ -1247,6 +1268,15 @@ public:
             updateArcStart();
             if (auto knb = ptr.get<t_fake_knob>())
                 knb->x_load = ::getValue<float>(initialValue);
+        } else if (value.refersToSameSourceAs(defaultValue)) {
+            if (auto knb = ptr.get<t_fake_knob>()) {
+                auto const [lo, hi] = std::minmax(knb->x_lower, knb->x_upper);
+                knb->x_default = std::clamp<double>(::getValue<float>(defaultValue), lo, hi);
+                setParameterExcludingListener(defaultValue, knb->x_default);
+            }
+        } else if (value.refersToSameSourceAs(saveState)) {
+            if (auto knb = ptr.get<t_fake_knob>())
+                knb->x_savestate = ::getValue<bool>(saveState);
         } else if (value.refersToSameSourceAs(loadbang)) {
             if (auto knb = ptr.get<t_fake_knob>())
                 knb->x_lb = ::getValue<bool>(loadbang);
@@ -1310,13 +1340,12 @@ public:
             auto const colour = "#" + ::getValue<Colour>(primaryColour).toString().substring(2);
             if (auto knb = ptr.get<t_fake_knob>())
                 knb->x_fg = pd->generateSymbol(colour);
-            knob.setFgColour(::getValue<Colour>(primaryColour));
-            updateColours();
+            setUseTheme(false);
         } else if (value.refersToSameSourceAs(secondaryColour)) {
             auto const colour = "#" + ::getValue<Colour>(secondaryColour).toString().substring(2);
             if (auto knb = ptr.get<t_fake_knob>())
                 knb->x_bg = pd->generateSymbol(colour);
-            updateColours();
+            setUseTheme(false);
         } else if (value.refersToSameSourceAs(arcStart)) {
             auto const arcStartLimited = clipArcStart(::getValue<float>(arcStart), ::getValue<float>(min), ::getValue<float>(max));
             if (auto knb = ptr.get<t_fake_knob>())
@@ -1327,8 +1356,9 @@ public:
             auto const colour = "#" + ::getValue<Colour>(arcColour).toString().substring(2);
             if (auto knb = ptr.get<t_fake_knob>())
                 knb->x_mg = pd->generateSymbol(colour);
-            knob.setArcColour(::getValue<Colour>(arcColour));
-            repaint();
+            setUseTheme(false);
+        } else if (value.refersToSameSourceAs(useTheme)) {
+            setUseTheme(::getValue<bool>(useTheme));
         } else if (value.refersToSameSourceAs(readOnly)) {
             if (auto knb = ptr.get<t_fake_knob>())
                 knb->x_readonly = ::getValue<bool>(readOnly);

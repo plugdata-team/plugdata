@@ -30,6 +30,9 @@ public:
     Value drawMode = SynchronousValue();
     Value saveContents = SynchronousValue();
     Value range = SynchronousValue();
+    Value colour = SynchronousValue();
+    Value lineWidth = SynchronousValue();
+    Value showName = SynchronousValue();
     bool visible = true;
     bool arrayNeedsUpdate = true;
     Path arrayPath;
@@ -49,7 +52,7 @@ public:
 
         updateParameters();
 
-        for (auto* value : SmallArray<Value*> { &name, &size, &drawMode, &saveContents, &range }) {
+        for (auto* value : SmallArray<Value*> { &name, &size, &drawMode, &saveContents, &range, &colour, &lineWidth, &showName }) {
             // TODO: implement undo/redo for these values!
             // how does pd even do this? since it's not a gobj?
             value->addListener(this);
@@ -296,10 +299,12 @@ public:
             break;
         }
         case hash("color"): {
+            setValueExcludingListener(colour, colourToVar(getContentColour()), this);
             repaint();
             break;
         }
         case hash("width"): {
+            setValueExcludingListener(lineWidth, getLineWidth(), this);
             updateArrayPath();
             break;
         }
@@ -319,9 +324,8 @@ public:
             break;
         }
         case hash("visname"): {
-            if (!hasFloatArg)
-                break;
-            updateSettings();
+            setValueExcludingListener(showName, getNameIsVisible(), this);
+            object->gui->updateLabel();
             break;
         }
         case hash("vis"): {
@@ -598,6 +602,19 @@ public:
             setScale({ min, max });
             updateArrayPath();
             repaint();
+        } else if (value.refersToSameSourceAs(colour) || value.refersToSameSourceAs(lineWidth) || value.refersToSameSourceAs(showName)) {
+            if (auto garray = arr.get<t_fake_garray>()) {
+                if (value.refersToSameSourceAs(colour)) {
+                    // Pd stores colours as three digits from 0 to 9
+                    auto const c = getValue<Colour>(colour);
+                    auto digit = [](int const v) { return jmin(8, (v + 16) >> 5); };
+                    pd->sendDirectMessage(garray.get(), "color", { static_cast<float>(digit(c.getRed()) * 100 + digit(c.getGreen()) * 10 + digit(c.getBlue())) });
+                } else if (value.refersToSameSourceAs(lineWidth))
+                    pd->sendDirectMessage(garray.get(), "width", { static_cast<float>(std::max(1, getValue<int>(lineWidth))) });
+                else
+                    pd->sendDirectMessage(garray.get(), "visname", { static_cast<float>(getValue<bool>(showName)) });
+                canvas_dirty(garray->x_glist, 1);
+            }
         }
     }
 
@@ -624,8 +641,16 @@ public:
 
         t_symbol* name = pd->generateSymbol(arrName);
         if (auto garray = arr.get<t_fake_garray>()) {
+            // Pd's dialog resets the line width, keep it unless the style changes
+            auto* templ = template_findbyname(garray->x_scalar->sc_template);
+            auto* vec = garray->x_scalar->sc_vec;
+            auto const width = template_getfloat(templ, gensym("linewidth"), vec, 1);
+            auto const style = template_getfloat(templ, gensym("style"), vec, 1);
             garray_arraydialog(garray.get(), name, arrSize, static_cast<float>(flags), 0.0f);
+            if (template_getfloat(templ, gensym("style"), vec, 1) == style)
+                template_setfloat(templ, gensym("linewidth"), vec, width, 1);
         }
+        setValueExcludingListener(lineWidth, getLineWidth(), this);
 
         object->gui->updateLabel();
         updateArrayPath();
@@ -648,6 +673,9 @@ public:
         saveContents = willSaveContent();
         name = String(getUnexpandedName());
         drawMode = static_cast<int>(getDrawType()) + 1;
+        setValueExcludingListener(colour, colourToVar(getContentColour()), this);
+        setValueExcludingListener(lineWidth, getLineWidth(), this);
+        setValueExcludingListener(showName, getNameIsVisible(), this);
         repaint();
     }
 
@@ -846,6 +874,7 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
     HeapArray<Value> nameValues;
 
     std::function<void()> syncCanvas = [] { };
+    static constexpr int propertiesPerArray = 8;
 
     ArrayPropertiesPanel(std::function<void()> const& addArrayCallback, std::function<void()> const& syncCanvasFunc)
         : PropertiesPanelProperty("array")
@@ -873,6 +902,9 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
             addAndMakeVisible(properties.add(new PropertiesPanel::RangeComponent("Range", graph->range, false)));
             addAndMakeVisible(properties.add(new PropertiesPanel::BoolComponent("Save contents", graph->saveContents, { "No", "Yes" })));
             addAndMakeVisible(properties.add(new PropertiesPanel::ComboComponent("Draw Style", graph->drawMode, { "Points", "Polygon", "Bezier curve" })));
+            addAndMakeVisible(properties.add(new PropertiesPanel::EditableComponent<int>("Line width", graph->lineWidth, true, 1)));
+            addAndMakeVisible(properties.add(new PropertiesPanel::ColourComponent("Colour", graph->colour)));
+            addAndMakeVisible(properties.add(new PropertiesPanel::BoolComponent("Show name", graph->showName, { "No", "Yes" })));
 
             // To detect name changes, so we can redraw the array title
             nameValues.add(Value());
@@ -887,7 +919,7 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
             addAndMakeVisible(deleteButton);
         }
 
-        auto const newHeight = 184 * graphs.size() + 40;
+        auto const newHeight = (34 + 30 * propertiesPerArray) * graphs.size() + 40;
         setPreferredHeight(newHeight);
         if (auto const* propertiesPanel = findParentComponentOfClass<PropertiesPanel>()) {
             propertiesPanel->updatePropHolderLayout();
@@ -909,14 +941,14 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
 
         g.fillAll(colours.sidebarBackgroundColour);
 
-        auto const numGraphs = properties.size() / 5;
+        auto const numGraphs = properties.size() / propertiesPerArray;
         for (int i = 0; i < numGraphs; i++) {
             if (!graphs[i])
                 continue;
 
-            auto const start = i * 184 - 8;
+            auto const start = i * (34 + 30 * propertiesPerArray) - 8;
             g.setColour(colours.sidebarActiveBackgroundColour);
-            g.fillRoundedRectangle(0.0f, start + 32, getWidth(), 154, Corners::largeCornerRadius);
+            g.fillRoundedRectangle(0.0f, start + 32, getWidth(), 30 * propertiesPerArray + 4, Corners::largeCornerRadius);
 
             Fonts::drawStyledText(g, graphs[i]->name.toString(), 8, start + 2, getWidth() - 16, 32, colours.sidebarTextColour, Semibold, 14.5f);
         }
@@ -924,7 +956,7 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
         g.setColour(colours.toolbarOutlineColour);
 
         for (int i = 0; i < properties.size(); i++) {
-            if (i % 5 == 4)
+            if (i % propertiesPerArray == propertiesPerArray - 1)
                 continue;
             auto const y = properties[i]->getBottom();
             g.drawHorizontalLine(y, properties[i]->getX() + 10, properties[i]->getRight() - 10);
@@ -935,9 +967,9 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
     {
         auto b = getLocalBounds().translated(0, -8);
         for (int i = 0; i < properties.size(); i++) {
-            if (i % 5 == 0) {
+            if (i % propertiesPerArray == 0) {
                 auto const deleteButtonBounds = b.removeFromTop(34).removeFromRight(28);
-                deleteButtons[i / 5]->setBounds(deleteButtonBounds);
+                deleteButtons[i / propertiesPerArray]->setBounds(deleteButtonBounds);
             }
             properties[i]->setBounds(b.removeFromTop(30));
         }

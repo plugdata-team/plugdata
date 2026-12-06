@@ -20,6 +20,10 @@ class PopMenu final : public ObjectBase {
     Value fontSize = SynchronousValue();
     Value savestate = SynchronousValue();
     Value loadbang = SynchronousValue();
+    Value initialIndex = SynchronousValue();
+    Value outputMode = SynchronousValue();
+    Value keepContents = SynchronousValue();
+    Value outline = SynchronousValue();
 
     NVGcolor fgCol;
     NVGcolor bgCol;
@@ -43,6 +47,10 @@ public:
         objectParameters.addParamInt("Font size", cGeneral, &fontSize, 13, true, 0);
         objectParameters.addParamBool("Save state", cGeneral, &savestate, { "No", "Yes" });
         objectParameters.addParamBool("Loadbang", cGeneral, &loadbang, { "No", "Yes" });
+        objectParameters.addParamInt("Initial index", cGeneral, &initialIndex, -1, true, -1);
+        objectParameters.addParamCombo("Output", cGeneral, &outputMode, { "Index", "Item", "Both" }, 1);
+        objectParameters.addParamBool("Save contents", cGeneral, &keepContents, { "No", "Yes" }, 1);
+        objectParameters.addParamBool("Outline", cAppearance, &outline, { "No", "Yes" }, 1);
 
         updateColours();
     }
@@ -133,6 +141,10 @@ public:
             sizeProperty = VarArray(menu->x_width, menu->x_height);
             savestate = menu->x_savestate;
             loadbang = menu->x_lb;
+            initialIndex = menu->x_load;
+            outputMode = menu->x_outmode + 1;
+            keepContents = menu->x_keep;
+            outline = menu->x_outline;
             fontSize = menu->x_fontsize;
             currentItem = menu->x_idx;
             if (menu->x_idx >= 0 && menu->x_idx < items.size()) {
@@ -207,7 +219,9 @@ public:
 
         auto b = getLocalBounds().toFloat();
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), bgCol, nvgColour(object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour), getPlugDataLook(*this).getObjectCornerRadius());
+        auto const showOutline = getValue<bool>(outline) || !getValue<bool>(cnv->locked) || object->isSelected();
+        auto const outlineColour = showOutline ? nvgColour(object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour) : bgCol;
+        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), bgCol, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
 
         auto textBounds = getLocalBounds().reduced(2).translated(2, 0).withTrimmedRight(16);
         if (!textBounds.isEmpty()) {
@@ -296,6 +310,21 @@ public:
         } else if (value.refersToSameSourceAs(loadbang)) {
             if (auto menu = ptr.get<t_fake_menu>())
                 menu->x_lb = getValue<bool>(loadbang);
+        } else if (value.refersToSameSourceAs(initialIndex)) {
+            if (auto menu = ptr.get<t_fake_menu>()) {
+                menu->x_load = std::clamp(getValue<int>(initialIndex), -1, menu->x_n_items - 1);
+                setParameterExcludingListener(initialIndex, menu->x_load);
+            }
+        } else if (value.refersToSameSourceAs(outputMode)) {
+            if (auto menu = ptr.get<t_fake_menu>())
+                menu->x_outmode = std::clamp(getValue<int>(outputMode) - 1, 0, 2);
+        } else if (value.refersToSameSourceAs(keepContents)) {
+            if (auto menu = ptr.get<t_fake_menu>())
+                menu->x_keep = getValue<bool>(keepContents);
+        } else if (value.refersToSameSourceAs(outline)) {
+            if (auto menu = ptr.get<t_fake_menu>())
+                menu->x_outline = getValue<bool>(outline);
+            repaint();
         } else if (value.refersToSameSourceAs(labelNoSelection)) {
             if (auto menu = ptr.get<t_fake_menu>()) {
                 auto const label = getValue<String>(labelNoSelection);
@@ -354,6 +383,10 @@ public:
         case hash("param"):
         case hash("savestate"):
         case hash("lb"):
+        case hash("load"):
+        case hash("mode"):
+        case hash("keep"):
+        case hash("outline"):
         case hash("loadbang"): {
             updateProperties();
             object->updateIolets();
@@ -362,6 +395,12 @@ public:
         default:
             break;
         }
+    }
+
+    void lock(bool const isLocked) override
+    {
+        ObjectBase::lock(isLocked);
+        repaint();
     }
 
     bool hideInlet() override

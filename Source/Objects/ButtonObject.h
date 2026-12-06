@@ -16,6 +16,10 @@ class ButtonObject final : public ObjectBase {
     Value sizeProperty = SynchronousValue();
     Value readOnly = SynchronousValue();
     Value oval = SynchronousValue();
+    Value useTheme = SynchronousValue();
+    Value modeProperty = SynchronousValue();
+    Value sendSymbol = SynchronousValue();
+    Value receiveSymbol = SynchronousValue();
 
     NVGcolor fgCol;
     NVGcolor bgCol;
@@ -38,7 +42,11 @@ public:
         objectParameters.addParamColourBG(&secondaryColour);
         objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" });
         objectParameters.addParamBool("Oval", cAppearance, &oval, { "No", "Yes" });
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
+        objectParameters.addParamCombo("Mode", cGeneral, &modeProperty, { "Latch", "Toggle", "Bang", "Click" }, 1);
         objectParameters.addParamBool("Read Only", cGeneral, &readOnly, { "No", "Yes" });
+        objectParameters.addParamReceiveSymbol(&receiveSymbol);
+        objectParameters.addParamSendSymbol(&sendSymbol);
 
         updateColours();
     }
@@ -51,9 +59,34 @@ public:
 
     void updateColours()
     {
-        bgCol = nvgColour(getValue<Colour>(secondaryColour));
-        fgCol = nvgColour(getValue<Colour>(primaryColour));
+        auto const& colours = getThemeColours();
+        bool const theme = getValue<bool>(useTheme);
+        bgCol = nvgColour(theme ? colours.guiObjectBackgroundColour : getValue<Colour>(secondaryColour));
+        fgCol = nvgColour(theme ? colours.canvasTextColour : getValue<Colour>(primaryColour));
         repaint();
+    }
+
+    void setUseTheme(bool const theme)
+    {
+        if (auto button = ptr.get<t_fake_button>())
+            button->x_theme = theme;
+        setParameterExcludingListener(useTheme, theme);
+        updateColours();
+    }
+
+    void lookAndFeelChanged() override
+    {
+        updateColours();
+    }
+
+    bool hideInlet() override
+    {
+        return receiveSymbol.toString().isNotEmpty();
+    }
+
+    bool hideOutlet() override
+    {
+        return sendSymbol.toString().isNotEmpty();
     }
 
     void update() override
@@ -65,18 +98,20 @@ public:
             sizeProperty = VarArray(button->x_w, button->x_h);
             readOnly = button->x_readonly;
             oval = button->x_oval;
-            if (button->x_mode == 0) {
-                mode = Latch;
-            } else if (button->x_mode == 1) {
-                mode = Toggle;
-            } else if (button->x_mode == 2) {
-                mode = Bang;
-            } else {
-                mode = Click;
-            }
+            useTheme = button->x_theme;
+            mode = static_cast<Mode>(std::clamp(button->x_mode, 0, 3));
+            modeProperty = mode + 1;
+
+            auto const symbol = [this, &button](bool const set, t_symbol const* raw, int const argIndex) {
+                auto const sym = set ? String::fromUTF8(raw->s_name) : button->x_flag ? String() : getBinbufSymbol(argIndex);
+                return sym == "empty" ? String() : sym;
+            };
+            sendSymbol = symbol(button->x_snd_set, button->x_snd_raw, 10);
+            receiveSymbol = symbol(button->x_rcv_set, button->x_rcv_raw, 11);
         }
 
         updateColours();
+        object->updateIolets();
     }
 
     void toggleObject(Point<int> position) override
@@ -322,12 +357,24 @@ public:
             if (auto button = ptr.get<t_fake_button>()) {
                 button->x_fg = pd->generateSymbol("#" + getValue<Colour>(primaryColour).toString().substring(2));
             }
-            updateColours();
+            setUseTheme(false);
         } else if (value.refersToSameSourceAs(secondaryColour)) {
             if (auto button = ptr.get<t_fake_button>()) {
                 button->x_bg = pd->generateSymbol("#" + getValue<Colour>(secondaryColour).toString().substring(2));
             }
-            updateColours();
+            setUseTheme(false);
+        } else if (value.refersToSameSourceAs(useTheme)) {
+            setUseTheme(getValue<bool>(useTheme));
+        } else if (value.refersToSameSourceAs(modeProperty)) {
+            mode = static_cast<Mode>(std::clamp(getValue<int>(modeProperty) - 1, 0, 3));
+            if (auto button = ptr.get<t_fake_button>())
+                button->x_mode = mode;
+        } else if (value.refersToSameSourceAs(sendSymbol)) {
+            sendMessage("send", { pd->generateSymbol(sendSymbol.toString()) });
+            object->updateIolets();
+        } else if (value.refersToSameSourceAs(receiveSymbol)) {
+            sendMessage("receive", { pd->generateSymbol(receiveSymbol.toString()) });
+            object->updateIolets();
         }
         if (value.refersToSameSourceAs(transparent)) {
             if (auto button = ptr.get<t_fake_button>()) {
@@ -372,7 +419,11 @@ public:
         case hash("click"):
         case hash("latch"):
         case hash("bang"):
-        case hash("toggle"): {
+        case hash("toggle"):
+        case hash("bng"):
+        case hash("tgl"):
+        case hash("send"):
+        case hash("receive"): {
             updateProperties();
             break;
         }

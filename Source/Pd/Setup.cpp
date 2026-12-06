@@ -1545,6 +1545,7 @@ void Setup::initialiseELSE()
     keyboard_setup();
     messbox_setup();
     pad_setup();
+    numbox_tilde_setup();
     pic_setup();
     popmenu_setup();
     scope_tilde_setup();
@@ -1739,7 +1740,6 @@ void Setup::initialiseELSE()
     sfont_tilde_setup();
     setup_rand0x2ei();
     setup_rand0x2ei_tilde();
-    numbox_tilde_setup();
     route2_setup();
     randpulse_tilde_setup();
     randpulse2_tilde_setup();

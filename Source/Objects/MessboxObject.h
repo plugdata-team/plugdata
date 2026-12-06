@@ -17,6 +17,7 @@ class MessboxObject final : public ObjectBase
     Value fontSize = SynchronousValue();
     Value bold = SynchronousValue();
     Value sizeProperty = SynchronousValue();
+    Value useTheme = SynchronousValue();
 
     bool needsRepaint = true;
 
@@ -63,6 +64,27 @@ public:
         objectParameters.addParamColourBG(&secondaryColour);
         objectParameters.addParamInt("Font size", cAppearance, &fontSize, 12, true, 1);
         objectParameters.addParamBool("Bold", cAppearance, &bold, { "No", "Yes" }, 0);
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
+    }
+
+    Colour getTextColour() const
+    {
+        return getValue<bool>(useTheme) ? getThemeColours().commentTextColour : getValue<Colour>(primaryColour);
+    }
+
+    void setUseTheme(bool const theme)
+    {
+        if (auto messbox = ptr.get<t_fake_messbox>())
+            messbox->x_theme = theme;
+        setParameterExcludingListener(useTheme, theme);
+        lookAndFeelChanged();
+    }
+
+    void lookAndFeelChanged() override
+    {
+        needsRepaint = true;
+        editor.applyColourToAllText(getTextColour());
+        repaint();
     }
 
     void update() override
@@ -73,10 +95,11 @@ public:
             secondaryColour = colourToVar(Colour(messbox->x_bg[0], messbox->x_bg[1], messbox->x_bg[2]));
             sizeProperty = VarArray { var(messbox->x_width), var(messbox->x_height) };
             bold = pd->generateSymbol("bold") == messbox->x_font_weight;
+            useTheme = messbox->x_theme;
         }
 
         auto font = getValue<bool>(bold) ? Fonts::getBoldFont() : Fonts::getDefaultFont();
-        editor.applyColourToAllText(getValue<Colour>(primaryColour));
+        editor.applyColourToAllText(getTextColour());
         editor.applyFontToAllText(font.withHeight(getValue<int>(fontSize)));
 
         repaint();
@@ -129,7 +152,8 @@ public:
 
         bool const selected = object->isSelected() && !cnv->isGraph;
         auto const outlineColour = selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
-        nanovg::nvgDrawRoundedRect(nvg, 0, 0, getWidth(), getHeight(), nvgColour(getValue<Colour>(secondaryColour)), nvgColour(outlineColour), getPlugDataLook(*this).getObjectCornerRadius());
+        auto const backgroundColour = getValue<bool>(useTheme) ? colours.guiObjectBackgroundColour : getValue<Colour>(secondaryColour);
+        nanovg::nvgDrawRoundedRect(nvg, 0, 0, getWidth(), getHeight(), nvgColour(backgroundColour), nvgColour(outlineColour), getPlugDataLook(*this).getObjectCornerRadius());
 
         cnv->editor->getNanoLLGC()->renderComponent(editor);
     }
@@ -288,21 +312,15 @@ public:
 
             object->updateBounds();
         } else if (value.refersToSameSourceAs(primaryColour)) {
-            needsRepaint = true;
-            auto const col = getValue<Colour>(primaryColour);
-            editor.applyColourToAllText(col);
-
             if (auto messbox = ptr.get<t_fake_messbox>())
-                colourToHexArray(col, messbox->x_fg);
-
-            repaint();
-        }
-        if (value.refersToSameSourceAs(secondaryColour)) {
-            needsRepaint = true;
-            auto const col = getValue<Colour>(secondaryColour);
+                colourToHexArray(getValue<Colour>(primaryColour), messbox->x_fg);
+            setUseTheme(false);
+        } else if (value.refersToSameSourceAs(secondaryColour)) {
             if (auto messbox = ptr.get<t_fake_messbox>())
-                colourToHexArray(col, messbox->x_bg);
-            repaint();
+                colourToHexArray(getValue<Colour>(secondaryColour), messbox->x_bg);
+            setUseTheme(false);
+        } else if (value.refersToSameSourceAs(useTheme)) {
+            setUseTheme(getValue<bool>(useTheme));
         }
         if (value.refersToSameSourceAs(fontSize)) {
             needsRepaint = true;

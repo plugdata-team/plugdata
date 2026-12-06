@@ -251,8 +251,8 @@ private:
 
         // Object text retypes the object, which moves it to the end of the patch. Pd ignores the others in this state:
         // Exp factor outside Exponential mode, Initial value with Save state on, and [function]'s points with Initialise off.
-        // Turning off [bicoeff] Save state drops the filter when redo recreates the object
-        static StringArray const ignored { "knob Exp factor", "knob Initial value", "function Initialise", "bicoeff Save state" };
+        // Turning off [bicoeff] Save state or [popmenu] Save contents drops the type or items when redo recreates the object
+        static StringArray const ignored { "knob Exp factor", "knob Initial value", "function Initialise", "bicoeff Save state", "popmenu Save contents" };
         if (!param.valuePtr || param.type == tCustom || param.name == "Object text" || ignored.contains(name)) {
             advance();
             return;
