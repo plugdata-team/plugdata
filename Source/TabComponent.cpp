@@ -467,6 +467,9 @@ Canvas* TabComponent::openPatch(pd::Patch::Ptr existingPatch, bool const warnIfA
     if (!existingPatch)
         return nullptr;
 
+    if (auto* holder = ProjectInfo::getStandalonePluginHolder())
+        holder->expediteAudioStartup();
+
     // Check if subpatch is already opened
     for (auto* editor : pd->getEditors()) {
         for (auto* cnv : editor->getCanvases()) {

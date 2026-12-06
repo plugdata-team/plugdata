@@ -121,6 +121,12 @@ public:
         mainWindow->setVisible(true);
         parseSystemArguments(arguments);
 
+        // Timers started inside initialise() fire early, so start the delay once the message loop runs
+        MessageManager::callAsync([this, pd] {
+            if (pluginHolder)
+                pluginHolder->scheduleAudioStartup(pd->patches.empty());
+        });
+
 #if JUCE_LINUX || JUCE_BSD
         mainWindow->getPeer()->setIcon(logo);
 #endif

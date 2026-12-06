@@ -45,6 +45,7 @@ class Patch;
 }
 
 class StandalonePluginHolder final : private AudioIODeviceCallback
+    , private Timer
     , public Component {
 public:
     /** Structure used for the number of inputs and outputs. */
@@ -55,25 +56,29 @@ public:
     StandalonePluginHolder()
     {
         createPlugin();
-        MessageManager::callAsync([this]() {
-            if (RuntimePermissions::isRequired(RuntimePermissions::recordAudio) && !RuntimePermissions::isGranted(RuntimePermissions::recordAudio))
-                RuntimePermissions::request(RuntimePermissions::recordAudio, [this](bool const granted) {
-                    setupAudioDevices();
-                    startPlaying();
-                });
-            else {
-                setupAudioDevices();
-                startPlaying();
-            }
-        });
+    }
+
+    void scheduleAudioStartup(bool showingWelcome)
+    {
+        // Give the welcome screen time to draw before opening the device.
+        startTimer(showingWelcome ? 170 : 1);
+    }
+
+    void expediteAudioStartup()
+    {
+        // Keep device setup outside patch loading and its locks.
+        if (getTimerInterval() > 1)
+            startTimer(1);
     }
 
     ~StandalonePluginHolder() override
     {
+        stopTimer();
         processor->suspendProcessing(true);
         stopPlaying();
         processor = nullptr;
-        shutDownAudioDevices();
+        if (audioStarted)
+            shutDownAudioDevices();
     }
 
     void createPlugin()
@@ -206,6 +211,24 @@ public:
     std::unique_ptr<AudioDeviceManager::AudioDeviceSetup> options;
 
 private:
+    bool audioStarted = false;
+
+    void timerCallback() override
+    {
+        stopTimer();
+        auto start = [holder = SafePointer<StandalonePluginHolder>(this)](bool) {
+            if (holder && !holder->audioStarted) {
+                holder->audioStarted = true;
+                holder->setupAudioDevices();
+                holder->startPlaying();
+            }
+        };
+        if (RuntimePermissions::isRequired(RuntimePermissions::recordAudio) && !RuntimePermissions::isGranted(RuntimePermissions::recordAudio))
+            RuntimePermissions::request(RuntimePermissions::recordAudio, start);
+        else
+            start(true);
+    }
+
     /*  This class can be used to ensure that audio callbacks use buffers with a
      predictable maximum size.
 
