@@ -144,7 +144,8 @@ public:
         }
 
         if (img.isValid()) {
-            imageBuffer = NVGImage(nvg, img.getWidth(), img.getHeight(), [this](Graphics& g) { g.drawImageAt(img, 0, 0); }, NVGImage::MipMap);
+            imageBuffer.deleteImage();
+            imageBuffer.loadJUCEImage(nvg, img, false, true);
         }
 
         img = Image(); // Clear image from CPU memory after upload
@@ -275,19 +276,31 @@ public:
         auto const pathString = imageFile.getFullPathName();
         auto* rawPath = pathString.toRawUTF8();
 
-        img = ImageFileFormat::loadFrom(imageFile).convertedToFormat(Image::ARGB);
+        // A PNG's size is in its header, so it only gets decoded once, right before uploading it
+        img = Image();
+        int width, height;
+        FileInputStream stream(imageFile);
+        uint8 header[24];
+        if (stream.openedOk() && stream.read(header, 24) == 24 && memcmp(header, "\x89PNG", 4) == 0 && memcmp(header + 12, "IHDR", 4) == 0) {
+            width = static_cast<int>(ByteOrder::bigEndianInt(header + 16));
+            height = static_cast<int>(ByteOrder::bigEndianInt(header + 20));
+        } else {
+            img = ImageFileFormat::loadFrom(imageFile).convertedToFormat(Image::ARGB);
+            width = img.getWidth();
+            height = img.getHeight();
+        }
         imageNeedsReload = true;
 
         if (auto pic = ptr.get<t_fake_pic>()) {
             pic->x_filename = pd->generateSymbol(location);
             pic->x_fullname = pd->generateSymbol(rawPath);
-            pic->x_width = img.getWidth();
-            pic->x_height = img.getHeight();
+            pic->x_width = width;
+            pic->x_height = height;
 
             if (getValue<bool>(reportSize)) {
                 StackArray<t_atom, 2> coordinates;
-                SETFLOAT(&coordinates[0], img.getWidth());
-                SETFLOAT(&coordinates[1], img.getHeight());
+                SETFLOAT(&coordinates[0], width);
+                SETFLOAT(&coordinates[1], height);
                 outlet_list(pic->x_outlet, pd->generateSymbol("list"), 2, coordinates.data());
             }
         }
