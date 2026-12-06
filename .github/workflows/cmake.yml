@@ -25,7 +25,7 @@ jobs:
             cmake_args: -DNANOVG_METAL_IMPLEMENTATION=0 -DMACOS_LEGACY=1
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           fetch-depth: 0
@@ -55,7 +55,7 @@ jobs:
           fi
 
       - name: Import Code-Signing Certificates
-        uses: apple-actions/import-codesign-certs@v6
+        uses: apple-actions/import-codesign-certs@v7
         if: ${{ steps.secret-check.outputs.available == 'true' }}
         with:
           p12-file-base64: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
@@ -108,7 +108,7 @@ jobs:
             cmake_args: -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           fetch-depth: 0
@@ -317,7 +317,7 @@ jobs:
           glfw-x11 glew jack2 openssl unzip ninja fontconfig libxkbcommon
           wayland libdecor
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           fetch-depth: 0
