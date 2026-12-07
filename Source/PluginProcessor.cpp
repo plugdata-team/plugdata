@@ -44,6 +44,7 @@
 extern "C" {
 #include <pd-cyclone/shared/common/file.h>
 EXTERN char* pd_version;
+EXTERN int gem_is_global;
 }
 
 AudioProcessor::BusesProperties PluginProcessor::buildBusesProperties()
@@ -559,10 +560,9 @@ void PluginProcessor::updateSearchPaths()
         }
     }
 
-    if (SettingsFile::getInstance()->getProperty<bool>("enable_gem")) {
-        libpd_add_to_search_path(ProjectInfo::appDataDir.getChildFile("Abstractions").getChildFile("Gem").getFullPathName().toRawUTF8());
+    // Also restores the Gem abstraction path after a patch declared Gem
+    if (SettingsFile::getInstance()->getProperty<bool>("enable_gem") || gem_is_global)
         loadLibrary("Gem");
-    }
 
     unlockAudioThread();
 }
