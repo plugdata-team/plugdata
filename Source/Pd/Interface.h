@@ -246,14 +246,7 @@ struct Interface {
 
     static void setConnectionPath(t_canvas* cnv, t_outconnect* oc, t_object* src, int const nout, t_object* sink, int const nin, t_symbol* new_connection_path)
     {
-        int const srcIndex = canvas_getindex(cnv, &src->ob_g);
-        int const sinkIndex = canvas_getindex(cnv, &sink->ob_g);
-
-        canvas_undo_add(cnv, UNDO_SEQUENCE_START, "ConnectionPath", nullptr);
-        canvas_undo_add(cnv, UNDO_DISCONNECT, "disconnect", canvas_undo_set_disconnect(cnv, srcIndex, nout, sinkIndex, nin, outconnect_get_path_data(oc)));
-        canvas_undo_add(cnv, UNDO_CONNECT, "connect", canvas_undo_set_connect(cnv, srcIndex, nout, sinkIndex, nin, new_connection_path));
-        canvas_undo_add(cnv, UNDO_SEQUENCE_END, "ConnectionPath", nullptr);
-
+        canvas_undo_add(cnv, UNDO_CONNECTION_PATH, "ConnectionPath", canvas_undo_set_connection_path(cnv, canvas_getindex(cnv, &src->ob_g), nout, canvas_getindex(cnv, &sink->ob_g), nin, outconnect_get_path_data(oc), new_connection_path));
         outconnect_set_path_data(oc, new_connection_path);
         canvas_dirty(cnv, 1);
     }
