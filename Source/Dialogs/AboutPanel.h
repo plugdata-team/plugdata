@@ -5,6 +5,8 @@
  */
 #pragma once
 
+#include "Sponsors.h"
+
 extern "C" {
 EXTERN char* pd_version;
 }
@@ -53,37 +55,7 @@ class AboutPanel final : public Component {
             "Jet Brains"
         };
 
-        StringArray const sponsors = {
-            "Nasko",
-            "polarity",
-            "ludnny",
-            "Joshua A.C. Newman",
-            "seppog",
-            "yuichkun",
-            "Ewan Bristow",
-            "meownoid",
-            "Ben Wesch",
-            "tobenaibousi",
-            "kilon",
-            "motekulo",
-            "pyrodogg",
-            "rgreset",
-            "NothanUmber",
-            "alexandrotrevino",
-            "anxefaraldo",
-            "Enkerli",
-            "Epic233-officiale",
-            "jamescorrea",
-            "KPY7030P",
-            "Damian",
-            "Dan Friedman",
-            "el mono",
-            "igozbeubzbeub",
-            "Jonathan",
-            "Steven Donahue",
-            "vasilymilovidov",
-            "duddex"
-        };
+        StringArray const sponsors = getPublicSponsorNames();
 
     public:
         CreditsPanel() = default;
@@ -144,6 +116,9 @@ class AboutPanel final : public Component {
 
                 jassert(!bounds.isEmpty());
             }
+
+            if (sponsors.isEmpty())
+                return;
 
             bounds.removeFromTop(24);
 
