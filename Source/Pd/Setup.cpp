@@ -4,9 +4,6 @@
  // WARRANTIES, see the file, "LICENSE.txt," in this distribution.
  */
 
-#include <juce_core/juce_core.h>
-#include <mutex>
-
 extern "C" {
 #include <string.h>
 #include <m_pd.h>
@@ -15,6 +12,9 @@ extern "C" {
 #include <m_imp.h>
 #include <m_class_probe.h>
 }
+
+#include <juce_core/juce_core.h>
+#include <mutex>
 
 #include <clocale>
 #include <string>
