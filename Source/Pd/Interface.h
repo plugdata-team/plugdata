@@ -244,24 +244,18 @@ struct Interface {
         canvas_dirty(cnv, 1);
     }
 
-    static t_outconnect* setConnectionPath(t_canvas* cnv, t_object* src, int const nout, t_object* sink, int const nin, t_symbol* old_connection_path, t_symbol* new_connection_path)
+    static void setConnectionPath(t_canvas* cnv, t_outconnect* oc, t_object* src, int const nout, t_object* sink, int const nin, t_symbol* new_connection_path)
     {
+        int const srcIndex = canvas_getindex(cnv, &src->ob_g);
+        int const sinkIndex = canvas_getindex(cnv, &sink->ob_g);
+
         canvas_undo_add(cnv, UNDO_SEQUENCE_START, "ConnectionPath", nullptr);
-
-        removeConnection(cnv, src, nout, sink, nin, old_connection_path);
-
-        t_outconnect* oc = obj_connect(src, nout, sink, nin);
-        if (oc) {
-            outconnect_set_path_data(oc, new_connection_path);
-
-            canvas_undo_add(cnv, UNDO_CONNECT, "connect", canvas_undo_set_connect(cnv, canvas_getindex(cnv, &src->ob_g), nout, canvas_getindex(cnv, &sink->ob_g), nin, new_connection_path));
-
-            canvas_dirty(cnv, 1);
-        }
-
+        canvas_undo_add(cnv, UNDO_DISCONNECT, "disconnect", canvas_undo_set_disconnect(cnv, srcIndex, nout, sinkIndex, nin, outconnect_get_path_data(oc)));
+        canvas_undo_add(cnv, UNDO_CONNECT, "connect", canvas_undo_set_connect(cnv, srcIndex, nout, sinkIndex, nin, new_connection_path));
         canvas_undo_add(cnv, UNDO_SEQUENCE_END, "ConnectionPath", nullptr);
 
-        return oc;
+        outconnect_set_path_data(oc, new_connection_path);
+        canvas_dirty(cnv, 1);
     }
 
     static char const* copy(t_canvas* cnv, int* size, SmallArray<t_gobj*> const& objects)

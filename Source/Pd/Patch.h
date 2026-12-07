@@ -91,7 +91,7 @@ public:
     void createConnection(t_object* src, int nout, t_object* sink, int nin);
     WeakReference createAndReturnConnection(t_object* src, int nout, t_object* sink, int nin);
     void removeConnection(t_object* src, int nout, t_object* sink, int nin, t_symbol* connectionPath);
-    t_outconnect* setConnctionPath(t_object* src, int nout, t_object* sink, int nin, t_symbol* oldConnectionPath, t_symbol* newConnectionPath);
+    void setConnctionPath(t_outconnect* oc, t_object* src, int nout, t_object* sink, int nin, t_symbol* newConnectionPath);
 
     Connections getConnections() const;
 

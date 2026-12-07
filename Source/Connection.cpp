@@ -1682,11 +1682,8 @@ void ConnectionPathUpdater::timerCallback()
             if (!found)
                 continue;
 
-            if (auto oc = connection->ptr.get<t_outconnect>()) {
-                t_symbol* oldPathState = outconnect_get_path_data(oc.get());
-                auto* newConnection = connection->cnv->patch.setConnctionPath(outObj, outIdx, inObj, inIdx, oldPathState, newPathState);
-                connection->setPointer(newConnection);
-            }
+            if (auto oc = connection->ptr.get<t_outconnect>())
+                connection->cnv->patch.setConnctionPath(oc.get(), outObj, outIdx, inObj, inIdx, newPathState);
         }
     }
 

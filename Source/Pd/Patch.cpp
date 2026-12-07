@@ -538,13 +538,11 @@ void Patch::removeConnection(t_object* src, int const nout, t_object* sink, int 
     }
 }
 
-t_outconnect* Patch::setConnctionPath(t_object* src, int const nout, t_object* sink, int const nin, t_symbol* oldConnectionPath, t_symbol* newConnectionPath)
+void Patch::setConnctionPath(t_outconnect* oc, t_object* src, int const nout, t_object* sink, int const nin, t_symbol* newConnectionPath)
 {
     if (auto patch = ptr.get<t_glist>()) {
-        return pd::Interface::setConnectionPath(patch.get(), src, nout, sink, nin, oldConnectionPath, newConnectionPath);
+        pd::Interface::setConnectionPath(patch.get(), oc, src, nout, sink, nin, newConnectionPath);
     }
-
-    return nullptr;
 }
 
 void Patch::moveObjects(SmallArray<t_gobj*> const& objects, int const dx, int const dy)
