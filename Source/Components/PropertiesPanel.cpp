@@ -947,6 +947,17 @@ bool PropertiesPanel::isEmpty() const
     return propertyHolderComponent->sections.size() == 0;
 }
 
+bool PropertiesPanel::isValid() const
+{
+    for (auto const* section : propertyHolderComponent->sections) {
+        for (auto const* property : section->propertyComponents) {
+            if (property->isVisible() && !property->isValid())
+                return false;
+        }
+    }
+    return true;
+}
+
 void PropertiesPanel::setContentWidth(int const newContentWidth)
 {
     contentWidth = newContentWidth;

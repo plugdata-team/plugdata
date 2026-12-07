@@ -198,7 +198,7 @@ struct ExporterBase : public Component
     virtual ExportAction getExportAction() const { return Export; }
 
     // Everything the exporter needs before it can run
-    virtual bool canPerformExport() const { return validPatchSelected; }
+    virtual bool canPerformExport() const { return validPatchSelected && panel.isValid(); }
 
     // Hands the chosen patch over to another exporter
     void copyPatchSelectionTo(ExporterBase& other) const

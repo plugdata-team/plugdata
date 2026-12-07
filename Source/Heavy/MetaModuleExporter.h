@@ -5,23 +5,7 @@
  */
 #pragma once
 
-#include "../Components/ColourPicker.h"
 #include "../Utility/Validators.h"
-
-
-juce::String createSlug(const juce::String& input)
-{
-    auto slug = input.toLowerCase();
-    slug = slug.replaceCharacter(' ', '-');
-    slug = slug.replaceCharacter('_', '-');
-    slug = slug.retainCharacters("abcdefghijklmnopqrstuvwxyz0123456789-");
-
-    while (slug.contains("--"))
-        slug = slug.replace("--", "-");
-
-    return slug.trimCharactersAtStart("-").trimCharactersAtEnd("-");
-}
-
 
 class MetaModuleExporter final : public ExporterBase {
 public:
@@ -31,14 +15,13 @@ public:
     Value descriptionValue;
     Value emailValue;
     Value urlValue;
-    Value panelColourValue;
-
+    Value panelColourValue = Value(colourToVar(Colour(60, 60, 60)));
 
     MetaModuleExporter(PluginEditor* editor, ExportingProgressView* exportingView)
         : ExporterBase(editor, exportingView)
     {
         PropertiesArray properties;
-        properties.add(new PropertiesPanel::ColourComponent("Panel Colour", panelColourValue));
+        properties.add(new PropertiesPanel::ColourComponent("Panel Colour", panelColourValue, false, false));
         properties.add(new PropertiesPanel::EditableComponent<String>("Brand Name (optional)", brandNameValue));
         properties.add(new PropertiesPanel::EditableComponent<String>("Project License (optional)", projectLicenseValue));
         auto* version = new PropertiesPanel::EditableComponent<String>("Version (optional)", versionValue);
@@ -58,7 +41,23 @@ public:
         };
         properties.add(url);
 
+        for (auto* property : properties)
+            property->setPreferredHeight(28);
+
+        versionValue.addListener(this);
+        emailValue.addListener(this);
+        urlValue.addListener(this);
+
         panel.addSection("MetaModule", properties);
+    }
+
+    static String createSlug(String const& input)
+    {
+        auto slug = input.toLowerCase().replaceCharacter(' ', '-').replaceCharacter('_', '-').retainCharacters("abcdefghijklmnopqrstuvwxyz0123456789-");
+        while (slug.contains("--"))
+            slug = slug.replace("--", "-");
+
+        return slug.trimCharactersAtStart("-").trimCharactersAtEnd("-");
     }
 
     void getState(DynamicObject::Ptr globalState) override

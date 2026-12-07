@@ -28,6 +28,8 @@ public:
 
     virtual PropertiesPanelProperty* createCopy() { return nullptr; }
 
+    virtual bool isValid() const { return true; }
+
     void setHideLabel(bool const labelHidden)
     {
         hideLabel = labelHidden;
@@ -416,29 +418,17 @@ public:
                 auto* labelComp = new Label();
                 label = std::unique_ptr<Label>(labelComp);
                 labelComp->setEditable(true, false);
+                labelComp->getTextValue().referTo(property);
                 labelComp->setFont(Font(FontOptions(14.5f)));
+
                 labelComp->onEditorShow = [this, labelComp] {
                     auto* editor = labelComp->getCurrentTextEditor();
                     editor->setBorder(getInlineEditorBorder());
                     editor->setJustification(Justification::centredLeft);
+
                     if (allowedCharacters.isNotEmpty()) {
                         editor->setInputRestrictions(0, allowedCharacters);
                     }
-                };
-
-                labelComp->onTextChange = [this, labelComp] {
-                    if (validateInput == nullptr)
-                        return;
-
-                    auto const text = labelComp->getText();
-
-                    if (!validateInput(text))
-                    {
-                        labelComp->setText(property.toString(), dontSendNotification);
-                        return;
-                    }
-
-                    property = text;
                 };
 
                 property.addListener(this);
@@ -492,11 +482,24 @@ public:
                 if (value != static_cast<T>(draggableNumber->getValue())) {
                     draggableNumber->setValue(value, dontSendNotification);
                 }
-            } else {
-                auto* labelComp = static_cast<Label*>(label.get());
-                if (!labelComp->isBeingEdited())
-                    labelComp->setText(v.toString(), dontSendNotification);
             }
+
+            if (validateInput)
+                repaint();
+        }
+
+        bool isValid() const override
+        {
+            return !validateInput || validateInput(getValue<T>(property));
+        }
+
+        void paintOverChildren(Graphics& g) override
+        {
+            if (isValid())
+                return;
+
+            g.setColour(Colours::red);
+            g.drawRoundedRectangle(label->getBounds().toFloat().reduced(3.0f, 6.0f), Corners::defaultCornerRadius, 2.5f);
         }
 
         PropertiesPanelProperty* createCopy() override
@@ -509,7 +512,8 @@ public:
             allowedCharacters = newAllowedCharacters;
         }
 
-        std::function<bool(String const&)> validateInput;
+        // Invalid input is kept, but outlined in red and reported by isValid()
+        std::function<bool(T const&)> validateInput;
 
         void resized() override
         {
@@ -620,6 +624,9 @@ public:
 
     // Returns true if the panel contains no properties
     bool isEmpty() const;
+
+    // False if any visible property holds a value its validator rejects
+    bool isValid() const;
 
     void setContentWidth(int newContentWidth);
 
