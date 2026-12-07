@@ -64,7 +64,6 @@
 #    endif
 #endif
 
-#include <cassert>
 #include <algorithm>
 #include <limits>
 
@@ -129,7 +128,7 @@ protected:
     /// This does not construct or destroy any elements in the vector.
     void set_size(size_t N)
     {
-        assert(N <= capacity()); // implies no overflow in assignment
+        jassert(N <= capacity()); // implies no overflow in assignment
         Size = static_cast<Size_T>(N);
     }
 
@@ -139,7 +138,7 @@ protected:
     //  This does not clean up any existing allocation.
     void set_allocation_range(void* Begin, size_t N)
     {
-        assert(N <= SizeTypeMax());
+        jassert(N <= SizeTypeMax());
         BeginX = Begin;
         Capacity = static_cast<Size_T>(N);
     }
@@ -246,7 +245,7 @@ protected:
     /// Check whether Elt will be invalidated by resizing the vector to NewSize.
     void assertSafeToReferenceAfterResize(void const* Elt, size_t const NewSize)
     {
-        assert(isSafeToReferenceAfterResize(Elt, NewSize) && "Attempting to reference an element of the vector in an operation "
+        jassert(isSafeToReferenceAfterResize(Elt, NewSize) && "Attempting to reference an element of the vector in an operation "
                                                              "that invalidates it");
     }
 
@@ -355,34 +354,34 @@ public:
 
     reference operator[](size_type idx)
     {
-        assert(idx < size());
+        jassert(idx < size());
         return begin()[idx];
     }
     const_reference operator[](size_type idx) const
     {
-        assert(idx < size());
+        jassert(idx < size());
         return begin()[idx];
     }
 
     reference front()
     {
-        assert(!empty());
+        jassert(!empty());
         return begin()[0];
     }
     const_reference front() const
     {
-        assert(!empty());
+        jassert(!empty());
         return begin()[0];
     }
 
     reference back()
     {
-        assert(!empty());
+        jassert(!empty());
         return end()[-1];
     }
     const_reference back() const
     {
-        assert(!empty());
+        jassert(!empty());
         return end()[-1];
     }
 };
@@ -901,7 +900,7 @@ public:
     /// Like resize, but requires that \p N is less than \a size().
     void truncate(size_type N)
     {
-        assert(this->size() >= N && "Cannot increase size with truncate");
+        jassert(this->size() >= N && "Cannot increase size with truncate");
         this->destroy_range(this->begin() + N, this->end());
         this->set_size(N);
     }
@@ -928,7 +927,7 @@ public:
 
     void pop_back_n(size_type NumItems)
     {
-        assert(this->size() >= NumItems);
+        jassert(this->size() >= NumItems);
         truncate(this->size() - NumItems);
     }
 
@@ -1008,7 +1007,7 @@ public:
         // Just cast away constness because this is a non-const member function.
         iterator I = const_cast<iterator>(CI);
 
-        assert(this->isReferenceToStorage(CI) && "Iterator to erase is out of bounds.");
+        jassert(this->isReferenceToStorage(CI) && "Iterator to erase is out of bounds.");
 
         iterator N = I;
         // Shift all elts down one.
@@ -1024,7 +1023,7 @@ public:
         iterator S = const_cast<iterator>(CS);
         iterator E = const_cast<iterator>(CE);
 
-        assert(this->isRangeInStorage(S, E) && "Range to erase is out of bounds.");
+        jassert(this->isRangeInStorage(S, E) && "Range to erase is out of bounds.");
 
         iterator N = S;
         // Shift all elts down.
@@ -1050,7 +1049,7 @@ private:
             return this->end() - 1;
         }
 
-        assert(this->isReferenceToStorage(I) && "Insertion iterator is out of bounds.");
+        jassert(this->isReferenceToStorage(I) && "Insertion iterator is out of bounds.");
 
         // Grow if necessary.
         size_t Index = I - this->begin();
@@ -1099,7 +1098,7 @@ public:
             return this->begin() + InsertElt;
         }
 
-        assert(this->isReferenceToStorage(I) && "Insertion iterator is out of bounds.");
+        jassert(this->isReferenceToStorage(I) && "Insertion iterator is out of bounds.");
 
         // Ensure there is enough space, and get the (maybe updated) address of
         // Elt.
@@ -1162,7 +1161,7 @@ public:
             return this->begin() + InsertElt;
         }
 
-        assert(this->isReferenceToStorage(I) && "Insertion iterator is out of bounds.");
+        jassert(this->isReferenceToStorage(I) && "Insertion iterator is out of bounds.");
 
         // Check that the reserve that follows doesn't invalidate the iterators.
         this->assertSafeToAddRange(From, To);
@@ -2583,7 +2582,7 @@ struct FunctionPointerLikeTypeTraits {
     static constexpr int NumLowBitsAvailable = ConstantLog2<Alignment>::value;
     static void* getAsVoidPointer(FunctionPointerT P)
     {
-        assert((reinterpret_cast<uintptr_t>(P) & ~(static_cast<uintptr_t>(-1) << NumLowBitsAvailable)) == 0 && "Alignment not satisfied for an actual function pointer!");
+        jassert((reinterpret_cast<uintptr_t>(P) & ~(static_cast<uintptr_t>(-1) << NumLowBitsAvailable)) == 0 && "Alignment not satisfied for an actual function pointer!");
         return reinterpret_cast<void*>(P);
     }
     static FunctionPointerT getFromVoidPointer(void* P)
@@ -2703,7 +2702,7 @@ public:
 
     PointerTy* getAddrOfPointer()
     {
-        assert(Value == reinterpret_cast<intptr_t>(getPointer()) && "Can only return the address if IntBits is cleared and "
+        jassert(Value == reinterpret_cast<intptr_t>(getPointer()) && "Can only return the address if IntBits is cleared and "
                                                                     "PtrTraits doesn't change the pointer");
         return Value.getPointerAddress();
     }
@@ -2792,7 +2791,7 @@ struct PointerIntPairInfo {
     static intptr_t updatePointer(intptr_t OrigValue, PointerT Ptr)
     {
         intptr_t PtrWord = reinterpret_cast<intptr_t>(PtrTraits::getAsVoidPointer(Ptr));
-        assert((PtrWord & ~PointerBitMask) == 0 && "Pointer is not sufficiently aligned");
+        jassert((PtrWord & ~PointerBitMask) == 0 && "Pointer is not sufficiently aligned");
         // Preserve all low bits, just update the pointer.
         return PtrWord | (OrigValue & ~PointerBitMask);
     }
@@ -2800,7 +2799,7 @@ struct PointerIntPairInfo {
     static intptr_t updateInt(intptr_t OrigValue, intptr_t const Int)
     {
         intptr_t IntWord = Int;
-        assert((IntWord & ~IntMask) == 0 && "Integer too large for field");
+        jassert((IntWord & ~IntMask) == 0 && "Integer too large for field");
 
         // Preserve all bits other than the ones we are updating.
         return (OrigValue & ~ShiftedIntMask) | IntWord << IntShift;

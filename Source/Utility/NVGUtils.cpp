@@ -259,7 +259,7 @@ bool NVGImage::needsUpdate(int const width, int const height) const
 int NVGImage::getImageId()
 {
     // This is only correct when we are absolutely sure that the size doesn't exceed maximum texture size
-    assert(subImages.size() == 1);
+    jassert(subImages.size() == 1);
     // TODO: handle multiple images (or get rid of this function)
     return subImages.size() ? subImages[0].imageId : 0;
 }

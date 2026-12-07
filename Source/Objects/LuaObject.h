@@ -430,9 +430,9 @@ public:
         };
 
         auto getPaint = [&getNVGColor](NVGcontext* nvg, NSVGpaint* p) -> NVGpaint {
-            assert(p->type == NSVG_PAINT_LINEAR_GRADIENT || p->type == NSVG_PAINT_RADIAL_GRADIENT);
+            jassert(p->type == NSVG_PAINT_LINEAR_GRADIENT || p->type == NSVG_PAINT_RADIAL_GRADIENT);
             NSVGgradient* g = p->gradient;
-            assert(g->nstops >= 1);
+            jassert(g->nstops >= 1);
             NVGcolor icol = getNVGColor(g->stops[0].color);
             NVGcolor ocol = getNVGColor(g->stops[g->nstops - 1].color);
 
