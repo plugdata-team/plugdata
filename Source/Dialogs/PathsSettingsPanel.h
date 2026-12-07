@@ -745,7 +745,9 @@ public:
     {
         container.addAndMakeVisible(searchPathsPanel);
         container.addAndMakeVisible(libraryLoadPanel);
+#if ENABLE_GEM
         container.addAndMakeVisible(enableGemToggle);
+#endif
 
         searchPathsPanel.onChange = [this] {
             updateBounds();
@@ -769,11 +771,25 @@ public:
 private:
     void updateBounds()
     {
-        enableGemToggle.setBounds(getLocalBounds().withTrimmedTop(4).removeFromTop(86).reduced(41, 6));
-        searchPathsPanel.setBounds(0, 78, getWidth(), SearchPathPanel::listY + 10 + (searchPathsPanel.getNumRows() + 1) * SearchPathPanel::rowHeight);
-        libraryLoadPanel.setBounds(libraryLoadPanel.getX(), searchPathsPanel.getBottom(), getWidth(), 52 + (libraryLoadPanel.getNumRows() + 1) * LibraryLoadPanel::rowHeight);
+        int topY = 0;
 
-        container.setBounds(getLocalBounds().getUnion(searchPathsPanel.getBounds()).getUnion(libraryLoadPanel.getBounds()));
+    #if ENABLE_GEM
+        auto toggleArea = getLocalBounds().withTrimmedTop(4).removeFromTop(86);
+        enableGemToggle.setBounds(toggleArea.reduced(41, 6));
+        topY = toggleArea.getBottom() - 12; // preserves the 78px offset when enabled (90 - 12 = 78)
+    #endif
+
+        const int searchPathsHeight = SearchPathPanel::listY + 10
+            + (searchPathsPanel.getNumRows() + 1) * SearchPathPanel::rowHeight;
+        searchPathsPanel.setBounds(0, topY, getWidth(), searchPathsHeight);
+
+        const int libraryLoadHeight = 52
+            + (libraryLoadPanel.getNumRows() + 1) * LibraryLoadPanel::rowHeight;
+        libraryLoadPanel.setBounds(libraryLoadPanel.getX(), searchPathsPanel.getBottom(), getWidth(), libraryLoadHeight);
+
+        container.setBounds(getLocalBounds()
+            .getUnion(searchPathsPanel.getBounds())
+            .getUnion(libraryLoadPanel.getBounds()));
     }
 
     void resized() override
@@ -781,8 +797,10 @@ private:
         viewport.setBounds(getLocalBounds());
         updateBounds();
     }
-
+#if ENABLE_GEM
     EnableGemToggle enableGemToggle;
+#endif
+
     SearchPathPanel searchPathsPanel;
     LibraryLoadPanel libraryLoadPanel;
 
