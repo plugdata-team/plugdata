@@ -1,0 +1,86 @@
+{
+  "title": [
+    "bp2bank~"
+  ],
+  "description": "bank of bandpass filters",
+  "origin": "ELSE",
+  "categories": [
+    "Filters"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "signal to be filtered via a bank of bandpass filters"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "the signal filtered by the bank of filters"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "-freq <list>",
+      "description": "sets list of frequencies for all filters"
+    },
+    {
+      "name": "-amp <list>",
+      "description": "sets list of amplitudes for all filters"
+    },
+    {
+      "name": "-q <list>",
+      "description": "sets list of resonance (Q) for all filters"
+    },
+    {
+      "name": "-ramp <list>",
+      "description": "sets list of ramp time for all filters"
+    },
+    {
+      "name": "-rampall <float>",
+      "description": "sets ramp time for all filters (default 10)"
+    },
+    {
+      "name": "-mc",
+      "description": "sets to multichannel output"
+    }
+  ],
+  "methods": [
+    {
+      "type": "freq <list>",
+      "description": "list of frequencies for all filters in the bank"
+    },
+    {
+      "type": "q <list>",
+      "description": "list of resonance (Q) for all filters in the bank"
+    },
+    {
+      "type": "amp <list>",
+      "description": "list of amplitudes for all filters in the bank"
+    },
+    {
+      "type": "ramp <list>",
+      "description": "list of ramp time for all filters in the bank"
+    },
+    {
+      "type": "rampall <float>",
+      "description": "sets ramp time for all filters in the bank"
+    },
+    {
+      "type": "mc <float>",
+      "description": "nonzero sets to multichannel output"
+    }
+  ],
+  "body": "[bp2bank~] is a bank made of [bp2~] objects. The number of filters is set via the parameter list size (such as the frequency list). There's also support for multichannel output."
+}

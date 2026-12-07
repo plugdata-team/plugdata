@@ -1,0 +1,65 @@
+{
+  "title": [
+    "ping.pong.mc~"
+  ],
+  "description": "ping pong delay with MC output",
+  "origin": "ELSE",
+  "categories": [
+    "Effects"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "input to ping pong delay"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "delay time in ms"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "feedback gain"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "ping pong delay output as a 2-channel signal"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "delay time in ms",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "feedback gain",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[ping.pong.mc~] is a ping pong delay object with a multichannel stereo output."
+}

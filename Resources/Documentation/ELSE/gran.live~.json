@@ -1,0 +1,93 @@
+{
+  "title": [
+    "gran.live~"
+  ],
+  "description": "live pitch-shift / time stretch granulator",
+  "origin": "ELSE",
+  "categories": [
+    "Effects"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "audio signal input"
+        },
+        {
+          "type": "bang",
+          "description": "resets to the beginning of the delay line"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "sets grain size"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "sets speed"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "sets transposition in cents"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "the granulated stretched/shifted signal(s)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "sets buffer size in ms",
+      "default": "5000"
+    },
+    {
+      "type": "float",
+      "description": "sets playing speed",
+      "default": "100"
+    },
+    {
+      "type": "float",
+      "description": "sets transposition in cents",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "sets grain size in ms",
+      "default": "25"
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "size <float>",
+      "description": "sets buffer size in ms"
+    }
+  ],
+  "body": "[gran.live~] is like [gran.player~] but for live input, so it provides independent time stretching and pitch shifting via granulation."
+}
