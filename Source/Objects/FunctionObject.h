@@ -246,8 +246,8 @@ public:
             }
         }
 
-        // function.c holds at most MAX_SIZE + 1 points
-        if (points.size() >= 1025)
+        // Empty if Pd deleted the object before its first update; function.c holds at most MAX_SIZE + 1 points
+        if (points.empty() || points.size() >= 1025)
             return;
 
         float const newX = jlimit(points.front().x, points.back().x, jmap(static_cast<float>(e.x), 3.0f, getWidth() - 3.0f, 0.0f, 1.0f));
