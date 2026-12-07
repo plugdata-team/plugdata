@@ -245,13 +245,15 @@ public:
     class ColourComponent final : public PropertiesPanelProperty
         , public Value::Listener {
     public:
-        ColourComponent(String const& propertyName, Value const& value, bool allowAlpha = false);
+        ColourComponent(String const& propertyName, Value const& value, bool allowAlpha = false, bool fillBackground = true);
 
         ~ColourComponent() override;
 
         PropertiesPanelProperty* createCopy() override;
 
         void updateHexValue();
+
+        void setFillBackground(bool fillBackground);
 
         void resized() override;
 
@@ -269,8 +271,9 @@ public:
         Value currentColour;
         Value colour;
         Label hexValueEditor;
-        bool isMouseOverSwatch = false;
-        bool allowAlpha;
+        bool isMouseOverSwatch:1 = false;
+        bool allowAlpha:1;
+        bool fillBackground:1;
     };
 
     class RangeComponent final : public PropertiesPanelProperty
@@ -538,6 +541,14 @@ public:
                 return new MultiPropertyComponent(getName(), propertyValues, propertyOptions);
             } else {
                 return new MultiPropertyComponent(getName(), propertyValues);
+            }
+        }
+
+        void applyToAll(std::function<void(T*)> applyFn)
+        {
+            for(auto* property : properties)
+            {
+                applyFn(property);
             }
         }
 

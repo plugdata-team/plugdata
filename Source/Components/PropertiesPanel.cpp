@@ -530,9 +530,10 @@ void PropertiesPanel::BoolComponent::valueChanged(Value& v)
         repaint();
 }
 
-PropertiesPanel::ColourComponent::ColourComponent(String const& propertyName, Value const& value, bool canHaveAlpha)
+PropertiesPanel::ColourComponent::ColourComponent(String const& propertyName, Value const& value, bool canHaveAlpha, bool shouldFillBackground)
     : PropertiesPanelProperty(propertyName)
     , allowAlpha(canHaveAlpha)
+    , fillBackground(shouldFillBackground)
 {
     currentColour.referTo(value);
     setWantsKeyboardFocus(true);
@@ -581,7 +582,12 @@ PropertiesPanel::ColourComponent::~ColourComponent()
 
 PropertiesPanelProperty* PropertiesPanel::ColourComponent::createCopy()
 {
-    return new ColourComponent(getName(), currentColour, allowAlpha);
+    return new ColourComponent(getName(), currentColour, allowAlpha, fillBackground);
+}
+
+void PropertiesPanel::ColourComponent::setFillBackground(bool shouldFillBackground)
+{
+    fillBackground = shouldFillBackground;
 }
 
 void PropertiesPanel::ColourComponent::updateHexValue()
@@ -612,7 +618,8 @@ void PropertiesPanel::ColourComponent::paint(Graphics& g)
     if (!isEnabled())
         g.beginTransparencyLayer(0.5f);
 
-    drawControlTrack(g, colours, getControlBounds());
+    if(fillBackground)
+        drawControlTrack(g, colours, getControlBounds());
 
     if (allowAlpha && !colour.isOpaque()) {
         Path swatchShape;

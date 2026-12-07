@@ -324,7 +324,9 @@ public:
             }
 
             // Add a multi colour component to the properties panel
-            panels[colourCategory].add(new PropertiesPanel::MultiPropertyComponent<PropertiesPanel::ColourComponent>(colourName, swatchesToAdd));
+            auto* newMultiColour = new PropertiesPanel::MultiPropertyComponent<PropertiesPanel::ColourComponent>(colourName, swatchesToAdd);
+            panels[colourCategory].add(newMultiColour);
+            newMultiColour->applyToAll([](auto* c){ c->setFillBackground(false); });
         }
 
         auto* fontPanel = new PropertiesPanel::FontComponent("Default font", fontValue);
