@@ -35,7 +35,7 @@ public:
         objectParameters.addParamInt("Height", cDimensions, &sizeProperty, var(), true, 10);
         objectParameters.addParamInt("Start octave", cGeneral, &lowC, 2, true, 0, 8);
         objectParameters.addParamInt("Num. octaves", cGeneral, &octaves, 4, true, 1, 10);
-        objectParameters.addParamInt("Key width", cGeneral, &keyWidth, 16, true, 7);
+        objectParameters.addParamInt("Key width", cGeneral, &keyWidth, 17, true, 7);
         objectParameters.addParamBool("Toggle Mode", cGeneral, &toggleMode, { "Off", "On" }, 0);
         objectParameters.addParamBool("Fixed velocity", cGeneral, &fixedVelocity, { "Off", "On" }, 0);
         objectParameters.addParamInt("Velocity", cGeneral, &velocity, 127, true, 1, 127);
