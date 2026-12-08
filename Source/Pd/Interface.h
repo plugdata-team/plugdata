@@ -153,6 +153,7 @@ struct Interface {
     static void moveObjects(t_canvas* cnv, int const dx, int const dy, SmallArray<t_gobj*> const& objects)
     {
         ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv); // Pd may have hidden the canvas before its tab closed
 
         glist_noselect(cnv);
 
