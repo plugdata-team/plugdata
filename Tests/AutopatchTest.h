@@ -106,6 +106,10 @@ private:
             select({ "f", "i" });
             connectWithShift("f", 0, "print a", 0);
         }, { "f 0 -> print a 0", "i 0 -> print a 0" });
+        add("Releasing a connection with shift held connects every selected source", "#X obj 50 50 moses;\n#X obj 150 50 unpack f f;\n#X obj 100 200 print a;\n", [this] {
+            select({ "moses", "unpack f f" });
+            releaseWithShift("moses", 1, "print a", 0);
+        }, { "moses 1 -> print a 0", "unpack 1 -> print a 0" });
         add("Shift while connecting two selected objects connects their next iolets", "#X obj 50 50 unpack f f f;\n#X obj 50 200 pack f f f;\n", [this] {
             select({ "unpack f f f", "pack f f f" });
             connectWithShift("unpack f f f", 0, "pack f f f", 0);
@@ -288,6 +292,22 @@ private:
         cnv->shiftKeyChanged(true);
         cnv->shiftKeyChanged(false);
         target->mouseExit(makeEvent(target, centre, centre));
+        cnv->cancelConnectionCreation();
+    }
+
+    // Drags a connection onto an inlet and releases it there with shift held
+    void releaseWithShift(String const& from, int const outlet, String const& to, int const inlet)
+    {
+        auto* source = find(from);
+        auto* sink = find(to);
+        if (!source || !sink)
+            return;
+        auto* start = source->iolets[source->numInputs + outlet];
+        auto const centre = start->getLocalBounds().getCentre().toFloat();
+        start->createConnection();
+        cnv->connectingWithDrag = true;
+        cnv->nearestIolet = sink->iolets[inlet];
+        start->mouseUp(makeEvent(start, centre + Point<float>(0, 100), centre, ModifierKeys::leftButtonModifier | ModifierKeys::shiftModifier));
         cnv->cancelConnectionCreation();
     }
 

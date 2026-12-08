@@ -194,7 +194,8 @@ void Iolet::mouseUp(MouseEvent const& e)
             cnv->nearestIolet->setTargeted(false);
 
             // CreateConnection will automatically create connections for all connections that are being created!
-            cnv->nearestIolet->createConnection();
+            if (!e.mods.isShiftDown() || cnv->connectionsBeingCreated.size() != 1 || !cnv->shiftConnect(cnv->nearestIolet))
+                cnv->nearestIolet->createConnection();
 
             if (!e.mods.isShiftDown())
                 cnv->cancelConnectionCreation();

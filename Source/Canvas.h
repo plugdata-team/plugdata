@@ -141,6 +141,7 @@ public:
     void tidySelection();
 
     void cancelConnectionCreation();
+    bool shiftConnect(Iolet* target);
 
     void alignObjects(Align alignment);
     void arrangeObjects(SmallArray<Object*> const& selection, Arrange arrangement);

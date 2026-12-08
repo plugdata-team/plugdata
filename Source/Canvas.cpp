@@ -1235,50 +1235,48 @@ void Canvas::shiftKeyChanged(bool const isHeld)
         return;
 
     if (connectionsBeingCreated.size() == 1) {
-        Iolet* connectingOutlet = connectionsBeingCreated[0]->getIolet();
-        Iolet* targetInlet = nullptr;
         for (auto const& object : objects) {
             for (auto const& iolet : object->iolets) {
-                if (iolet->isTargeted() && iolet != connectingOutlet) {
-                    targetInlet = iolet;
-                    break;
-                }
-            }
-        }
-
-        if (targetInlet) {
-            bool const inverted = connectingOutlet->isInlet();
-            if (inverted)
-                std::swap(connectingOutlet, targetInlet);
-
-            if (auto x = patch.getPointer()) {
-                auto* outObj = connectingOutlet->getObject()->getPointer();
-                auto* inObj = targetInlet->getObject()->getPointer();
-                auto const outletIndex = connectingOutlet->getIndex();
-                auto const inletIndex = targetInlet->getIndex();
-
-                SmallArray<t_gobj*> selectedObjects;
-                for (auto const* object : getSelectionOfType<Object>()) {
-                    if (auto* ptr = object->getPointer()) {
-                        selectedObjects.add(ptr);
-                    }
-                }
-
-                // If we autopatch from inlet to outlet with multiple selection, pure-data can't handle it
-                if (inverted && selectedObjects.size() > 1)
+                if (iolet->isTargeted() && iolet != connectionsBeingCreated[0]->getIolet()) {
+                    shiftConnect(iolet);
                     return;
-
-                t_outconnect const* connection = nullptr;
-                if (auto selectedConnections = getSelectionOfType<Connection>(); selectedConnections.size() == 1) {
-                    connection = selectedConnections[0]->getPointer();
                 }
-
-                pd::Interface::shiftAutopatch(x.get(), inObj, inletIndex, outObj, outletIndex, selectedObjects, connection);
             }
         }
-
-        synchronise();
     }
+}
+
+// Lets Pd connect the selection like a shift-connect in vanilla, returns false if Pd can't
+bool Canvas::shiftConnect(Iolet* target)
+{
+    Iolet* connectingOutlet = connectionsBeingCreated[0]->getIolet();
+    bool const inverted = connectingOutlet->isInlet();
+    if (inverted)
+        std::swap(connectingOutlet, target);
+
+    auto x = patch.getPointer();
+    if (!x)
+        return false;
+
+    SmallArray<t_gobj*> selectedObjects;
+    for (auto const* object : getSelectionOfType<Object>()) {
+        if (auto* ptr = object->getPointer()) {
+            selectedObjects.add(ptr);
+        }
+    }
+
+    // If we autopatch from inlet to outlet with multiple selection, pure-data can't handle it
+    if (inverted && selectedObjects.size() > 1)
+        return false;
+
+    t_outconnect const* connection = nullptr;
+    if (auto selectedConnections = getSelectionOfType<Connection>(); selectedConnections.size() == 1) {
+        connection = selectedConnections[0]->getPointer();
+    }
+
+    pd::Interface::shiftAutopatch(x.get(), target->getObject()->getPointer(), target->getIndex(), connectingOutlet->getObject()->getPointer(), connectingOutlet->getIndex(), selectedObjects, connection);
+    synchronise();
+    return true;
 }
 
 void Canvas::commandKeyChanged(bool const isHeld)

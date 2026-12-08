@@ -20,7 +20,7 @@ extern int glist_getindex(t_glist* cnv, t_gobj* y);
 extern void canvas_savedeclarationsto(t_canvas* x, t_binbuf* b);
 extern void canvas_savetemplatesto(t_canvas* x, t_binbuf* b, int wholething);
 extern void canvas_saveto(t_canvas* x, t_binbuf* b);
-extern void canvas_doclick(t_canvas* x, int xpos, int ypos, int which, int mod, int doit);
+extern void canvas_doclick(t_canvas* x, int xpos, int ypos, int mod, int doit);
 extern void canvas_doconnect(t_canvas* x, int xpos, int ypos, int mod, int doit);
 extern void set_class_prefix(t_symbol*);
 extern void clear_class_loadsym();
@@ -502,7 +502,7 @@ struct Interface {
         cnv->gl_edit = 1;
 
         // Simulate click on inlet
-        canvas_doclick(cnv, outletPosX, outObjBounds.getY(), 0, 0, 1);
+        canvas_doclick(cnv, outletPosX, outObjBounds.getY(), 0, 0);
 
         // Set selection
         glist_noselect(cnv);
