@@ -1326,6 +1326,7 @@ void formlet_tilde_setup();
 void group_tilde_setup();
 void mix_tilde_setup();
 void moog_tilde_setup();
+void packet_tilde_setup();
 void paf_tilde_setup();
 void setup_pan0x2estereo_tilde();
 void pvretune_tilde_setup();
@@ -1963,6 +1964,7 @@ void Setup::initialiseELSE()
     group_tilde_setup();
     mix_tilde_setup();
     moog_tilde_setup();
+    packet_tilde_setup();
     paf_tilde_setup();
     setup_pan0x2estereo_tilde();
     pvretune_tilde_setup();
