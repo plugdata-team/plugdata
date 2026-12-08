@@ -5,8 +5,7 @@
  */
 #pragma once
 
-class ScopeObject final : public ObjectBase
-    , public Timer {
+class ScopeObject final : public ObjectBase {
 
     HeapArray<float> x_buffer;
     HeapArray<float> y_buffer;
@@ -30,6 +29,8 @@ class ScopeObject final : public ObjectBase
     int mode = 0;
     float rangeMin = -1.0f, rangeMax = 1.0f, frequency = 0.0f;
     bool freezeScope = false;
+    double nextTraceCheckMs = 0.0, lastTraceMs = 0.0;
+    VBlankAttachment refresh { this, [this](double seconds) { updateTrace(seconds * 1000.0); } };
 
 public:
     ScopeObject(pd::WeakReference const& ptr, Object* object)
@@ -60,7 +61,8 @@ public:
         objectParameters.disableWhen(&bufferSize, &autoMode);
         objectParameters.disableWhen(&triggerValue, &triggerMode, 1);
 
-        startTimerHz(25);
+        x_buffer.reserve(SCOPE_MAXBUFSIZE);
+        y_buffer.reserve(SCOPE_MAXBUFSIZE);
     }
 
     void updateSizeProperty() override
@@ -210,19 +212,38 @@ public:
             Fonts::drawText(cnv->editor->getNanoLLGC(), String::formatted("%.*f Hz", frequency < 1000 ? 1 : 0, frequency), b.reduced(4, 2), Fonts::getDefaultFont().withHeight(11), lineColour, Justification::bottomLeft);
     }
 
-    void timerCallback() override
+    void updateTrace(double const nowMs)
     {
-        if (freezeScope || !isShowing())
+        if (nowMs < nextTraceCheckMs || freezeScope || !isShowing())
             return;
 
         if (object->iolets.size() == 3)
             object->iolets[2]->setVisible(false);
 
-        if (auto scope = ptr.get<t_fake_scope>()) {
-            size_t const size = scope->x_bufsize;
-            if (size == x_buffer.size() && mode == scope->x_xymode && rangeMin == scope->x_min && rangeMax == scope->x_max && frequency == scope->x_freq
-                && std::equal(x_buffer.begin(), x_buffer.end(), scope->x_xbuflast) && std::equal(y_buffer.begin(), y_buffer.end(), scope->x_ybuflast))
+        {
+            ScopedTryLock const lock(pd->audioLock);
+            if (!lock.isLocked())
                 return;
+            auto const* scope = ptr.getRaw<t_fake_scope>();
+            if (!scope)
+                return;
+
+            bool const autoFit = scope->x_auto && (scope->x_xymode == 1 || scope->x_xymode == 2);
+            auto const samples = autoFit ? 512 * scope->x_decim : scope->x_bufsize * scope->x_period;
+            auto const captureMs = scope->x_xymode && scope->x_ksr > 0 ? samples / static_cast<double>(scope->x_ksr) + scope->x_delay : 100.0;
+            auto const sampleRate = pd->getSampleRate();
+            auto const blockMs = sampleRate > 0.0 ? 1000.0 * pd->AudioProcessor::getBlockSize() / sampleRate : 0.0;
+            // ELSE limits auto fit to 25 Hz. Recheck even long captures once a second for configuration changes.
+            auto const intervalMs = std::min(1000.0, std::max({ captureMs, blockMs, autoFit ? 40.0 : 0.0 }));
+            size_t const size = scope->x_lastbufsize;
+            if (size == x_buffer.size() && mode == scope->x_xymode && rangeMin == scope->x_min && rangeMax == scope->x_max && frequency == scope->x_freq
+                && std::equal(x_buffer.begin(), x_buffer.end(), scope->x_xbuflast) && std::equal(y_buffer.begin(), y_buffer.end(), scope->x_ybuflast)) {
+                // A due trace usually lands a block or so late: poll every frame until it does
+                nextTraceCheckMs = nowMs < lastTraceMs + intervalMs + blockMs + 20.0 ? 0.0 : nowMs + intervalMs;
+                return;
+            }
+            lastTraceMs = nowMs;
+            nextTraceCheckMs = nowMs + intervalMs;
 
             x_buffer.resize(size);
             y_buffer.resize(size);
