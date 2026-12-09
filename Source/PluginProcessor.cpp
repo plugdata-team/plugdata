@@ -436,7 +436,7 @@ bool PluginProcessor::initialiseFilesystem()
             if (OSUtils::createJunction(linkPath.getFullPathName().replaceCharacters("/", "\\").toStdString(), targetPath.getFullPathName().toStdString()))
                 return;
 #else
-            if (linkPath.exists()) {
+            if (linkPath.exists() || linkPath.isSymbolicLink()) {
                 linkPath.deleteRecursively();
             }
             if (targetPath.createSymbolicLink(linkPath, true))
