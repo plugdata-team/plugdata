@@ -112,7 +112,7 @@ private:
         { "nbx", "4 18 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 @bgColour @fgColour @lblColour 0 256" },
         { "cnv", "15 100 60 empty empty empty 20 12 0 14 @lnColour @lblColour" },
         { "function", "200 100 empty empty 0 1 @bgColour_rgb @lblColour_rgb 0 1 0 0 0 1000 0" },
-        { "scope~", "200 100 8 3 64 -1 1 0 0 0 0 @fgColour_rgb @bgColour_rgb @lnColour_rgb 0 empty" },
+        { "scope~", "200 100 8 3 64 -1 1 0 0 0 0 @fgColour_rgb @bgColour_rgb @lnColour_rgb 0 empty 1 0 1 1 1 1 1" },
         { "keyboard", "17 80 4 2 0 0 empty empty" },
         { "messbox", "180 60 @bgColour_rgb @lblColour_rgb 0 14" },
         { "vu", "20 120 empty empty -1 -8 0 10 #404040 @lblColour 1 0" },

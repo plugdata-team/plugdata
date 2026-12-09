@@ -97,8 +97,16 @@
       "description": "sets the signal line width, 1 to 4 (default 1)"
     },
     {
-      "name": "-auto",
-      "description": "fits two periods of the fundamental automatically"
+      "name": "-noauto",
+      "description": "turns off auto fit X and Y, which new objects have on"
+    },
+    {
+      "name": "-xmult <float>",
+      "description": "multiplies the two-cycle sweep or the fitted X range (positive, default 1)"
+    },
+    {
+      "name": "-ymult <float>",
+      "description": "multiplies the fitted amplitude range about its midpoint (positive, default 1)"
     }
   ],
   "methods": [
@@ -164,7 +172,23 @@
     },
     {
       "type": "auto <float>",
-      "description": "nonzero fits two periods of the fundamental (default 0)"
+      "description": "alias for autox"
+    },
+    {
+      "type": "autox <float>",
+      "description": "fits the time sweep to the fundamental with one input, or the left signal range with two inputs"
+    },
+    {
+      "type": "autoy <float>",
+      "description": "fits and shows the amplitude range of a single input, or fits the right signal range with two inputs"
+    },
+    {
+      "type": "xmult <float>",
+      "description": "multiplies the two-cycle sweep or the fitted X range (positive, default 1)"
+    },
+    {
+      "type": "ymult <float>",
+      "description": "multiplies the fitted amplitude range about its midpoint (positive, default 1)"
     }
   ],
   "body": "[scope~] displays a signal in the style of an oscilloscope."

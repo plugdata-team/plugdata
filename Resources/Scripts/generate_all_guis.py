@@ -93,6 +93,9 @@ PREAMBLE = """/*
 
 #define MAX_NUMBOX_LEN 32    // else/knob, else/numbox~
 #define SCOPE_MAXBUFSIZE 256 // else/scope~
+#define SCOPE_AUTOSIZE 512   // else/scope~
+#define SCOPE_LEVELS 5       // else/scope~
+#define SCOPE_HEADROOM 1.4   // else/scope~
 
 // clang-format off
 """
