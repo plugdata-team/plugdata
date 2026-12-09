@@ -71,6 +71,8 @@ Object::~Object()
 {
     hideEditor(); // Make sure the editor is not still open, that could lead to issues with listeners attached to the editor (i.e. suggestioncomponent)
     cnv->selectedComponents.removeChangeListener(this);
+    if (selectedFlag && gui)
+        gui->selectionChanged(false);
 }
 
 Rectangle<int> Object::getObjectBounds() const
@@ -129,6 +131,8 @@ void Object::setSelected(bool const shouldBeSelected)
 {
     if (selectedFlag != shouldBeSelected) {
         selectedFlag = shouldBeSelected;
+        if (gui)
+            gui->selectionChanged(shouldBeSelected);
         repaint();
     }
 }

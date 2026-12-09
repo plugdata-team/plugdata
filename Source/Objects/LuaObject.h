@@ -366,6 +366,13 @@ public:
         });
     }
 
+    void selectionChanged(bool const selected) override
+    {
+        pd->enqueueFunctionAsync<t_pdlua>(ptr, [selected](t_pdlua* pdlua) {
+            pdlua->gfx.pdlua_gfx_select(pdlua, selected);
+        });
+    }
+
     void sendRepaintMessage()
     {
         pd->enqueueFunctionAsync<t_pdlua>(ptr, [](t_pdlua* pdlua) {
@@ -547,15 +554,6 @@ public:
         case hash("lua_set_color"): {
             // NaN becomes 0
             auto const clamped = [argv](int const i, float const max) { auto const f = atom_getfloat(argv + i); return f > 0.0f ? std::min(f, max) : 0.0f; };
-            if (argc == 1) {
-                auto const colourID = static_cast<int>(clamped(0, 2.0f));
-
-                currentColour = StackArray<Colour, 3> { colours.guiObjectBackgroundColour,
-                    colours.canvasTextColour,
-                    colours.guiObjectInternalOutlineColour }[colourID];
-                nanovg::nvgFillColor(nvg, nvgColour(currentColour));
-                nanovg::nvgStrokeColor(nvg, nvgColour(currentColour));
-            }
             if (argc >= 3) {
                 Colour const color(static_cast<uint8>(clamped(0, 255.0f)),
                     static_cast<uint8>(clamped(1, 255.0f)),
@@ -1008,6 +1006,13 @@ public:
         }
     }
 
+    void selectionChanged(bool const selected) override
+    {
+        pd->enqueueFunctionAsync<t_pdlua>(ptr, [selected](t_pdlua* pdlua) {
+            pdlua->gfx.pdlua_gfx_select(pdlua, selected);
+        });
+    }
+
     ObjectParameters getParameters() override
     {
         auto parameters = ObjectBase::getParameters();
@@ -1141,3 +1146,13 @@ public:
             cnv->editor->openTextEditors.add_unique(ptr);
     }
 };
+
+extern "C" void plugdata_text_bounds(int const size, char const* text, float* width, float* height)
+{
+    auto const font = Fonts::getDefaultFont().withPointHeight(size);
+    auto const lines = StringArray::fromLines(String::fromUTF8(text));
+    *width = 0;
+    for (auto const& line : lines)
+        *width = std::max(*width, Fonts::getStringWidth(line, font));
+    *height = font.getHeight() * std::max(1, lines.size());
+}

@@ -138,6 +138,8 @@ public:
 
     virtual void tabChanged() { }
 
+    virtual void selectionChanged(bool selected) { }
+
     virtual void getMenuOptions(PopupMenu& menu);
 
     // Flag to make object visible or hidden inside a GraphOnParent

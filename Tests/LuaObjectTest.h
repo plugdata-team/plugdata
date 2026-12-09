@@ -14,6 +14,8 @@
 //  - a script with a runtime error in paint(): must report the error and
 //    survive rather than crash
 //  - a script with an error in initialize(): the object must still construct
+//  - canvas:watch() on is_selected follows plugdata's selection, also when a
+//    tab with a selected object closes
 //  - destruction while a repaint/draw is in flight: repaint is queued, then
 //    the patch is closed before the message thread processes it
 //
@@ -92,6 +94,16 @@ private:
             "local I = pd.Class:new():register(\"plugdata_test_initerror\")\n"
             "function I:initialize(sel, atoms) error(\"intentional init error\") end\n"
             "function I:paint(g) g:fill_all() end\n");
+
+        // Text and graphical objects that store their selection state in a [value]
+        auto const selectScript = String(
+            "local S = pd.Class:new():register(\"NAME\")\n"
+            "function S:initialize(sel, atoms) self.inlets = 1 self.key = atoms[1] return true end\n"
+            "function S:postinitialize() local c = self:canvas() self.w = c:watch(self, c.is_selected, \"selected\") end\n"
+            "function S:selected(state) pd.setvalue(\"plugdata_test_sel_\" .. self.key, state and 1 or 0) end\n");
+        dir.getChildFile("plugdata_test_select.pd_lua").replaceWithText(selectScript.replace("NAME", "plugdata_test_select"));
+        dir.getChildFile("plugdata_test_selectgui.pd_lua").replaceWithText(selectScript.replace("NAME", "plugdata_test_selectgui")
+            + "function S:paint(g) g:fill_all() end\n");
 
         patchFile = dir.getChildFile("plugdata_lua_patch.pd");
         patchFile.replaceWithText(
@@ -223,7 +235,76 @@ private:
         Timer::callAfterDelay(300, [this] {
             if (cnv)
                 cnv->performSynchronise();
-            testDestructionDuringCallback();
+            testSelection();
+        });
+    }
+
+    float selectionValue(char const* key)
+    {
+        t_float f = -2;
+        editor->pd->lockAudioThread();
+        editor->pd->setThis();
+        value_getfloat(gensym((String("plugdata_test_sel_") + key).toRawUTF8()), &f);
+        editor->pd->unlockAudioThread();
+        return f;
+    }
+
+    void testSelection()
+    {
+        beginTest("Lua selection watches follow plugdata's selection");
+
+        auto const file = dir.getChildFile("plugdata_lua_select.pd");
+        file.replaceWithText(
+            "#N canvas 100 100 500 400 12;\n"
+            "#X obj 40 40 plugdata_test_select text;\n"
+            "#X obj 40 100 plugdata_test_selectgui gui;\n"
+            "#N canvas 0 50 450 300 sub 0;\n"
+            "#X obj 40 40 plugdata_test_select sub;\n"
+            "#X restore 40 200 pd sub;\n"
+            "#X obj 300 40 value plugdata_test_sel_text;\n"
+            "#X obj 300 80 value plugdata_test_sel_gui;\n"
+            "#X obj 300 120 value plugdata_test_sel_sub;\n");
+
+        auto& tabbar = editor->getTabComponent();
+        selectCnv = tabbar.openPatch(editor->pd->loadPatch(URL(file)));
+        if (!selectCnv) {
+            expect(false, "selection patch must open");
+            return testDestructionDuringCallback();
+        }
+        selectCnv->performSynchronise();
+        auto* text = selectCnv->objects[0];
+        auto* gui = selectCnv->objects[1];
+        expect(gui->gui && gui->gui->getType().contains("selectgui"), "graphical lua object must load");
+        subCnv = tabbar.openPatch(selectCnv->objects[2]->gui->getPatch());
+        if (!subCnv) {
+            expect(false, "subpatch tab must open");
+            return testDestructionDuringCallback();
+        }
+        subCnv->performSynchronise();
+
+        selectCnv->setSelected(text, true);
+        selectCnv->setSelected(gui, true);
+        subCnv->setSelected(subCnv->objects[0], true);
+        selectCnv->selectedComponents.sendSynchronousChangeMessage();
+        subCnv->selectedComponents.sendSynchronousChangeMessage();
+
+        Timer::callAfterDelay(200, [this] {
+            expectEquals(selectionValue("text"), 1.0f, "selecting a text object must reach its watch");
+            expectEquals(selectionValue("gui"), 1.0f, "selecting a graphical object must reach its watch");
+            expectEquals(selectionValue("sub"), 1.0f, "selecting in a subpatch tab must reach its watch");
+            if (selectCnv) {
+                selectCnv->deselectAll();
+                selectCnv->selectedComponents.sendSynchronousChangeMessage();
+            }
+            if (subCnv)
+                editor->getTabComponent().closeTab(subCnv);
+
+            Timer::callAfterDelay(200, [this] {
+                expectEquals(selectionValue("text"), 0.0f, "deselecting a text object must reach its watch");
+                expectEquals(selectionValue("gui"), 0.0f, "deselecting a graphical object must reach its watch");
+                expectEquals(selectionValue("sub"), 0.0f, "closing the tab of a selected object must deselect it");
+                testDestructionDuringCallback();
+            });
         });
     }
 
@@ -259,6 +340,6 @@ private:
             dir.deleteRecursively();
     }
 
-    Component::SafePointer<Canvas> cnv;
+    Component::SafePointer<Canvas> cnv, selectCnv, subCnv;
     File dir, patchFile;
 };
