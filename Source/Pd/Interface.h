@@ -210,6 +210,9 @@ struct Interface {
 
     static void removeObjects(t_canvas* cnv, SmallArray<t_gobj*> const& objects)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv, true);
+        canvas_create_editor(cnv);
+
         canvas_undo_add(cnv, UNDO_SEQUENCE_START, "clear", nullptr);
 
         glist_noselect(cnv);
@@ -254,6 +257,8 @@ struct Interface {
 
     static char const* copy(t_canvas* cnv, int* size, SmallArray<t_gobj*> const& objects)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv);
         glist_noselect(cnv);
 
         for (auto* obj : objects) {
@@ -329,6 +334,8 @@ struct Interface {
 
     static void tidy(t_canvas* cnv, SmallArray<t_gobj*> const& objects)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv);
         glist_noselect(cnv);
 
         for (auto* obj : objects) {
@@ -415,6 +422,9 @@ struct Interface {
 
     static void paste(t_canvas* cnv, char const* buf)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv);
+
         auto atoms = std::vector<t_atom>(strlen(buf));
         for(int c = 0; c < atoms.size(); c++)
             SETFLOAT(&atoms[c], static_cast<float>(buf[c]));
@@ -431,6 +441,9 @@ struct Interface {
 
     static void undo(t_canvas* cnv)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv, true);
+        canvas_create_editor(cnv);
+
         canvas_setcurrent(cnv);
         pd_typedmess(reinterpret_cast<t_pd*>(cnv), gensym("undo"), 0, nullptr);
         glist_noselect(cnv);
@@ -441,8 +454,8 @@ struct Interface {
     {
         // Temporary fix... might cause us to miss a loadbang when recreating a canvas
         libpd_this_instance()->pd_newest = nullptr;
-        if (!cnv->gl_editor)
-            return;
+        ScopedCurrentCanvas scopedCurrent(cnv, true);
+        canvas_create_editor(cnv);
 
         canvas_setcurrent(cnv);
         pd_typedmess(reinterpret_cast<t_pd*>(cnv), gensym("redo"), 0, nullptr);

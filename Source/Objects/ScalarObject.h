@@ -99,6 +99,7 @@ public:
         while (!x->gl_editor && x->gl_owner) {
             x = x->gl_owner;
         }
+        canvas_create_editor(x);
         return x;
     }
 
