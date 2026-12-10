@@ -288,7 +288,7 @@ private:
         selectCnv->selectedComponents.sendSynchronousChangeMessage();
         subCnv->selectedComponents.sendSynchronousChangeMessage();
 
-        Timer::callAfterDelay(200, [this] {
+        whenSelectionIs(1.0f, [this] {
             expectEquals(selectionValue("text"), 1.0f, "selecting a text object must reach its watch");
             expectEquals(selectionValue("gui"), 1.0f, "selecting a graphical object must reach its watch");
             expectEquals(selectionValue("sub"), 1.0f, "selecting in a subpatch tab must reach its watch");
@@ -299,13 +299,27 @@ private:
             if (subCnv)
                 editor->getTabComponent().closeTab(subCnv);
 
-            Timer::callAfterDelay(200, [this] {
+            whenSelectionIs(0.0f, [this] {
                 expectEquals(selectionValue("text"), 0.0f, "deselecting a text object must reach its watch");
                 expectEquals(selectionValue("gui"), 0.0f, "deselecting a graphical object must reach its watch");
                 expectEquals(selectionValue("sub"), 0.0f, "closing the tab of a selected object must deselect it");
                 testDestructionDuringCallback();
             });
         });
+    }
+
+    // Selection reaches the watches through Pd's queue and clocks: the test has no audio device, so tick the scheduler
+    void whenSelectionIs(float expected, std::function<void()> then, int waitedMs = 0)
+    {
+        editor->pd->sendMessagesFromQueue();
+        editor->pd->setThis();
+        editor->pd->lockAudioThread();
+        sched_tick_nodsp();
+        editor->pd->unlockAudioThread();
+        bool settled = selectionValue("text") == expected && selectionValue("gui") == expected && selectionValue("sub") == expected;
+        if (settled || waitedMs >= 3000)
+            return then();
+        Timer::callAfterDelay(20, [this, expected, then, waitedMs] { whenSelectionIs(expected, then, waitedMs + 20); });
     }
 
     void testDestructionDuringCallback()

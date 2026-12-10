@@ -398,6 +398,7 @@ private:
                 continue;
 
             auto* gui = object->gui.get();
+            Component::SafePointer<ObjectBase> const guiSafe(gui);
             auto const type = gui->getType();
             // The keyboard external rebroadcasts its size/property messages as
             // note data, so generic mutation feeds its outlet back into its
@@ -434,11 +435,11 @@ private:
                 parameter.valuePtr->setValue(alternateValue(parameter));
                 if (parameter.interactionFn)
                     parameter.interactionFn(false);
-                if (!safe || safe->gui.get() != gui)
+                if (!guiSafe)
                     break;
                 parameter.valuePtr->setValue(original);
             }
-            if (!safe || safe->gui.get() != gui)
+            if (!guiSafe)
                 continue;
 
             auto const centre = gui->getLocalBounds().getCentre().toFloat();

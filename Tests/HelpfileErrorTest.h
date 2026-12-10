@@ -109,8 +109,8 @@ private:
         StringArray errors;
         for(auto& [ptr, message, type, length, repeats] : pd->getConsoleMessages())
         {
-            // cyclone reports deprecated objects as errors
-            if(type == 1 && !(message.startsWith("[cyclone/") && message.contains("] is deprecated")))
+            // cyclone reports deprecated objects as errors, and [plot] reports docs patches that declare the float template without a [struct]
+            if(type == 1 && !(message.startsWith("[cyclone/") && message.contains("] is deprecated")) && !message.endsWith(": no canvas for this template"))
                 errors.add(message);
         }
 
