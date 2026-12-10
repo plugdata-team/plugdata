@@ -200,7 +200,8 @@ public:
 
     void enqueueFunctionAsync(std::function<void()> const& fn);
 
-    struct KeyHandler : public ModifierKeyListener {
+    struct KeyHandler : public ModifierKeyListener
+        , private Timer {
         KeyHandler(Instance* parent)
             : pd(parent)
         {
@@ -220,7 +221,7 @@ public:
         void convertJUCEKeyToPd(int& keynum, t_symbol*& keysym);
 
         void sendKeyPress(KeyPress const& key);
-        void sendKeyUpMessages();
+        void timerCallback() override;
 
         Instance* pd;
         SmallArray<KeyPress> heldKeys;

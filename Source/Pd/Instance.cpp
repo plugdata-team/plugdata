@@ -1275,11 +1275,14 @@ void Instance::KeyHandler::sendKeyPress(KeyPress const& key)
         pd->sendMessage("#keyname", "list", { 1.0f, keysym });
     });
     heldKeys.add(key);
+    if (!isTimerRunning())
+        startTimer(10);
 }
 
-void Instance::KeyHandler::sendKeyUpMessages()
+void Instance::KeyHandler::timerCallback()
 {
-    for (auto key : heldKeys) {
+    auto const keys = heldKeys;
+    for (auto key : keys) {
         auto keycode = key.getKeyCode();
         bool keydown = KeyPress::isKeyCurrentlyDown(keycode);
         if (keycode == shiftKey)
@@ -1303,6 +1306,9 @@ void Instance::KeyHandler::sendKeyUpMessages()
             heldKeys.remove_one(key);
         }
     }
+
+    if (heldKeys.empty())
+        stopTimer();
 }
 
 void Instance::sendMessagesFromQueue()

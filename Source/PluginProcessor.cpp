@@ -991,7 +991,6 @@ void PluginProcessor::processConstant(dsp::AudioBlock<float> buffer)
         setThis();
 
         sendParameters();
-        keyHandler.sendKeyUpMessages();
         sendMessagesFromQueue();
 
         // Process audio
@@ -1053,7 +1052,6 @@ void PluginProcessor::processVariable(dsp::AudioBlock<float> buffer, MidiBuffer&
         setThis();
 
         sendParameters();
-        keyHandler.sendKeyUpMessages();
         sendMessagesFromQueue();
 
         // Process audio
@@ -1724,7 +1722,6 @@ void PluginProcessor::runBackupLoop()
         sendMidiBuffer(port, buffer);
     });
 
-    keyHandler.sendKeyUpMessages();
     sendMessagesFromQueue();
     sendParameters();
     unlockAudioThread();
