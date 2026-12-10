@@ -128,6 +128,7 @@ globCopy(project_root + "/Libraries/pd-else/Source/Extra/luadeps/*.lua", "./Abst
 globCopy(project_root + "/Libraries/pd-else/Source/Control/*.pd_luajit", "./Abstractions/else")
 globCopy(project_root + "/Libraries/pd-else/Source/Audio/*.pd_luajit", "./Abstractions/else")
 copyFile(project_root + "/Resources/Patches/lua.pd_luajit", "./Abstractions/else")
+copyFile(project_root + "/Libraries/pd-lua/pdlua/hello.pd_lua", "./Abstractions/else")  # used in [lua] help
 copyFile(project_root + "/Resources/Patches/playhead.pd", "./Abstractions")
 copyFile(project_root + "/Resources/Patches/param.pd", "./Abstractions")
 copyFile(project_root + "/Resources/Patches/daw_storage.pd", "./Abstractions")
@@ -193,6 +194,15 @@ for src in ["pdlua*-help.pd"]:
 for src in ["pdlua"]:
     copyDir(pdlua_srcdir+src, "./Documentation/13.pdlua/"+src)
 
+# The Lua 'complex' and 'sqlite3' modules these examples need aren't available
+for file in ["complex-help.pd", "complex.pd_lua", "complex.pd_luax"]:
+    removeFile("Documentation/13.pdlua/pdlua/examples/" + file)
+for line in ["#X obj 144 159 requirer complex;\n", "#X obj 146 214 requirer sqlite3;\n",
+             "#X text 57 68 This should find the package next to the .pd_lua?;\n",
+             "#X text 57 95 Or should it look next to the containing .pd patch?;\n",
+             "#X text 56 183 This only \"works\" because of a dirty dirty hack...;\n"]:
+    replaceTextInFile("Documentation/13.pdlua/pdlua/examples/requirer-help.pd", line, "")
+
 if package_gem:
     makeDir("Abstractions/Gem")
 
@@ -207,6 +217,33 @@ if package_gem:
     for src in glob.glob(project_root + "/Libraries/Gem/help/_*.pd"):
         if not src.endswith("-help.pd"):
             copyFile(src, "Abstractions/Gem/")
+
+    # Not available in plugdata: the window is provided by [gemwin], and these objects are obsolete or need hardware
+    for file in [
+        "Documentation/14.gem/gemcocoawindow-help.pd",
+        "Documentation/14.gem/gemglfw2window-help.pd",
+        "Documentation/14.gem/gemglfw3window-help.pd",
+        "Documentation/14.gem/gemglutwindow-help.pd",
+        "Documentation/14.gem/gemglxwindow-help.pd",
+        "Documentation/14.gem/gemmacwindow-help.pd",
+        "Documentation/14.gem/gemmacoswindow-help.pd",
+        "Documentation/14.gem/gemsdlwindow-help.pd",
+        "Documentation/14.gem/gemsdl2window-help.pd",
+        "Documentation/14.gem/gemw32window-help.pd",
+        "Documentation/14.gem/gemorb-help.pd",
+        "Documentation/14.gem/gemtablet-help.pd",
+        "Documentation/14.gem/pix_indycam-help.pd",
+        "Documentation/14.gem/part_velsphere-help.pd",
+        "Documentation/14.gem/part_velcone-help.pd",
+        "Documentation/14.gem/examples/08.io/02.Tablet.pd",
+        "Documentation/14.gem/examples/08.io/03.Orb.pd",
+        "Documentation/14.gem/examples/08.io/04.UseOrb.pd",
+        "Documentation/14.gem/_textbbox.pd",  # helper abstraction, already copied to Abstractions/Gem
+    ]:
+        removeFile(file)
+
+    # Text objects look for vera.ttf in the search path
+    copyFile(project_root + "/Libraries/Gem/examples/data/vera.ttf", "Abstractions/Gem/")
 
     makeDir("Extra/Gem")  # user can put plugins and resources in here
 

@@ -20,8 +20,8 @@
     {
       "messages": [
         {
-          "type": "list",
-          "description": "pointer to query (broken in Gem: goes to a missing 'v' method)"
+          "type": "float",
+          "description": "pointer to query"
         }
       ],
       "repeat": false
@@ -41,7 +41,7 @@
   "arguments": [
     {
       "type": "float",
-      "description": "pointer to query (broken in Gem: goes to a missing 'v' method)",
+      "description": "pointer to query",
       "default": "0"
     }
   ],

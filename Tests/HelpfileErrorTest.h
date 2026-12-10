@@ -6,23 +6,56 @@ public:
     }
 
 private:
+    // Patches that print console errors by design, or that wait for a fix. Paths are relative to Documentation
+    static inline StringArray const ignoredPatches = {
+        // Abstractions that need arguments
+        "7.stuff/synth/preset.pd",
+        "12.live-electronics-tutorial/Part.07-Sampling.Delay.Granulation/30-Sampling(buffer)/5.Sample-Synth/sampvoice.pd",
+
+        // Errors on purpose or missing third-party modules
+        "13.pdlua/pdlua/examples/list-pak-help.pd", // creates objects with invalid arguments on purpose
+        "13.pdlua/pdlua/examples/list-unpack-help.pd",
+        "12.live-electronics-tutorial/Part.01-The.Basics/01-Pd.Quickstart/6.Audio.DSP.Pd/5.DSP-Feedback.Loop.pd", // demonstrates a DSP loop
+        "9.else/abs.pd~-help.pd", // [pd~] needs a separate Pd installation
+        "14.gem/pix_blobtracker-help.pd", // needs iemmatrix
+        "14.gem/pix_freeframe-help.pd", // needs the FreeFrame plugin 'WaveVFX'
+    };
+
+    // The sources of the externals documented here are not compiled
+    static constexpr char const* skippedFolder = "6.externs/";
+
+    String relativePath(File const& file) const
+    {
+        return file.getRelativePathFrom(docsDir).replaceCharacter('\\', '/');
+    }
+
     void perform() override
     {
         HeapArray<File> allHelpfiles;
         loggedErrors.clear();
+        docsDir = ProjectInfo::appDataDir.getChildFile("Documentation");
+        ignoredWithErrors.clear();
+
+        logMessage("Ignoring " + String(ignoredPatches.size()) + " patches with known console errors:\n" + ignoredPatches.joinIntoString("\n"));
+        // Load Gem up front, so clashes with its object names don't depend on the order patches are opened in
+        editor->pd->lockAudioThread();
+        pd::Instance::loadLibrary("Gem");
+        editor->pd->unlockAudioThread();
+
         auto const filter = StringArray::fromTokens(SystemStats::getEnvironmentVariable("PLUGDATA_HELPFILE_FILTER", {}), ",", "");
 
         // Open every helpfile, this will make sure it initialises and closes every object at least once (but probasbly a whole bunch of times in different contexts)
         // Run with AddressSanitizer, UBSanitizer or ThreadSanitizer to find all memory, UB and threading problems
-        for(auto& file : OSUtils::iterateDirectory(ProjectInfo::appDataDir.getChildFile("Documentation"), true, true))
+        for(auto& file : OSUtils::iterateDirectory(docsDir, true, true))
         {
-            if(file.hasFileExtension(".pd"))
+            if(file.hasFileExtension(".pd") && !relativePath(file).startsWith(skippedFolder))
             {
                 allHelpfiles.add(file);
             }
         }
 
-        if (!filter.isEmpty()) {
+        filtered = !filter.isEmpty();
+        if (filtered) {
             allHelpfiles.remove_if([&filter](File const& file) {
                 return std::none_of(filter.begin(), filter.end(), [&file](String const& token) {
                     return token.trim().isNotEmpty() && file.getFullPathName().contains(token.trim());
@@ -42,6 +75,10 @@ private:
             beginTest("Console error summary");
             if (loggedErrors.isNotEmpty())
                 logMessage(loggedErrors);
+            for (auto const& ignored : ignoredPatches) {
+                if (!filtered && !ignoredWithErrors.contains(ignored))
+                    logMessage("Ignored patch no longer reports errors, remove it from the ignore list: " + ignored);
+            }
             expect(loggedErrors.isEmpty(), "Help patches reported console errors (listed above)");
             signalDone(true);
             return;
@@ -72,7 +109,17 @@ private:
         StringArray errors;
         for(auto& [ptr, message, type, length, repeats] : pd->getConsoleMessages())
         {
-            if(type == 1) errors.add(message);
+            // cyclone reports deprecated objects as errors
+            if(type == 1 && !(message.startsWith("[cyclone/") && message.contains("] is deprecated")))
+                errors.add(message);
+        }
+
+        auto const relative = relativePath(helpFile);
+        if (ignoredPatches.contains(relative))
+        {
+            if (!errors.isEmpty())
+                ignoredWithErrors.add(relative);
+            errors.clear();
         }
 
         if(!errors.isEmpty())
@@ -95,4 +142,7 @@ private:
 
     
     String loggedErrors;
+    File docsDir;
+    StringArray ignoredWithErrors;
+    bool filtered = false;
 };

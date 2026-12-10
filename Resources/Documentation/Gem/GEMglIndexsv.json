@@ -20,8 +20,8 @@
     {
       "messages": [
         {
-          "type": "list",
-          "description": "new color index (broken in Gem: goes to a missing 'v' method)"
+          "type": "float",
+          "description": "new color index"
         }
       ],
       "repeat": false
@@ -41,7 +41,7 @@
   "arguments": [
     {
       "type": "float",
-      "description": "new color index (broken in Gem: goes to a missing 'v' method)",
+      "description": "new color index",
       "default": "0"
     }
   ],

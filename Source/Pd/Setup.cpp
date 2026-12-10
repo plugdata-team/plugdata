@@ -570,6 +570,7 @@ void GEMglNormal3s_setup();
 void GEMglNormal3sv_setup();
 void GEMglOrtho_setup();
 void GEMglPassThrough_setup();
+void GEMglPatchParameteri_setup();
 void GEMglPixelStoref_setup();
 void GEMglPixelStorei_setup();
 void GEMglPixelTransferf_setup();
@@ -2411,6 +2412,7 @@ void Setup::initialiseGem(std::string const& gemPluginPath)
     GEMglNormal3sv_setup();
     GEMglOrtho_setup();
     GEMglPassThrough_setup();
+    GEMglPatchParameteri_setup();
     GEMglPixelStoref_setup();
     GEMglPixelStorei_setup();
     GEMglPixelTransferf_setup();

@@ -30,7 +30,7 @@
       "messages": [
         {
           "type": "float",
-          "description": "internal format of the texture (Gem calls this one xoffset)"
+          "description": "internal format of the texture"
         }
       ],
       "repeat": false
@@ -39,7 +39,7 @@
       "messages": [
         {
           "type": "float",
-          "description": "width of the texture image (Gem calls this one yoffset)"
+          "description": "width of the texture image"
         }
       ],
       "repeat": false
@@ -48,7 +48,7 @@
       "messages": [
         {
           "type": "float",
-          "description": "height of the texture image (Gem calls this one width)"
+          "description": "height of the texture image"
         }
       ],
       "repeat": false
@@ -57,7 +57,7 @@
       "messages": [
         {
           "type": "float",
-          "description": "width of the border, 0 or 1 (Gem calls this one height)"
+          "description": "width of the border, 0 or 1"
         }
       ],
       "repeat": false
@@ -82,31 +82,51 @@
     },
     {
       "type": "float",
-      "description": "internal format of the texture (Gem calls this one xoffset)",
+      "description": "internal format of the texture",
       "default": "0"
     },
     {
       "type": "float",
-      "description": "width of the texture image (Gem calls this one yoffset)",
+      "description": "width of the texture image",
       "default": "0"
     },
     {
       "type": "float",
-      "description": "height of the texture image (Gem calls this one width)",
+      "description": "height of the texture image",
       "default": "0"
     },
     {
       "type": "float",
-      "description": "width of the border, 0 or 1 (Gem calls this one height)",
+      "description": "width of the border, 0 or 1",
       "default": "0"
     }
   ],
   "flags": [],
   "methods": [
     {
+      "type": "level <float>",
+      "description": "level-of-detail number (0 is the base image)"
+    },
+    {
+      "type": "internalFormat <float>",
+      "description": "internal format of the texture"
+    },
+    {
+      "type": "width <float>",
+      "description": "width of the texture image"
+    },
+    {
+      "type": "height <float>",
+      "description": "height of the texture image"
+    },
+    {
+      "type": "border <float>",
+      "description": "width of the border, 0 or 1"
+    },
+    {
       "type": "target <float>",
       "description": "texture target (no effect: [GEMglTexImage2D] always uses GL_TEXTURE_2D)"
     }
   ],
-  "body": "[GEMglTexImage2D] calls glTexImage2D() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. The image is the pix in the gemlist; its format, type and data go to the call as they are. Gem passes its inlets to glTexImage2D shifted by one: the one named xoffset sets the internal format, yoffset the width, width the height and height the border. See glTexImage2D in the OpenGL reference."
+  "body": "[GEMglTexImage2D] calls glTexImage2D() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. The image is the pix in the gemlist; its format, type and data go to the call as they are. See glTexImage2D in the OpenGL reference."
 }

@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglPatchParameteri"
+  ],
+  "description": "set the number of vertices per tessellation patch",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "number of vertices per patch"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "number of vertices per patch",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglPatchParameteri] calls glPatchParameteri(GL_PATCH_VERTICES, n) each time a gemlist passes through it. This needs OpenGL 4.0 or tessellation shader support. See glPatchParameteri in the OpenGL reference."
+}
