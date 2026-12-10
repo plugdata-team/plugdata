@@ -889,12 +889,14 @@ int NVGGraphicsContext::getNvgImageId(Image const& image)
     if (it == images.end()) {
         if (image.isSingleChannel()) {
             Image::BitmapData const bitmap(image, Image::BitmapData::readOnly);
-            if (bitmap.lineStride == bitmap.width) {
+            // nanovg reads alpha rows padded to 4 bytes
+            auto const stride = (bitmap.width + 3) & ~3;
+            if (bitmap.lineStride == stride) {
                 id = nanovg::nvgCreateImageAlpha(nvg, image.getWidth(), image.getHeight(), 0, bitmap.data);
             } else {
-                std::vector<uint8> packed(static_cast<size_t>(bitmap.width) * static_cast<size_t>(bitmap.height));
+                std::vector<uint8> packed(static_cast<size_t>(stride) * static_cast<size_t>(bitmap.height));
                 for (int y = 0; y < bitmap.height; ++y) {
-                    std::memcpy(packed.data() + static_cast<size_t>(y) * static_cast<size_t>(bitmap.width),
+                    std::memcpy(packed.data() + static_cast<size_t>(y) * static_cast<size_t>(stride),
                         bitmap.getLinePointer(y), static_cast<size_t>(bitmap.width));
                 }
                 id = nanovg::nvgCreateImageAlpha(nvg, image.getWidth(), image.getHeight(), 0, packed.data());
