@@ -111,7 +111,8 @@ void NVGSurface::initialise()
         });
     }
 #elif NANOVG_GL_IMPLEMENTATION
-    if (glContext && !glContext->isAttached()) {
+    // isAttached() stays false while the editor isn't showing, and attachTo() repaints, which would loop back here
+    if (glContext && glContext->getTargetComponent() != this) {
         glContext->attachTo(*this);
     }
 #endif
