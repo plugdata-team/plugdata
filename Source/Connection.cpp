@@ -128,6 +128,9 @@ void Connection::changeListenerCallback(ChangeBroadcaster* source)
 
 void Connection::lookAndFeelChanged()
 {
+    if (!inlet || !outlet)
+        return;
+
     auto const& colours = getThemeColours(*this);
 
     handleColour = outlet->isSignal() ? nvgColour(colours.dataColour) : nvgColour(colours.signalColour);
