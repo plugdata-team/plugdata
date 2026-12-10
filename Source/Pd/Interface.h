@@ -310,6 +310,8 @@ struct Interface {
 
     static void connectSelection(t_canvas* cnv, SmallArray<t_gobj*> const& objects, t_outconnect const* connection)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv);
         glist_noselect(cnv);
 
         for (auto* obj : objects) {
@@ -391,6 +393,8 @@ struct Interface {
 
     static t_gobj* triggerize(t_canvas* cnv, SmallArray<t_gobj*> const& objects, t_outconnect const* connection)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv);
         glist_noselect(cnv);
 
         for (auto* obj : objects) {
@@ -468,6 +472,8 @@ struct Interface {
 
     static void duplicateSelection(t_canvas* cnv, SmallArray<t_gobj*> const& objects, t_outconnect const* connection)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv);
         glist_noselect(cnv);
 
         for (auto* obj : objects) {
@@ -483,6 +489,9 @@ struct Interface {
 
     static void shiftAutopatch(t_canvas* cnv, t_gobj* inObj, int const inletIndex, t_gobj* outObj, int const outletIndex, SmallArray<t_gobj*> selectedObjects, t_outconnect const* connection)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv);
+
         auto getRawObjectBounds = [](t_canvas* cnv, t_gobj* obj) -> Rectangle<int> {
             int x1, y1, x2, y2;
             gobj_getrect(obj, cnv, &x1, &y1, &x2, &y2);
