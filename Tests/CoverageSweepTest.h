@@ -434,8 +434,12 @@ private:
                 parameter.valuePtr->setValue(alternateValue(parameter));
                 if (parameter.interactionFn)
                     parameter.interactionFn(false);
+                if (!safe || safe->gui.get() != gui)
+                    break;
                 parameter.valuePtr->setValue(original);
             }
+            if (!safe || safe->gui.get() != gui)
+                continue;
 
             auto const centre = gui->getLocalBounds().getCentre().toFloat();
             auto event = mouseEvent(gui, centre);
