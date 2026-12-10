@@ -106,9 +106,10 @@ PluginProcessor::PluginProcessor()
         // Initialise directory structure and settings file, do this only once if we're inside the DAW
         static bool filesystemInitialised = false;
         if (!filesystemInitialised) {
-            auto succeeded = initialiseFilesystem();
-            if (!succeeded) {
-                logError("Failed to initialise filesystem. Is the disk full?");
+            auto const errors = initialiseFilesystem();
+            if (errors.isNotEmpty()) {
+                logError("Failed to initialise " + ProjectInfo::appDataDir.getFullPathName() + ". Check that plugdata (or your DAW) has permission to access this folder, and that the disk isn't full.");
+                logError(errors);
             }
             filesystemInitialised = true;
         }
@@ -347,8 +348,9 @@ void PluginProcessor::syncDirectoryFiles(File const& sourceDir, File const& targ
 }
 #endif
 
-bool PluginProcessor::initialiseFilesystem()
+String PluginProcessor::initialiseFilesystem()
 {
+    String errors;
     auto const& homeDir = ProjectInfo::appDataDir;
     auto const& versionDataDir = ProjectInfo::versionDataDir;
     auto const dekenDir = homeDir.getChildFile("Externals");
@@ -364,9 +366,10 @@ bool PluginProcessor::initialiseFilesystem()
     auto const initMutex = homeDir.getChildFile(".initialising");
 
     // If this is true, another instance of plugdata is already initialising
-    // We wait a maximum of 5 seconds before we continue initialising, to prevent problems
+    // We wait a maximum of 10 seconds before we continue initialising, to prevent problems
+    // A mutex older than that was left behind by a crashed instance
     int wait = 0;
-    while (initMutex.exists() && wait < 20) {
+    while (initMutex.exists() && initMutex.getLastModificationTime() > Time::getCurrentTime() - RelativeTime::seconds(10) && wait < 20) {
         Time::waitForMillisecondCounter(Time::getMillisecondCounter() + 500);
         wait++;
     }
@@ -383,27 +386,32 @@ bool PluginProcessor::initialiseFilesystem()
         versionDataDir.getParentDirectory().createDirectory();
         int constexpr maxRetries = 3;
         int retryCount = 0;
+        auto const tempVersionDataDir = versionDataDir.getSiblingFile("plugdata_version");
 
         while (!extractionCompleted && retryCount < maxRetries) {
-            auto tempVersionDataDir = versionDataDir.getSiblingFile("plugdata_version");
             tempVersionDataDir.deleteRecursively();
 
-            if (!tempVersionDataDir.getParentDirectory().createDirectory()) {
+            if (auto const result = tempVersionDataDir.getParentDirectory().createDirectory(); result.failed()) {
+                errors << "Failed to create " << tempVersionDataDir.getParentDirectory().getFullPathName() << ": " << result.getErrorMessage() << "\n";
                 retryCount++;
                 continue;
             }
 
             if (!Decompress::extractTarXz((uint8_t*)filesystem.data(), filesystem.size(), tempVersionDataDir.getParentDirectory())) {
+                errors << "Failed to extract filesystem archive to " << tempVersionDataDir.getParentDirectory().getFullPathName() << "\n";
                 retryCount++;
                 continue;
             }
 
             extractionCompleted = OSUtils::moveFileTo(tempVersionDataDir, versionDataDir);
             if (!extractionCompleted) {
+                errors << "Failed to move " << tempVersionDataDir.getFullPathName() << " to " << versionDataDir.getFullPathName() << "\n";
                 retryCount++;
                 Thread::sleep(100);
             }
         }
+        if (!extractionCompleted)
+            tempVersionDataDir.deleteRecursively(); // Don't leave a partial extraction behind on a full disk
     }
     if (!dekenDir.exists()) {
         dekenDir.createDirectory();
@@ -425,10 +433,18 @@ bool PluginProcessor::initialiseFilesystem()
     File(versionDataDir.getChildFile("./Documentation/7.stuff/tools/testtone.pd")).copyFileTo(testTonePatch);
     File(versionDataDir.getChildFile("./Documentation/7.stuff/tools/load-meter.pd")).copyFileTo(cpuTestPatch);
 
-    auto createLinkWithRetry = [&extractionCompleted](File const& linkPath, File const& targetPath, int const maxRetries = 3) {
+    auto createLinkWithRetry = [&extractionCompleted, &errors](File const& linkPath, File const& targetPath, int const maxRetries = 3) {
+        // A real folder in place of the link (e.g. from a sync tool that resolved it) may hold user files, so keep it
+        if (linkPath.exists() && !linkPath.isSymbolicLink())
+            linkPath.moveFileTo(linkPath.getSiblingFile(linkPath.getFileName() + " (old)").getNonexistentSibling());
+#if !JUCE_WINDOWS
+        if (linkPath.isSymbolicLink() && linkPath.getNativeLinkedTarget() == targetPath.getFullPathName())
+            return;
+        auto const tempLink = linkPath.getSiblingFile("." + linkPath.getFileName() + ".tmp");
+#endif
         for (int retry = 0; retry < maxRetries; retry++) {
 #if JUCE_WINDOWS
-            // Clean up existing link/directory
+            // Clean up existing link
             if (linkPath.exists()) {
                 linkPath.deleteRecursively();
             }
@@ -436,10 +452,9 @@ bool PluginProcessor::initialiseFilesystem()
             if (OSUtils::createJunction(linkPath.getFullPathName().replaceCharacters("/", "\\").toStdString(), targetPath.getFullPathName().toStdString()))
                 return;
 #else
-            if (linkPath.exists() || linkPath.isSymbolicLink()) {
-                linkPath.deleteRecursively();
-            }
-            if (targetPath.createSymbolicLink(linkPath, true))
+            // Replace the link in one step, so running instances never see it missing
+            tempLink.deleteFile();
+            if (targetPath.createSymbolicLink(tempLink, false) && std::rename(tempLink.getFullPathName().toRawUTF8(), linkPath.getFullPathName().toRawUTF8()) == 0)
                 return;
 #endif
 
@@ -447,10 +462,11 @@ bool PluginProcessor::initialiseFilesystem()
                 Thread::sleep(100);
             }
         }
+        errors << "Failed to link " << linkPath.getFullPathName() << " to " << targetPath.getFullPathName() << "\n";
         extractionCompleted = false;
     };
 
-    // We always want to update the symlinks in case an older version of plugdata was used
+    // Point the links at this version, in case another version of plugdata was used
 #if JUCE_WINDOWS
     // Get paths that need symlinks
     auto abstractionsPath = versionDataDir.getChildFile("Abstractions").getFullPathName().replaceCharacters("/", "\\");
@@ -512,7 +528,7 @@ bool PluginProcessor::initialiseFilesystem()
 #endif
 
     initMutex.deleteFile();
-    return extractionCompleted;
+    return extractionCompleted ? String() : errors.trim();
 }
 
 void PluginProcessor::updateSearchPaths()

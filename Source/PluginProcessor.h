@@ -131,7 +131,7 @@ public:
     void settingsChanged(String const& name, var const& value) override;
     void settingsFileReloaded() override;
 
-    static bool initialiseFilesystem();
+    static String initialiseFilesystem();
 #if JUCE_IOS
     static void syncDirectoryFiles(File const& sourceDir, File const& targetDir, Time lastInitTime = Time(), bool deleteIfNotExists = false);
 #endif
