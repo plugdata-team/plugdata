@@ -170,6 +170,7 @@ class CanvasVisibleObject final : public ImplementationBase
     , public Timer {
 
     std::optional<bool> lastShown;
+    uint32 hiddenSince = 0;
     Component::SafePointer<Canvas> cnv;
 
     static inline SpinLock shownLock;
@@ -225,10 +226,10 @@ public:
             cnv = getMainCanvas(canvas_vis->x_canvas);
         }
 
-        if (cnv) {
+        if (cnv)
             cnv->addComponentListener(this);
-            startTimer(100);
-        }
+
+        startTimer(100);
 
         // Report the first state even when it's 0: a bang during loadbang may have run ELSE's version
         updateVisibility();
@@ -239,10 +240,18 @@ public:
         if (pd->isPerformingGlobalSync)
             return;
 
-        // We use a safepointer to the canvas to determine if it's still open
-        bool const showing = cnv != nullptr;
+        bool const showing = cnv != nullptr && cnv->isShowing();
         if (lastShown == showing)
             return;
+
+        // The canvas usually appears just after loading, so hold back an initial 0 to avoid a 0 -> 1 blip
+        if (!lastShown && !showing) {
+            auto const now = Time::getMillisecondCounter();
+            if (!hiddenSince)
+                hiddenSince = now;
+            if (now - hiddenSince < 300)
+                return;
+        }
 
         lastShown = showing;
         setShown(showing);
