@@ -811,7 +811,14 @@ void Instance::initialisePd(String& pdlua_version)
         auto const extra = ProjectInfo::appDataDir.getChildFile("Extra");
         StackArray<char, 1000> vers;
         vers[0] = 0;
-        pd::Setup::initialisePdLua(extra.getFullPathName().getCharPointer(), vers.data(), 1000);
+        pd::Setup::initialisePdLua(extra.getFullPathName().getCharPointer(), vers.data(), 1000, [](int const size, char const* text, float* width, float* height) {
+            auto const font = Fonts::getDefaultFont().withPointHeight(size);
+            auto const lines = StringArray::fromLines(String::fromUTF8(text));
+            *width = 0;
+            for (auto const& line : lines)
+                *width = std::max(*width, Fonts::getStringWidth(line, font));
+            *height = font.getHeight() * std::max(1, lines.size());
+        });
         if (vers[0])
             pdlua_version = vers.data();
     }

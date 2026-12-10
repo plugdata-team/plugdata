@@ -1146,13 +1146,3 @@ public:
             cnv->editor->openTextEditors.add_unique(ptr);
     }
 };
-
-extern "C" void plugdata_text_bounds(int const size, char const* text, float* width, float* height)
-{
-    auto const font = Fonts::getDefaultFont().withPointHeight(size);
-    auto const lines = StringArray::fromLines(String::fromUTF8(text));
-    *width = 0;
-    for (auto const& line : lines)
-        *width = std::max(*width, Fonts::getStringWidth(line, font));
-    *height = font.getHeight() * std::max(1, lines.size());
-}

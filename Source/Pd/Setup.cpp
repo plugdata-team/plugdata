@@ -1383,7 +1383,6 @@ void pdlink_setup();
 void pdlink_tilde_setup();
 
 void pdlua_setup(char const* datadir, char* vers, int vers_len, void (*text_bounds)(int, char const*, float*, float*));
-void plugdata_text_bounds(int size, char const* text, float* width, float* height);
 void pdlua_instance_setup();
 
 void fftw_instance_setup();
@@ -1459,10 +1458,10 @@ void* Setup::createReceiver(void* ptr, char const* s,
     return x;
 }
 
-void Setup::initialisePdLua(char const* datadir, char* vers, int const vers_len)
+void Setup::initialisePdLua(char const* datadir, char* vers, int const vers_len, void (*textBounds)(int, char const*, float*, float*))
 {
     set_plugdata_object_probe_enabled(1);
-    pdlua_setup(datadir, vers, vers_len, plugdata_text_bounds);
+    pdlua_setup(datadir, vers, vers_len, textBounds);
     set_plugdata_object_probe_enabled(0);
 }
 
