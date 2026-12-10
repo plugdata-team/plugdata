@@ -1381,7 +1381,8 @@ void knob_setup();
 void pdlink_setup();
 void pdlink_tilde_setup();
 
-void pdlua_setup(char const* datadir, char* vers, int vers_len);
+void pdlua_setup(char const* datadir, char* vers, int vers_len, void (*text_bounds)(int, char const*, float*, float*));
+void plugdata_text_bounds(int size, char const* text, float* width, float* height);
 void pdlua_instance_setup();
 
 void fftw_instance_setup();
@@ -1460,7 +1461,7 @@ void* Setup::createReceiver(void* ptr, char const* s,
 void Setup::initialisePdLua(char const* datadir, char* vers, int const vers_len)
 {
     set_plugdata_object_probe_enabled(1);
-    pdlua_setup(datadir, vers, vers_len);
+    pdlua_setup(datadir, vers, vers_len, plugdata_text_bounds);
     set_plugdata_object_probe_enabled(0);
 }
 
