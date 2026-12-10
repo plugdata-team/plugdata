@@ -1391,11 +1391,14 @@ private:
         channel.createComponentSnapshot(channel.getLocalBounds());
         expectEquals(channelChanges, 1);
 
-        DeviceManagerLevelMeter meter(ProjectInfo::getDeviceManager()->getOutputLevelGetter());
-        meter.setBounds(0, 0, 200, 12);
-        meter.level = 1.0f;
-        meter.timerCallback();
-        meter.createComponentSnapshot(meter.getLocalBounds());
+        // No level meter without an open audio device (e.g. CI runners)
+        if (auto levelGetter = ProjectInfo::getDeviceManager()->getOutputLevelGetter()) {
+            DeviceManagerLevelMeter meter(levelGetter);
+            meter.setBounds(0, 0, 200, 12);
+            meter.level = 1.0f;
+            meter.timerCallback();
+            meter.createComponentSnapshot(meter.getLocalBounds());
+        }
 
         ToolchainInstaller installer(editor);
         installer.setBounds(0, 0, 520, 380);

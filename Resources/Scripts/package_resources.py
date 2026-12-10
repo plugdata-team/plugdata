@@ -329,9 +329,11 @@ inline juce::File getResourceFile() {{
             .getParentDirectory().getParentDirectory()
             .getChildFile("Resources/plugdata.lproj/plugdata-resources.bin");
 #endif
-    return juce::File::getSpecialLocation(juce::File::currentExecutableFile)
+    // JUCE resolves a relative executable path against the current working directory on every call
+    static auto const resourceFile = juce::File::getSpecialLocation(juce::File::currentExecutableFile)
         .getParentDirectory()
         .getChildFile("plugdata-resources.bin");
+    return resourceFile;
 }}
 
 inline std::vector<char> getResource(Resource resource) {{
