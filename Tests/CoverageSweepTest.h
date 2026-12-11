@@ -1391,9 +1391,8 @@ private:
         channel.createComponentSnapshot(channel.getLocalBounds());
         expectEquals(channelChanges, 1);
 
-        // No level meter without an open audio device (e.g. CI runners)
-        if (auto levelGetter = ProjectInfo::getDeviceManager()->getOutputLevelGetter()) {
-            DeviceManagerLevelMeter meter(levelGetter);
+        if (auto* deviceManager = ProjectInfo::isStandalone ? ProjectInfo::getDeviceManager() : nullptr) {
+            DeviceManagerLevelMeter meter(deviceManager->getOutputLevelGetter());
             meter.setBounds(0, 0, 200, 12);
             meter.level = 1.0f;
             meter.timerCallback();

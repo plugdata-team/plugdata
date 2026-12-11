@@ -19,6 +19,11 @@ private:
         "9.else/abs.pd~-help.pd", // [pd~] needs a separate Pd installation
         "14.gem/pix_blobtracker-help.pd", // needs iemmatrix
         "14.gem/pix_freeframe-help.pd", // needs the FreeFrame plugin 'WaveVFX'
+#ifndef ENABLE_SFIZZ
+        "9.else/sfz~-help.pd", // [sfz~] doesn't exist without sfizz
+        "9.else/sfont~-help.pd", // embeds [sfz~]
+        "12.live-electronics-tutorial/Part.07-Sampling.Delay.Granulation/30-Sampling(buffer)/5.Sample-Synth/3.[sfont~].[sfz~].pd",
+#endif
     };
 
     // The sources of the externals documented here are not compiled
