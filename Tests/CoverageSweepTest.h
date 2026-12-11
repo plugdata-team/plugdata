@@ -2516,6 +2516,12 @@ private:
         while (auto* canvas = tabs.getCurrentCanvas())
             tabs.closeTab(canvas);
 
+        // The test object is destroyed on the runner thread, so free its components here
+        touchMenu.reset();
+        exporterView.reset();
+        themeSettings.reset();
+        keyMappingSettings.reset();
+
         signalDone(true);
     }
 
