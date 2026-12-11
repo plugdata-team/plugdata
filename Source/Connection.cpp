@@ -151,7 +151,7 @@ NVGcolor Connection::getConnectionColour() const
     auto const& colours = getThemeColours(*this);
 
     Colour c = colours.connectionColour;
-    if (isSelected() || isHovering) {
+    if ((isSelected() || isHovering) && outlet) {
         if (outlet->isSignal()) {
             c = colours.signalColour;
         } else if (outlet->isGemState()) {
