@@ -166,7 +166,7 @@ void Dialogs::showMainMenu(PluginEditor* editor, Component* centre)
         auto& recentlyOpened = SettingsFile::getInstance()->getProperty<VarArray>("recently_opened");
         auto hasItems = recentlyOpened.size() > 0;
         for (int i = 0; i < std::min(10, recentlyOpened.size()); i++) {
-            auto path = File(recentlyOpened[i].getProperty("Path", "").toString());
+            auto path = File(recentlyOpened[i].getProperty("path", "").toString());
             recentlyOpenedMenu.addItem(path.getFileName(), [path, editor]() mutable {
                 if (path.existsAsFile()) {
                     editor->getTabComponent().openPatch(URL(path));
