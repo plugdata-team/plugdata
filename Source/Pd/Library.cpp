@@ -193,6 +193,10 @@ void Library::run()
         searchDatabase.addEntry(&doc, fields.vector());
         searchDatabase.setThreshold(0.4f);
 
+        // Multi-word objects like [text define] are only known from their documentation
+        if (doc.title.containsChar(' '))
+            multiWordObjects.addIfNotAlreadyThere(doc.title);
+
         if (doc.origin.isEmpty()) {
             documentationIndex[hash(doc.title)] = &doc;
         } else if (doc.origin == "Gem") {
@@ -206,6 +210,8 @@ void Library::run()
             documentationIndex[hash(doc.origin + "/" + doc.title)] = &doc;
         }
     }
+
+    multiWordObjects.sort(true);
 
     databaseReady = true;
     initWait.signal();
@@ -233,6 +239,14 @@ StringArray Library::autocomplete(String const& query, File const& patchDirector
     StringArray result;
     result.ensureStorageAllocated(20);
 
+    if (query.containsChar(' ')) {
+        for (auto const& name : multiWordObjects) {
+            if (name.startsWith(query))
+                result.add(name);
+        }
+        return result;
+    }
+
     // First, look for non-help patches in the current patch directory
     if (patchDirectory.isDirectory()) {
         for (auto const& file : OSUtils::iterateDirectory(patchDirectory, false, true, 20)) {
@@ -244,14 +258,15 @@ StringArray Library::autocomplete(String const& query, File const& patchDirector
     }
 
     // Then, go over all regular objects for direct autocompletion
-    for (auto const& str : allObjects) {
-        if (result.size() >= 20)
-            break;
-
-        if (str.startsWith(query)) {
-            result.addIfNotAlreadyThere(str);
-        }
+    int i = 0;
+    for (; i < allObjects.size() && result.size() < 20; i++) {
+        if (allObjects[i].startsWith(query))
+            result.addIfNotAlreadyThere(allObjects[i]);
     }
+
+    // Keep an exact match that the cap cut off
+    if (!result.contains(query) && allObjects.indexOf(query, false, i) >= 0)
+        result.add(query);
 
     result.sort(true);
 

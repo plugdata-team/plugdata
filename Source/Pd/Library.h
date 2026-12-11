@@ -103,6 +103,7 @@ public:
 private:
     StringArray allObjects;
     StringArray gemObjects;
+    StringArray multiWordObjects;
 
     FileSystemWatcher watcher;
     WaitableEvent initWait { true };

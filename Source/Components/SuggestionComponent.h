@@ -986,9 +986,15 @@ private:
             return querySendReceive(text, /*isSend*/ false);
 
         // 3) After a space we're past the object name — show the detail panel
-        //    for that object filling the whole popup.
-        if (text.contains(" "))
+        //    for that object filling the whole popup. Except for [text de] -> [text define] etc.
+        if (text.contains(" ")) {
+            if (text.fromFirstOccurrenceOf(" ", false, false).isNotEmpty()) {
+                auto result = queryObjectNames(text);
+                if (!result.entries.empty())
+                    return result;
+            }
             return queryArguments(text);
+        }
 
         // 4) Default: object-name autocomplete from the library
         return queryObjectNames(text);
@@ -2153,7 +2159,8 @@ private:
         "vocoder.band_clone", "f2s~-help",
         "rev1-final", "rev1-stage", "bpclone", "libpd_receive",
         "multi.slider.clone.ex", "gran~", "convpartition",
-        "gatehold.unit", "gaterelease.unit",
+        "gatehold.unit", "gaterelease.unit", "gatemin.unit", "float2imp.unit",
+        "superosc.unit", "pluck.unit", "plaits.unit",
         "pvoc.player.ch~", "pvoc.mc~", "gran.mc~", "stretch.shift~",
         "vocoder_clone", "bp2clone",
         "else", "cyclone", "circle-gui"
