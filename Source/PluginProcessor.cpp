@@ -348,6 +348,40 @@ void PluginProcessor::syncDirectoryFiles(File const& sourceDir, File const& targ
 }
 #endif
 
+void PluginProcessor::createLink(File const& linkPath, File const& targetPath, String& errors)
+{
+    // A real folder in place of the link (e.g. from a sync tool that resolved it) may hold user files, so keep it
+    if (linkPath.exists() && !linkPath.isSymbolicLink())
+        linkPath.moveFileTo(linkPath.getSiblingFile(linkPath.getFileName() + " (old)").getNonexistentSibling());
+#if !JUCE_WINDOWS
+    if (linkPath.isSymbolicLink() && linkPath.getNativeLinkedTarget() == targetPath.getFullPathName())
+        return;
+    auto const tempLink = linkPath.getSiblingFile("." + linkPath.getFileName() + ".tmp");
+#endif
+    int constexpr maxRetries = 3;
+    for (int retry = 0; retry < maxRetries; retry++) {
+#if JUCE_WINDOWS
+        // Clean up existing link
+        if (linkPath.exists()) {
+            linkPath.deleteRecursively();
+        }
+
+        if (OSUtils::createJunction(linkPath.getFullPathName().replaceCharacters("/", "\\").toStdString(), targetPath.getFullPathName().toStdString()))
+            return;
+#else
+        // Replace the link in one step, so running instances never see it missing
+        tempLink.deleteFile();
+        if (targetPath.createSymbolicLink(tempLink, false) && std::rename(tempLink.getFullPathName().toRawUTF8(), linkPath.getFullPathName().toRawUTF8()) == 0)
+            return;
+#endif
+
+        if (retry < maxRetries - 1) {
+            Thread::sleep(100);
+        }
+    }
+    errors << "Failed to link " << linkPath.getFullPathName() << " to " << targetPath.getFullPathName() << "\n";
+}
+
 String PluginProcessor::initialiseFilesystem()
 {
     String errors;
@@ -375,6 +409,7 @@ String PluginProcessor::initialiseFilesystem()
     }
 
     initMutex.create();
+    initMutex.setLastModificationTime(Time::getCurrentTime()); // A leftover mutex still has its old time
 
     bool extractionCompleted = true;
 
@@ -412,6 +447,8 @@ String PluginProcessor::initialiseFilesystem()
         }
         if (!extractionCompleted)
             tempVersionDataDir.deleteRecursively(); // Don't leave a partial extraction behind on a full disk
+        else
+            errors.clear(); // Failed attempts before a successful retry don't count
     }
     if (!dekenDir.exists()) {
         dekenDir.createDirectory();
@@ -433,39 +470,6 @@ String PluginProcessor::initialiseFilesystem()
     File(versionDataDir.getChildFile("./Documentation/7.stuff/tools/testtone.pd")).copyFileTo(testTonePatch);
     File(versionDataDir.getChildFile("./Documentation/7.stuff/tools/load-meter.pd")).copyFileTo(cpuTestPatch);
 
-    auto createLinkWithRetry = [&extractionCompleted, &errors](File const& linkPath, File const& targetPath, int const maxRetries = 3) {
-        // A real folder in place of the link (e.g. from a sync tool that resolved it) may hold user files, so keep it
-        if (linkPath.exists() && !linkPath.isSymbolicLink())
-            linkPath.moveFileTo(linkPath.getSiblingFile(linkPath.getFileName() + " (old)").getNonexistentSibling());
-#if !JUCE_WINDOWS
-        if (linkPath.isSymbolicLink() && linkPath.getNativeLinkedTarget() == targetPath.getFullPathName())
-            return;
-        auto const tempLink = linkPath.getSiblingFile("." + linkPath.getFileName() + ".tmp");
-#endif
-        for (int retry = 0; retry < maxRetries; retry++) {
-#if JUCE_WINDOWS
-            // Clean up existing link
-            if (linkPath.exists()) {
-                linkPath.deleteRecursively();
-            }
-
-            if (OSUtils::createJunction(linkPath.getFullPathName().replaceCharacters("/", "\\").toStdString(), targetPath.getFullPathName().toStdString()))
-                return;
-#else
-            // Replace the link in one step, so running instances never see it missing
-            tempLink.deleteFile();
-            if (targetPath.createSymbolicLink(tempLink, false) && std::rename(tempLink.getFullPathName().toRawUTF8(), linkPath.getFullPathName().toRawUTF8()) == 0)
-                return;
-#endif
-
-            if (retry < maxRetries - 1) {
-                Thread::sleep(100);
-            }
-        }
-        errors << "Failed to link " << linkPath.getFullPathName() << " to " << targetPath.getFullPathName() << "\n";
-        extractionCompleted = false;
-    };
-
     // Point the links at this version, in case another version of plugdata was used
 #if JUCE_WINDOWS
     // Get paths that need symlinks
@@ -473,16 +477,16 @@ String PluginProcessor::initialiseFilesystem()
     auto documentationPath = versionDataDir.getChildFile("Documentation").getFullPathName().replaceCharacters("/", "\\");
     auto extraPath = versionDataDir.getChildFile("Extra").getFullPathName().replaceCharacters("/", "\\");
 
-    createLinkWithRetry(homeDir.getChildFile("Abstractions"), versionDataDir.getChildFile("Abstractions"));
-    createLinkWithRetry(homeDir.getChildFile("Documentation"), versionDataDir.getChildFile("Documentation"));
-    createLinkWithRetry(homeDir.getChildFile("Extra"), versionDataDir.getChildFile("Extra"));
+    createLink(homeDir.getChildFile("Abstractions"), versionDataDir.getChildFile("Abstractions"), errors);
+    createLink(homeDir.getChildFile("Documentation"), versionDataDir.getChildFile("Documentation"), errors);
+    createLink(homeDir.getChildFile("Extra"), versionDataDir.getChildFile("Extra"), errors);
 
     auto shortcut = File::getSpecialLocation(File::SpecialLocationType::userDocumentsDirectory).getChildFile("plugdata.LNK");
     ProjectInfo::appDataDir.createShortcut("plugdata", shortcut);
 #elif JUCE_IOS
-    createLinkWithRetry(homeDir.getChildFile("Abstractions"), versionDataDir.getChildFile("Abstractions"));
-    createLinkWithRetry(homeDir.getChildFile("Documentation"), versionDataDir.getChildFile("Documentation"));
-    createLinkWithRetry(homeDir.getChildFile("Extra"), versionDataDir.getChildFile("Extra"));
+    createLink(homeDir.getChildFile("Abstractions"), versionDataDir.getChildFile("Abstractions"), errors);
+    createLink(homeDir.getChildFile("Documentation"), versionDataDir.getChildFile("Documentation"), errors);
+    createLink(homeDir.getChildFile("Extra"), versionDataDir.getChildFile("Extra"), errors);
 
     auto docsPatchesDir = File::getSpecialLocation(File::SpecialLocationType::userDocumentsDirectory).getChildFile("Patches");
     if (patchesDir.isSymbolicLink()) {
@@ -522,13 +526,13 @@ String PluginProcessor::initialiseFilesystem()
         timestampFile.replaceWithText(String(currentTime.toMilliseconds()));
     }
 #else
-    createLinkWithRetry(homeDir.getChildFile("Abstractions"), versionDataDir.getChildFile("Abstractions"));
-    createLinkWithRetry(homeDir.getChildFile("Documentation"), versionDataDir.getChildFile("Documentation"));
-    createLinkWithRetry(homeDir.getChildFile("Extra"), versionDataDir.getChildFile("Extra"));
+    createLink(homeDir.getChildFile("Abstractions"), versionDataDir.getChildFile("Abstractions"), errors);
+    createLink(homeDir.getChildFile("Documentation"), versionDataDir.getChildFile("Documentation"), errors);
+    createLink(homeDir.getChildFile("Extra"), versionDataDir.getChildFile("Extra"), errors);
 #endif
 
     initMutex.deleteFile();
-    return extractionCompleted ? String() : errors.trim();
+    return errors.trim();
 }
 
 void PluginProcessor::updateSearchPaths()
@@ -1432,13 +1436,13 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
 
     setThis();
 
-    patches.clear();
-
+    // Close all top-level patches. Only our own: Pd's canvas list also holds its built-in template canvases
     SmallArray<pd::WeakReference> openedPatches;
-    // Close all patches
-    for (auto* cnv = pd_getcanvaslist(); cnv; cnv = cnv->gl_next) {
-        openedPatches.emplace_back(cnv, this);
+    for (auto const& patch : patches) {
+        if (auto* cnv = patch->getRawPointer(); cnv && !cnv->gl_owner)
+            openedPatches.emplace_back(cnv, this);
     }
+    patches.clear();
     for (auto const& patch : openedPatches) {
         if (auto cnv = patch.get<t_glist*>()) {
             libpd_closefile(cnv.get());

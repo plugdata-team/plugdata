@@ -306,14 +306,15 @@ private:
             // recreating junctions/symlinks over existing ones (the "we always
             // update the symlinks" path that has historically failed on Windows). ---
             // A link to another target must get repointed, and a real folder in a link's place kept
-            PluginProcessor::createLink(homeDir.getChildFile("Abstractions"), versionsDir);
+            String linkErrors;
+            PluginProcessor::createLink(homeDir.getChildFile("Abstractions"), versionsDir, linkErrors);
             homeDir.getChildFile("Extra").deleteRecursively();
             homeDir.getChildFile("Extra").getChildFile("user.txt").create();
 
             for (int pass = 0; pass < 3; ++pass) {
                 for (auto const& dirName : linkedDirs) {
-                    bool const linked = PluginProcessor::createLink(homeDir.getChildFile(dirName), versionDataDir.getChildFile(dirName));
-                    check(linked, "cycle " + String(cycle) + " pass " + String(pass) + ": link for " + dirName + " must be created");
+                    PluginProcessor::createLink(homeDir.getChildFile(dirName), versionDataDir.getChildFile(dirName), linkErrors);
+                    check(linkErrors.isEmpty(), "cycle " + String(cycle) + " pass " + String(pass) + ": link for " + dirName + " must be created " + linkErrors);
                 }
             }
 

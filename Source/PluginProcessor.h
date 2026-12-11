@@ -132,6 +132,7 @@ public:
     void settingsFileReloaded() override;
 
     static String initialiseFilesystem();
+    static void createLink(File const& linkPath, File const& targetPath, String& errors);
 #if JUCE_IOS
     static void syncDirectoryFiles(File const& sourceDir, File const& targetDir, Time lastInitTime = Time(), bool deleteIfNotExists = false);
 #endif
