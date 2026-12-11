@@ -1391,7 +1391,7 @@ private:
         channel.createComponentSnapshot(channel.getLocalBounds());
         expectEquals(channelChanges, 1);
 
-        if (auto* deviceManager = ProjectInfo::isStandalone ? ProjectInfo::getDeviceManager() : nullptr) {
+        if (auto* deviceManager = ProjectInfo::getDeviceManager()) {
             DeviceManagerLevelMeter meter(deviceManager->getOutputLevelGetter());
             meter.setBounds(0, 0, 200, 12);
             meter.level = 1.0f;
@@ -2490,7 +2490,7 @@ private:
             pluginMode->createComponentSnapshot(pluginMode->getLocalBounds());
             if (auto* context = editor->getNanoLLGC(); context && context->getContext())
                 pluginMode->render(context->getContext());
-            expect(pluginMode->keyPressed(KeyPress(KeyPress::escapeKey)));
+            expect(pluginMode->keyPressed(KeyPress(KeyPress::escapeKey)) == ProjectInfo::isStandalone, "Escape must leave kiosk mode, which only the standalone has");
 
             pluginMode->closePluginMode();
         }

@@ -1,5 +1,6 @@
 #include "Utility/Decompress.h"
 #include "Utility/OSUtils.h"
+#include "PluginProcessor.h"
 #include <BinaryData.h>
 
 #include <string>
@@ -31,8 +32,8 @@
 // decompressed and its tar walked here to build the reference set, so a bug in
 // the extractor shows up as a mismatch rather than being masked.
 //
-// This mirrors the orchestration in PluginProcessor::initialiseFilesystem; keep
-// the two in sync if the init logic changes.
+// The extract and move steps mirror PluginProcessor::initialiseFilesystem; keep
+// the two in sync if the init logic changes. The links are made by its createLink.
 
 class FilesystemInitTest final : public PlugDataUnitTest {
 public:
@@ -187,29 +188,6 @@ private:
         return !rootName.empty() && !files.empty();
     }
 
-    // Replicates PluginProcessor::initialiseFilesystem's link creation: wipe any
-    // existing link, then create a junction (Windows) or symlink (otherwise),
-    // retrying a few times.
-    static bool createLink(File const& linkPath, File const& targetPath, int const maxRetries = 3)
-    {
-        for (int retry = 0; retry < maxRetries; ++retry) {
-            if (linkPath.exists())
-                linkPath.deleteRecursively();
-
-#if JUCE_WINDOWS
-            if (OSUtils::createJunction(linkPath.getFullPathName().replaceCharacters("/", "\\").toStdString(),
-                    targetPath.getFullPathName().toStdString()))
-                return true;
-#else
-            if (targetPath.createSymbolicLink(linkPath, true))
-                return true;
-#endif
-            if (retry < maxRetries - 1)
-                Thread::sleep(50);
-        }
-        return false;
-    }
-
     static int envInt(char const* name, int const fallback)
     {
         auto const value = SystemStats::getEnvironmentVariable(name, {});
@@ -327,12 +305,21 @@ private:
             // --- Link phase. Run it several times without re-extracting, to stress
             // recreating junctions/symlinks over existing ones (the "we always
             // update the symlinks" path that has historically failed on Windows). ---
+            // A link to another target must get repointed, and a real folder in a link's place kept
+            PluginProcessor::createLink(homeDir.getChildFile("Abstractions"), versionsDir);
+            homeDir.getChildFile("Extra").deleteRecursively();
+            homeDir.getChildFile("Extra").getChildFile("user.txt").create();
+
             for (int pass = 0; pass < 3; ++pass) {
                 for (auto const& dirName : linkedDirs) {
-                    bool const linked = createLink(homeDir.getChildFile(dirName), versionDataDir.getChildFile(dirName));
+                    bool const linked = PluginProcessor::createLink(homeDir.getChildFile(dirName), versionDataDir.getChildFile(dirName));
                     check(linked, "cycle " + String(cycle) + " pass " + String(pass) + ": link for " + dirName + " must be created");
                 }
             }
+
+            auto const keptFolder = homeDir.getChildFile("Extra (old)");
+            check(keptFolder.getChildFile("user.txt").existsAsFile(), "cycle " + String(cycle) + ": a real folder in place of a link must be kept");
+            keptFolder.deleteRecursively();
 
             // --- Verify the extracted tree matches the archive ---
             bool const fullContent = verifyEveryCycle || cycle == 0 || cycle == fullCycles - 1;
