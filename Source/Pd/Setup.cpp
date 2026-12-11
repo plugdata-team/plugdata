@@ -1405,6 +1405,11 @@ int Setup::initialisePd()
     if (!initialized) {
         libpd_set_printhook(plugdata_print);
 
+#if !JUCE_WINDOWS
+        // Like Pd: writing to a closed socket (e.g. [netsend]) should return an error, not kill the process
+        signal(SIGPIPE, SIG_IGN);
+#endif
+
         // Initialise pd
         libpd_init();
 
