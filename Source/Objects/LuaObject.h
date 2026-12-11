@@ -408,6 +408,7 @@ public:
         nanovg::nvgIntersectRoundedScissor(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), getPlugDataLook(*this).getObjectCornerRadius());
 
         for (auto& [layer, layerMessages] : frames) {
+            NVGScopedState layerState(nvg);
             for (auto& guiMessage : layerMessages) {
                 handleGuiMessage(nvg, layer, guiMessage.symbol, guiMessage.size, guiMessage.data.data());
             }
@@ -531,26 +532,7 @@ public:
     {
         auto const& colours = getThemeColours();
 
-        auto const hashsym = hash(sym->s_name);
-        // First check functions that don't need an active graphics context, of modify the active graphics context
-        switch (hashsym) {
-        case hash("lua_start_paint"): {
-            if (getLocalBounds().isEmpty())
-                break;
-
-            nanovg::nvgSave(nvg);
-
-            return;
-        }
-        case hash("lua_end_paint"): {
-            nanovg::nvgRestore(nvg);
-            return;
-        }
-        default:
-            break;
-        }
-
-        switch (hashsym) {
+        switch (hash(sym->s_name)) {
         case hash("lua_set_color"): {
             // NaN becomes 0
             auto const clamped = [argv](int const i, float const max) { auto const f = atom_getfloat(argv + i); return f > 0.0f ? std::min(f, max) : 0.0f; };
@@ -880,12 +862,19 @@ public:
                 }
                 return;
             }
-            object->guiCommandBuffer[layer].add({ sym, argc, argv });
+            // Only keep complete frames: a paint that throws leaves a partial one
+            auto& commands = object->guiCommandBuffer[layer];
+            if (sym == gensym("lua_start_paint"))
+                commands.clear();
+            else if (commands.empty())
+                continue;
+
+            commands.add({ sym, argc, argv });
             if (sym == gensym("lua_end_paint")) {
                 object->frameSwapLock.enter();
-                object->currentFrame[layer] = object->guiCommandBuffer[layer];
+                object->currentFrame[layer] = commands;
                 object->frameSwapLock.exit();
-                object->guiCommandBuffer[layer].clear();
+                commands.clear();
                 object->triggerAsyncUpdate();
             }
         }
