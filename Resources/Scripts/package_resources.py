@@ -218,6 +218,16 @@ if package_gem:
         if not src.endswith("-help.pd"):
             copyFile(src, "Abstractions/Gem/")
 
+    # Gem classes only exist as [Gem/name] until a patch declares -lib Gem, so the abstractions must use that prefix
+    gem_objects = [f[:-5] for f in os.listdir(project_root + "/Resources/Documentation/Gem") if f.endswith(".json")]
+    gem_object_regex = re.compile(r"^(#X obj -?\d+ -?\d+ )(" + "|".join(map(re.escape, gem_objects)) + r")(?=[\s;,])", re.M)
+    for file_path in glob.glob("Abstractions/Gem/*.pd"):
+        with open(file_path, 'r', encoding='utf-8') as file:
+            content = gem_object_regex.sub(r"\1Gem/\2", file.read())
+        with open(file_path, 'w', encoding='utf-8') as file:
+            file.write(content)
+    replaceTextInFile("Abstractions/Gem/_glsl.compile.pd", " glsl_", " Gem/glsl_")
+
     # Not available in plugdata: the window is provided by [gemwin], and these objects are obsolete or need hardware
     for file in [
         "Documentation/14.gem/gemcocoawindow-help.pd",
