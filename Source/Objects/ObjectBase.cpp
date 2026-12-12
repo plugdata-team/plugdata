@@ -778,6 +778,18 @@ bool ObjectBase::canReceiveMouseEvent(int x, int y)
     return true;
 }
 
+void ObjectBase::mouseWheelMove(MouseEvent const& e, MouseWheelDetails const& wheel)
+{
+    if (e.eventComponent == this)
+        Component::mouseWheelMove(e, wheel);
+}
+
+void ObjectBase::mouseMagnify(MouseEvent const& e, float const scaleFactor)
+{
+    if (e.eventComponent == this)
+        Component::mouseMagnify(e, scaleFactor);
+}
+
 void ObjectBase::receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& atoms)
 {
     object->triggerOverlayActiveState();

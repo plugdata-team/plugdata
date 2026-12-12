@@ -174,6 +174,7 @@ public:
     void mouseWheelMove(MouseEvent const& e, MouseWheelDetails const& wheel) override
     {
         callGem(&GemCanvas::scrollCallback, e, wheel);
+        ObjectBase::mouseWheelMove(e, wheel);
     }
 
     bool keyPressed(KeyPress const& key) override

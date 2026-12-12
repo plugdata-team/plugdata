@@ -172,6 +172,10 @@ public:
     // Override if you want a part of your object to ignore mouse clicks
     virtual bool canReceiveMouseEvent(int x, int y);
 
+    // Wheel and pinch events of children also arrive as mouse listener, only the ones for the object itself are passed on
+    void mouseWheelMove(MouseEvent const& e, MouseWheelDetails const& wheel) override;
+    void mouseMagnify(MouseEvent const& e, float scaleFactor) override;
+
     virtual void onConstrainerCreate() { }
 
     // Called whenever the object receives a pd message

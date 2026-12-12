@@ -235,6 +235,19 @@ void Object::mouseExit(MouseEvent const& e)
     }
 }
 
+// The GUI's wheel and pinch events also arrive here as mouse listener, it passes them on itself when it doesn't use them
+void Object::mouseWheelMove(MouseEvent const& e, MouseWheelDetails const& wheel)
+{
+    if (e.eventComponent == this)
+        Component::mouseWheelMove(e, wheel);
+}
+
+void Object::mouseMagnify(MouseEvent const& e, float const scaleFactor)
+{
+    if (e.eventComponent == this)
+        Component::mouseMagnify(e, scaleFactor);
+}
+
 void Object::mouseMove(MouseEvent const& e)
 {
     using Zone = ResizableBorderComponent::Zone;
