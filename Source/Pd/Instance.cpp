@@ -1409,7 +1409,7 @@ void Instance::createPanel(int const type, char const* snd, char const* location
 
     auto defaultFile = File(String::fromUTF8(location));
     if (!defaultFile.exists()) {
-        defaultFile = SettingsFile::getInstance()->getLastBrowserPathForId("OpenPanel");
+        defaultFile = SettingsFile::getInstance()->getLastBrowserPathForId(type ? "OpenPanel" : "SavePanel");
         if (!defaultFile.exists())
             defaultFile = ProjectInfo::appDataDir;
     }
