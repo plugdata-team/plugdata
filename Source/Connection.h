@@ -74,6 +74,10 @@ public:
     void mouseEnter(MouseEvent const& e) override;
     void mouseExit(MouseEvent const& e) override;
 
+    // The canvas listens to our mouse events, and passes these on itself
+    void mouseWheelMove(MouseEvent const&, MouseWheelDetails const&) override { }
+    void mouseMagnify(MouseEvent const&, float) override { }
+
     Point<float> getStartPoint() const;
     Point<float> getEndPoint() const;
 
@@ -277,6 +281,10 @@ public:
         updatePosition(e.getEventRelativeTo(cnv).position);
         scrollViewport(cnv, e);
     }
+
+    // We only listen to the canvas, which passes these on itself
+    void mouseWheelMove(MouseEvent const&, MouseWheelDetails const&) override { }
+    void mouseMagnify(MouseEvent const&, float) override { }
 
     void updatePosition(Point<float> const cursorPoint)
     {
