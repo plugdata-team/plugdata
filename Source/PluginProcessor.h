@@ -110,7 +110,7 @@ public:
 
     void updateConsole(SmallString const& message, bool isWarning, int numMessages, bool newWarning) override;
 
-    void reloadAbstractions(File changedPatch, t_glist* except) override;
+    void reloadAbstractions(File changedPatch, pd::WeakReference const& except) override;
 
     void processConstant(dsp::AudioBlock<float>);
     void processVariable(dsp::AudioBlock<float>, MidiBuffer& midiBuffer);

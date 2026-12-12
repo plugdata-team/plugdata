@@ -89,6 +89,8 @@ void Library::updateLibrary()
         }
     }
 
+    pd->unlockAudioThread();
+
     // Find patches in our search tree
     for (auto const& path : pathTree) {
         auto filePath = path.toString();
@@ -115,8 +117,6 @@ void Library::updateLibrary()
     allObjects.add("float");
     allObjects.add("symbol");
     allObjects.add("list");
-
-    pd->unlockAudioThread();
 }
 
 void Library::run()

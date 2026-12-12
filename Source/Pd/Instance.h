@@ -268,7 +268,7 @@ public:
 
     Patch::Ptr openPatch(File const& toOpen);
 
-    virtual void reloadAbstractions(File changedPatch, t_glist* except) = 0;
+    virtual void reloadAbstractions(File changedPatch, WeakReference const& except) = 0;
 
     void setThis() const;
     t_symbol* generateSymbol(String const& symbol) const;

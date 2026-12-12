@@ -147,7 +147,7 @@ void Patch::savePatch(URL const& locationURL)
 
         currentFile = location;
         currentURL = url;
-        instance->reloadAbstractions(location, patch.get());
+        instance->reloadAbstractions(location, ptr);
     }
 }
 
@@ -201,8 +201,8 @@ void Patch::savePatch()
 
     MessageManager::callAsync([instance = juce::WeakReference(this->instance), file = this->currentFile, ptr = this->ptr] {
         if (instance) {
-            if (auto patch = ptr.get<t_glist>()) {
-                instance->reloadAbstractions(file, patch.get());
+            if (ptr.isValid()) {
+                instance->reloadAbstractions(file, ptr);
             }
         }
     });

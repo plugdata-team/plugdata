@@ -2407,7 +2407,7 @@ SmallArray<PluginEditor*> PluginProcessor::getEditors() const
     return editors;
 }
 
-void PluginProcessor::reloadAbstractions(File const changedPatch, t_glist* except)
+void PluginProcessor::reloadAbstractions(File const changedPatch, pd::WeakReference const& except)
 {
     setThis();
 
@@ -2416,7 +2416,8 @@ void PluginProcessor::reloadAbstractions(File const changedPatch, t_glist* excep
 
     isPerformingGlobalSync = true;
 
-    pd::Patch::reloadPatch(changedPatch, except);
+    if (auto patch = except.get<t_glist>())
+        pd::Patch::reloadPatch(changedPatch, patch.get());
 
     for (auto* editor : getEditors()) {
         // Synchronising can potentially delete some other canvases, so make sure we use a safepointer
