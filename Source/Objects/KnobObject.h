@@ -12,6 +12,7 @@ extern "C" {
 void knob_get_snd(void* x);
 void knob_get_rcv(void* x);
 t_float knob_getfval(void* x);
+t_float knob_getpos(void* x, t_floatarg fval);
 void knob_mouse_hover(void* x, int h);
 }
 
@@ -22,9 +23,7 @@ class Knob final : public Component
     Colour arcColour;
 
     bool drawArc : 1 = true;
-    bool shiftIsDown : 1 = false;
     bool jumpOnClick : 1 = false;
-    bool isInverted : 1 = false;
     bool isCircular : 1 = false;
     bool isInfinite : 1 = false;
     bool readOnly : 1 = false;
@@ -34,8 +33,6 @@ class Knob final : public Component
     float arcStart = 63.5f;
 
     float value = 0.0f; // Default knob value
-    float minValue = 0.0f;
-    float maxValue = 1.0f;
     float mouseDragSensitivity = 200.f;
     float originalValue = 0.0f;
     float arcBegin = 3.927, arcEnd = 8.639;
@@ -85,14 +82,12 @@ public:
             return;
 
         loopCount = 0;
-        float const normalized = (getValue() - minValue) / (maxValue - minValue);
-
         float const arcRange = arcEnd - arcBegin;
         float arcMid = std::fmod(arcBegin + arcRange * 0.5f - MathConstants<float>::pi, MathConstants<float>::twoPi);
         if (arcMid < -MathConstants<float>::pi)
             arcMid += MathConstants<float>::twoPi;
 
-        float lastA = arcBegin + std::fmod(normalized, 1.0f) * arcRange;
+        float lastA = arcBegin + std::fmod(getValue(), 1.0f) * arcRange;
         while (lastA < arcMid)
             lastA += MathConstants<float>::twoPi;
         lastAngle = lastA;
@@ -100,12 +95,7 @@ public:
         constexpr auto normalSensitivity = 250;
         constexpr auto highSensitivity = normalSensitivity * 10;
 
-        if (ModifierKeys::getCurrentModifiersRealtime().isShiftDown()) {
-            mouseDragSensitivity = highSensitivity;
-            shiftIsDown = true;
-        } else {
-            mouseDragSensitivity = normalSensitivity;
-        }
+        mouseDragSensitivity = ModifierKeys::getCurrentModifiersRealtime().isShiftDown() ? highSensitivity : normalSensitivity;
 
         originalValue = getValue();
         if (jumpOnClick)
@@ -120,9 +110,8 @@ public:
         if (!e.mods.isLeftButtonDown() || readOnly)
             return;
 
-        float const delta = e.getDistanceFromDragStartY() - e.getDistanceFromDragStartX();
         bool const jumpMouseDownEvent = jumpOnClick && !e.mouseWasDraggedSinceMouseDown();
-        bool valueChanged = false;
+        float newValue;
 
         if (isCircular || jumpMouseDownEvent) {
             float const dx = e.position.x - getLocalBounds().getCentreX();
@@ -140,91 +129,41 @@ public:
                 angle += MathConstants<float>::twoPi;
             angle += arcMid;
 
+            newValue = (std::clamp(angle, arcBegin, arcEnd) - arcBegin) / arcRange;
+
             if (isCircular && isInfinite) {
-                // Detect seam crossing by comparing to lastAngle.
+                // Count the turns when the angle crosses the seam
                 float const diff = angle - lastAngle;
                 if (diff < -MathConstants<float>::pi) {
                     loopCount++;
                 } else if (diff > MathConstants<float>::pi) {
                     loopCount--;
                 }
-                lastAngle = angle;
-
-                float const clampedAngle = std::clamp(angle, arcBegin, arcEnd);
-                float const normalizedAngle = (clampedAngle - arcBegin) / arcRange;
-
-                float newValue = (minValue + (static_cast<float>(loopCount) + normalizedAngle) * (maxValue - minValue));
-
-                if (interval > 0.0f)
-                    newValue = std::round(newValue / interval) * interval;
-
-                if (jumpMouseDownEvent)
-                    originalValue = newValue;
-
-                valueChanged = !approximatelyEqual(newValue, value);
-                setValue(newValue);
-            } else if (isCircular) {
-                float const clampedAngle = std::clamp(angle, arcBegin, arcEnd);
-                float const normalizedAngle = (clampedAngle - arcBegin) / arcRange;
-                float newValue = minValue + normalizedAngle * (maxValue - minValue);
-                newValue = std::clamp(newValue, minValue, maxValue);
-
-                if (interval > 0.0f)
-                    newValue = std::round(newValue / interval) * interval;
-
-                lastAngle = angle;
-
-                if (jumpMouseDownEvent)
-                    originalValue = newValue;
-
-                valueChanged = !approximatelyEqual(newValue, value);
-                setValue(newValue);
-            } else {
-                float const clampedAngle = std::clamp(angle, arcBegin, arcEnd);
-                float const normalizedAngle = (clampedAngle - arcBegin) / arcRange;
-                float newValue = minValue + normalizedAngle * (maxValue - minValue);
-                newValue = std::clamp(newValue, minValue, maxValue);
-
-                if (interval > 0.0f)
-                    newValue = std::round(newValue / interval) * interval;
-
-                originalValue = newValue;
-                valueChanged = !approximatelyEqual(newValue, value);
-                setValue(newValue);
+                newValue += loopCount;
             }
+            lastAngle = angle;
+
+            if (interval > 0.0f)
+                newValue = std::round(newValue / interval) * interval;
+
+            if (jumpMouseDownEvent)
+                originalValue = newValue;
         } else {
-            float newValue = originalValue - delta / mouseDragSensitivity;
-            newValue = std::ceil(newValue / interval) * interval;
-            newValue = std::clamp(newValue, minValue, maxValue);
-            valueChanged = !approximatelyEqual(newValue, value);
-            setValue(newValue);
+            float const delta = e.getDistanceFromDragStartY() - e.getDistanceFromDragStartX();
+            newValue = originalValue - delta / mouseDragSensitivity;
+            newValue = std::round(newValue / interval) * interval;
+            newValue = std::clamp(newValue, 0.0f, 1.0f);
         }
 
+        bool const valueChanged = !approximatelyEqual(newValue, value);
+        setValue(newValue);
         if (valueChanged)
             onValueChange();
-    }
-
-    void mouseWheelMove(MouseEvent const& e, MouseWheelDetails const& wheel) override
-    {
-        if (hasKeyboardFocus(true)) {
-            bool valueChanged = false;
-            float newValue = originalValue - wheel.deltaY;
-            newValue = std::ceil(newValue / interval) * interval;
-            newValue = std::clamp(newValue, minValue, maxValue);
-            valueChanged = !approximatelyEqual(newValue, value);
-            setValue(newValue);
-
-            if (valueChanged) {
-                originalValue = newValue;
-                onValueChange();
-            }
-        }
     }
 
     void mouseUp(MouseEvent const& e) override
     {
         mouseDragSensitivity = 250;
-        shiftIsDown = false;
         onDragEnd();
     }
 
@@ -237,16 +176,6 @@ public:
     void setArcStart(float const newArcStart)
     {
         arcStart = newArcStart;
-    }
-
-    void setRangeFlipped(bool const invert)
-    {
-        isInverted = invert;
-    }
-
-    bool isRangeFlipped() const
-    {
-        return isInverted;
     }
 
     void render(NVGcontext* nvg) override
@@ -311,6 +240,8 @@ public:
         fgColour = newFgColour;
         repaint();
     }
+
+    Colour getFgColour() const { return fgColour; }
 
     void setArcColour(Colour const newOutlineColour)
     {
@@ -410,15 +341,13 @@ class KnobObject final : public ObjectBase {
 
     bool locked;
     static inline bool focusChangeFromPd = false;
-    float value = 0.0f;
+    float wheelSteps = 0.0f;
 
 public:
     KnobObject(pd::WeakReference const& obj, Object* object)
         : ObjectBase(obj, object)
     {
         addAndMakeVisible(knob);
-
-        knob.setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
 
         knob.onDragStart = [this] {
             startEdition();
@@ -465,8 +394,8 @@ public:
         objectParameters.addParamString("Parameter", cGeneral, &parameterName, "");
 
         objectParameters.addParamCombo("Show number", cLabel, &showNumber, { "Never", "Always", "When active", "When typing", "When hovering" }, 0);
-        objectParameters.addParamInt("Size", cLabel, &numberSize, 3, true, 8);
-        objectParameters.addParamRangeInt("Position", cLabel, &numberPosition, { 6, -15 });
+        objectParameters.addParamInt("Size", cLabel, &numberSize, 12, true, 8);
+        objectParameters.addParamRangeInt("Position", cLabel, &numberPosition, { 0, -15 });
 
         objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
         objectParameters.addParamColourFG(&primaryColour);
@@ -501,7 +430,13 @@ public:
 
     bool canReceiveMouseEvent(int const x, int const y) override
     {
-        if (square.getValue() || !locked)
+        if (!locked)
+            return true;
+
+        if (::getValue<bool>(readOnly))
+            return false;
+
+        if (square.getValue())
             return true;
 
         // If knob is circular limit hit test to circle, and expand more if there are ticks around the knob
@@ -527,35 +462,34 @@ public:
             return false;
 
         if (key.getKeyCode() == KeyPress::upKey || key.getKeyCode() == KeyPress::rightKey) {
-            if (auto knob = ptr.get<t_fake_knob>()) {
-                knob->x_clicked = 1;
-                sendMessage("list", { pd::Atom(1.0f), pd::Atom(gensym("Up")) });
-                // The outlet may have deleted the knob
-                if (knob.get())
-                    knob->x_clicked = 0;
-            }
+            sendMessage("inc");
             return true;
         }
         if (key.getKeyCode() == KeyPress::downKey || key.getKeyCode() == KeyPress::leftKey) {
-            if (auto knob = ptr.get<t_fake_knob>()) {
-                knob->x_clicked = 1;
-                sendMessage("list", { pd::Atom(1.0f), pd::Atom(gensym("Down")) });
-                if (knob.get())
-                    knob->x_clicked = 0;
-            }
+            sendMessage("dec");
+            return true;
+        }
+        if (key.getKeyCode() == KeyPress::tabKey) {
+            sendToSuffix("-tab");
+            return true;
+        }
+        if (key.getKeyCode() == KeyPress::escapeKey) {
+            cnv->grabKeyboardFocus();
             return true;
         }
         if (key.getKeyCode() == KeyPress::backspaceKey) {
             typeBuffer = typeBuffer.substring(0, typeBuffer.length() - 1);
             sendToSuffix("-typing", pd->generateSymbol(typeBuffer));
+            updateLabel();
             return true;
         }
         if (key.getKeyCode() == KeyPress::returnKey) {
-            if (auto obj = ptr.get<t_fake_knob>()) {
-                auto const value = typeBuffer.isEmpty() ? getValue() : typeBuffer.getFloatValue();
+            auto const value = typeBuffer.isEmpty() ? getScaledValue() : typeBuffer.getFloatValue();
+            typeBuffer = "";
+            // An "-enter" receiver gets the value instead of the knob
+            if (!sendToSuffix("-enter", value))
                 sendMessage("float", { value });
-                typeBuffer = "";
-            }
+            updateLabel();
             return true;
         }
         auto const chr = key.getTextCharacter();
@@ -570,8 +504,9 @@ public:
     }
 
     // ELSE sends these from the Tk mouse and key handlers that plugdata replaces
-    void sendToSuffix(String const& suffix, pd::Atom const& value)
+    bool sendToSuffix(String const& suffix, std::optional<pd::Atom> const& value = std::nullopt)
     {
+        bool sent = false;
         if (auto knb = ptr.get<t_fake_knob>()) {
             for (auto const* name : { knb->x_var, knb->x_snd }) {
                 if (!name || name == gensym("empty") || !*name->s_name)
@@ -579,30 +514,34 @@ public:
                 auto const* receiver = gensym((String::fromUTF8(name->s_name) + suffix).toRawUTF8());
                 if (!receiver->s_thing)
                     continue;
-                if (value.isFloat())
-                    pd_float(receiver->s_thing, value.getFloat());
+                sent = true;
+                if (!value) {
+                    // ELSE only bangs the first name that has a receiver
+                    pd_bang(receiver->s_thing);
+                    break;
+                }
+                if (value->isFloat())
+                    pd_float(receiver->s_thing, value->getFloat());
                 else
-                    pd_symbol(receiver->s_thing, value.getSymbol());
+                    pd_symbol(receiver->s_thing, value->getSymbol());
             }
         }
+        return sent;
     }
 
     void updateArcStart()
     {
-        auto const min = std::min(getMinimum(), getMaximum());
-        auto max = std::max(getMinimum(), getMaximum());
-        if (min == max)
-            max = std::nextafter(max, INFINITY);
+        float pos = 0.0f;
+        if (auto knb = ptr.get<t_fake_knob>())
+            pos = knob_getpos(knb.get(), knb->x_arcstart);
 
-        knob.setArcStart(jmap<float>(::getValue<float>(arcStart), min, max, 0.0f, 1.0f));
+        knob.setArcStart(std::isfinite(pos) ? pos : 0.0f);
         knob.repaint();
     }
 
     void update() override
     {
-        auto const currentValue = getValue();
-        value = currentValue;
-        knob.setValue(currentValue);
+        knob.setValue(getValue());
 
         if (auto knb = ptr.get<t_fake_knob>()) {
             initialValue = knb->x_load;
@@ -713,7 +652,6 @@ public:
         }
 
         knob.setInterval(interval);
-        knob.setRangeFlipped(!approximatelyEqual(min, max) && min > max);
         auto clampedValue = std::clamp(knob.getValue(), 0.0f, 1.0f);
         if (!std::isfinite(clampedValue))
             clampedValue = 0.0f;
@@ -740,6 +678,11 @@ public:
             if (atoms.size() >= 2 && atoms[0].isFloat() && atoms[1].isFloat()) {
                 setParameterExcludingListener(min, getMinimum());
                 setParameterExcludingListener(max, getMaximum());
+                if (auto knb = ptr.get<t_fake_knob>()) {
+                    setParameterExcludingListener(arcStart, knb->x_arcstart);
+                    setParameterExcludingListener(defaultValue, knb->x_default);
+                    setParameterExcludingListener(initialValue, knb->x_load);
+                }
                 updateRange();
                 updateArcStart();
                 knob.setValue(getValue());
@@ -913,6 +856,8 @@ public:
                 setParameterExcludingListener(exponential, knb->x_exp);
                 setParameterExcludingListener(logMode, knb->x_expmode + 1);
             }
+            knob.setValue(getValue());
+            updateArcStart();
             break;
         }
         case hash("ticks"):
@@ -944,9 +889,10 @@ public:
         auto const b = getLocalBounds().toFloat();
 
         auto const background = ::getValue<bool>(transparent) ? nanovg::nvgRGBA(0, 0, 0, 0) : bgCol;
+        bool const active = false; // locked && hasKeyboardFocus(true);
         if (::getValue<bool>(square)) {
             bool const selected = object->isSelected() && !cnv->isGraph;
-            auto const outlineColour = nvgColour(selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+            auto const outlineColour = nvgColour(selected || active ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
             auto const lineThickness = std::max(b.getWidth() * 0.03f, 1.0f);
 
             nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), background, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
@@ -979,7 +925,7 @@ public:
             nanovg::nvgCircle(nvg, circleBounds.getCentreX(), circleBounds.getCentreY(), circleBounds.getWidth() / 2.0f);
             nanovg::nvgFill(nvg);
 
-            nanovg::nvgStrokeColor(nvg, nvgColour(colours.objectOutlineColour));
+            nanovg::nvgStrokeColor(nvg, nvgColour(active ? colours.objectSelectedOutlineColour : colours.objectOutlineColour));
             nanovg::nvgStrokeWidth(nvg, 1.0f);
             nanovg::nvgStroke(nvg);
 
@@ -1002,18 +948,17 @@ public:
         return !getReceiveSymbol().isEmpty();
     }
 
+    static String rawName(t_symbol const* raw)
+    {
+        auto const name = raw && raw->s_name ? String::fromUTF8(raw->s_name) : String();
+        return name == "empty" ? String() : name.replace("\\ ", " ");
+    }
+
     String getSendSymbol() const
     {
         if (auto knb = ptr.get<t_fake_knob>()) {
             knob_get_snd(knb.get()); // get unexpanded send symbol from binbuf
-
-            if (!knb->x_snd_raw || !knb->x_snd_raw->s_name)
-                return "";
-
-            auto sym = String::fromUTF8(knb->x_snd_raw->s_name);
-            if (sym != "empty") {
-                return sym.replace("\\ ", " ");
-            }
+            return rawName(knb->x_snd_raw);
         }
 
         return "";
@@ -1023,14 +968,7 @@ public:
     {
         if (auto knb = ptr.get<t_fake_knob>()) {
             knob_get_rcv(knb.get()); // get unexpanded receive symbol from binbuf
-
-            if (!knb->x_rcv_raw || !knb->x_rcv_raw->s_name)
-                return "";
-
-            auto sym = String::fromUTF8(knb->x_rcv_raw->s_name);
-            if (sym != "empty") {
-                return sym.replace("\\ ", " ");
-            }
+            return rawName(knb->x_rcv_raw);
         }
 
         return "";
@@ -1038,8 +976,6 @@ public:
 
     void updateLabel() override
     {
-        auto const& colours = getThemeColours();
-
         ObjectLabel* label = nullptr;
         if (labels.isEmpty()) {
             label = labels.add(new ObjectLabel());
@@ -1049,42 +985,33 @@ public:
         }
 
         auto const* position = numberPosition.getValue().getArray();
-        if (label && position && position->size() >= 2) {
-            auto const& arr = *position;
-            auto const height = ::getValue<int>(numberSize);
-            auto const font = Font(FontOptions(height));
-            auto const labelText = String(getScaledValue(), 2);
-            auto const width = CachedFontStringWidth::get()->calculateSingleLineWidth(font, labelText);
-            auto const bounds = Rectangle<int>(object->getX() + 5 + static_cast<int>(arr[0]), object->getY() + 3 + static_cast<int>(arr[1]), width, height);
-            label->setFont(font);
-            label->setBounds(bounds);
+        if (!position || position->size() < 2)
+            return;
 
-            auto textColour = colours.canvasTextColour;
-            if (std::abs(textColour.getBrightness() - colours.canvasBackgroundColour.getBrightness()) < 0.3f) {
-                textColour = colours.canvasBackgroundColour.contrasting();
-            }
-            label->setLabelColour(textColour);
-            label->setText(typeBuffer.isEmpty() ? labelText : typeBuffer, dontSendNotification);
+        // ELSE shows fewer decimals for larger numbers
+        auto const number = getScaledValue();
+        auto const magnitude = std::abs(number);
+        auto const numberText = magnitude < 1000 ? String(number, magnitude < 10 ? 3 : magnitude < 100 ? 2 : 1) : String(static_cast<int64>(number));
+        auto const text = typeBuffer.isEmpty() ? numberText : typeBuffer + "|";
 
-            auto showNumberType = ::getValue<int>(showNumber);
-            if (showNumberType == 1) {
-                label->setVisible(false);
-            } else if (showNumberType == 2) {
-                label->setVisible(true);
-            } else if (showNumberType == 3) {
-                label->setVisible(hasKeyboardFocus(true) && locked);
-            } else if (showNumberType == 4) {
-                label->setVisible(typeBuffer.isNotEmpty() && locked);
-            }
-        }
+        auto const height = ::getValue<int>(numberSize) + 2;
+        auto const font = Font(FontOptions(height));
+        auto const width = CachedFontStringWidth::get()->calculateSingleLineWidth(font, text);
+        auto const x = object->getX() + Object::margin + static_cast<int>((*position)[0]);
+        auto const y = object->getY() + Object::margin + static_cast<int>((*position)[1]);
+        label->setFont(font);
+        label->setBounds(x, y, width, height);
+        label->setLabelColour(knob.getFgColour());
+        label->setText(text, dontSendNotification);
+
+        bool const active = locked && hasKeyboardFocus(true);
+        auto const mode = ::getValue<int>(showNumber);
+        label->setVisible(mode == 2 || (mode == 3 && active) || (mode == 4 && typeBuffer.isNotEmpty()) || (mode == 5 && locked && (active || isMouseOver(true))));
     }
 
     void mouseEnter(MouseEvent const& e) override
     {
-        if (::getValue<int>(showNumber) == 5) {
-            if (auto* label = labels[0])
-                label->setVisible(true);
-        }
+        updateLabel();
 
         if (locked) {
             if (auto knob = ptr.get<t_fake_knob>()) {
@@ -1096,16 +1023,30 @@ public:
 
     void mouseExit(MouseEvent const& e) override
     {
-        if (::getValue<int>(showNumber) == 5) {
-            if (auto* label = labels[0])
-                label->setVisible(false);
-        }
+        updateLabel();
 
         if (locked) {
             if (auto knob = ptr.get<void>()) {
                 knob_mouse_hover(knob.get(), 0);
             }
         }
+    }
+
+    void mouseWheelMove(MouseEvent const& e, MouseWheelDetails const& wheel) override
+    {
+        // Like in ELSE, the wheel only moves a knob that has keyboard focus
+        if (e.eventComponent != this || !locked || !hasKeyboardFocus(true)) {
+            ObjectBase::mouseWheelMove(e, wheel);
+            return;
+        }
+
+        // Counted in arrow key steps, a discrete knob moves one tick at a time
+        auto const delta = std::abs(wheel.deltaX) > std::abs(wheel.deltaY) ? -wheel.deltaX : wheel.deltaY;
+        wheelSteps += delta * (wheel.isReversed ? -16.0f : 16.0f);
+        auto const steps = std::trunc(wheelSteps);
+        wheelSteps -= steps;
+        if (steps != 0.0f)
+            sendMessage("shift", { ::getValue<bool>(discrete) ? std::clamp(steps, -1.0f, 1.0f) : steps });
     }
 
     void mouseUp(MouseEvent const& e) override
@@ -1222,6 +1163,7 @@ public:
         knob.setArcColour(arc);
         arcCol = nvgColour(arc);
         bgCol = nvgColour(theme ? colours.guiObjectBackgroundColour : ::getValue<Colour>(secondaryColour));
+        updateLabel();
         repaint();
     }
 
@@ -1256,20 +1198,8 @@ public:
             object->updateBounds();
             knob.setValue(getValue());
             updateLabel();
-        } else if (value.refersToSameSourceAs(min)) {
-            // set new min value and update knob
-            if (auto knb = ptr.get<t_fake_knob>())
-                sendMessage("range", { ::getValue<float>(min), static_cast<float>(knb->x_upper) });
-
-            knob.setValue(getValue());
-            updateRange();
-            updateArcStart();
-            updateLabel();
-        } else if (value.refersToSameSourceAs(max)) {
-            // set new min value and update knob
-            if (auto knb = ptr.get<t_fake_knob>())
-                sendMessage("range", { static_cast<float>(knb->x_lower), ::getValue<float>(max) });
-
+        } else if (value.refersToSameSourceAs(min) || value.refersToSameSourceAs(max)) {
+            sendMessage("range", { ::getValue<float>(min), ::getValue<float>(max) });
             knob.setValue(getValue());
             updateRange();
             updateArcStart();
@@ -1292,7 +1222,7 @@ public:
                 knb->x_lb = ::getValue<bool>(loadbang);
         } else if (value.refersToSameSourceAs(circular)) {
             auto const mode = ::getValue<int>(circular);
-            knob.setCircular(mode);
+            knob.setCircular(mode >= 2);
             knob.setInfinite(mode >= 3);
             if (auto knb = ptr.get<t_fake_knob>())
                 knb->x_circular = mode - 1;
@@ -1325,36 +1255,28 @@ public:
             if (auto knb = ptr.get<t_fake_knob>())
                 knb->x_square = ::getValue<bool>(square);
             repaint();
-        } else if (value.refersToSameSourceAs(exponential)) {
+        } else if (value.refersToSameSourceAs(exponential) || value.refersToSameSourceAs(logMode)) {
             if (auto knb = ptr.get<t_fake_knob>()) {
-                if (knb->x_expmode == 2)
-                    knb->x_exp = ::getValue<float>(exponential);
-            }
-        } else if (value.refersToSameSourceAs(logMode)) {
-            if (auto knb = ptr.get<t_fake_knob>()) {
-                knb->x_expmode = ::getValue<float>(logMode) - 1;
+                auto const exp = ::getValue<float>(exponential);
+                knb->x_expmode = ::getValue<int>(logMode) - 1;
                 knb->x_log = knb->x_expmode == 1;
-                if (knb->x_expmode <= 1) {
-                    knb->x_exp = 0;
-                } else {
-                    knb->x_exp = ::getValue<float>(exponential);
-                }
+                // Log mode keeps the factor. An exponent of 1 is linear, and would be saved as log mode
+                if (!knb->x_log)
+                    knb->x_exp = knb->x_expmode == 2 && std::abs(exp) != 1.0f ? exp : 0.0f;
+                knb->x_pos = knob_getpos(knb.get(), knb->x_fval);
             }
+            knob.setValue(getValue());
+            updateArcStart();
         } else if (value.refersToSameSourceAs(sendSymbol)) {
             sendMessage("send", { pd::Atom(pd->generateSymbol(sendSymbol.toString())) });
             object->updateIolets();
         } else if (value.refersToSameSourceAs(receiveSymbol)) {
             sendMessage("receive", { pd::Atom(pd->generateSymbol(receiveSymbol.toString())) });
             object->updateIolets();
-        } else if (value.refersToSameSourceAs(primaryColour)) {
-            auto const colour = "#" + ::getValue<Colour>(primaryColour).toString().substring(2);
+        } else if (value.refersToSameSourceAs(primaryColour) || value.refersToSameSourceAs(secondaryColour) || value.refersToSameSourceAs(arcColour)) {
+            auto* colour = pd->generateSymbol("#" + ::getValue<Colour>(value).toString().substring(2));
             if (auto knb = ptr.get<t_fake_knob>())
-                knb->x_fg = pd->generateSymbol(colour);
-            setUseTheme(false);
-        } else if (value.refersToSameSourceAs(secondaryColour)) {
-            auto const colour = "#" + ::getValue<Colour>(secondaryColour).toString().substring(2);
-            if (auto knb = ptr.get<t_fake_knob>())
-                knb->x_bg = pd->generateSymbol(colour);
+                (value.refersToSameSourceAs(primaryColour) ? knb->x_fg : value.refersToSameSourceAs(secondaryColour) ? knb->x_bg : knb->x_mg) = colour;
             setUseTheme(false);
         } else if (value.refersToSameSourceAs(arcStart)) {
             auto const arcStartLimited = clipArcStart(::getValue<float>(arcStart), ::getValue<float>(min), ::getValue<float>(max));
@@ -1362,11 +1284,6 @@ public:
                 knb->x_arcstart = arcStartLimited;
             updateArcStart();
             repaint();
-        } else if (value.refersToSameSourceAs(arcColour)) {
-            auto const colour = "#" + ::getValue<Colour>(arcColour).toString().substring(2);
-            if (auto knb = ptr.get<t_fake_knob>())
-                knb->x_mg = pd->generateSymbol(colour);
-            setUseTheme(false);
         } else if (value.refersToSameSourceAs(useTheme)) {
             setUseTheme(::getValue<bool>(useTheme));
         } else if (value.refersToSameSourceAs(readOnly)) {
@@ -1424,23 +1341,35 @@ public:
 
     void focusGained(FocusChangeType cause) override
     {
+        // Its object still offers a read-only knob the focus on a click, ELSE only activates one by message
+        if (cause == focusChangedByMouseClick && ::getValue<bool>(readOnly)) {
+            ScopedValueSetter<bool> const silent(focusChangeFromPd, true);
+            cnv->grabKeyboardFocus();
+            return;
+        }
         if (locked && !focusChangeFromPd)
             sendToSuffix("-active", 1.0f);
         updateLabel();
+        repaint();
     }
 
     void focusLost(FocusChangeType cause) override
     {
         typeBuffer = "";
+        // ELSE moves the knob on every arrow key while this is set
+        if (auto knb = ptr.get<t_fake_knob>())
+            knb->x_clicked = 0;
         if (locked && !focusChangeFromPd)
             sendToSuffix("-active", 0.0f);
         updateLabel();
+        repaint();
     }
 
     void lock(bool const isLocked) override
     {
         ObjectBase::lock(isLocked);
         locked = isLocked;
+        updateLabel();
         repaint();
     }
 

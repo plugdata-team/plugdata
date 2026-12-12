@@ -303,11 +303,11 @@
     },
     {
       "type": "learn",
-      "description": "activate a MIDI learn mechanism"
+      "description": "sends a bang to the '-learn' receive name, for a MIDI learn mechanism"
     },
     {
       "type": "forget",
-      "description": "activate a MIDI forget mechanism"
+      "description": "sends a bang to the '-forget' receive name, for a MIDI forget mechanism"
     },
     {
       "type": "inc",
