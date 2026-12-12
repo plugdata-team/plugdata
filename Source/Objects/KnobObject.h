@@ -1006,7 +1006,7 @@ public:
 
         bool const active = locked && hasKeyboardFocus(true);
         auto const mode = ::getValue<int>(showNumber);
-        label->setVisible(mode == 2 || (mode == 3 && active) || (mode == 4 && typeBuffer.isNotEmpty()) || (mode == 5 && locked && (active || isMouseOver(true))));
+        label->setVisible(mode == 2 || (mode == 3 && active) || (mode == 4 && typeBuffer.isNotEmpty()) || (mode == 5 && locked && isMouseOverOrDragging(true)));
     }
 
     void mouseEnter(MouseEvent const& e) override
