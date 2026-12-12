@@ -273,11 +273,19 @@ private:
         {
             if (ProjectInfo::isStandalone)
                 return;
+
+            // iOS and VST3 don't like this async, whereas some DAWs (Logic) seem to dislike it synchronous...
 #if JUCE_IOS
-            handleAsyncUpdate(); // iOS doesn't like it if we do this asynchronously
+            bool const synchronous = true;
 #else
-            triggerAsyncUpdate();
+            bool const synchronous = processor.wrapperType == AudioProcessor::wrapperType_VST3 && MessageManager::existsAndIsCurrentThread();
 #endif
+            if (synchronous) {
+                cancelPendingUpdate();
+                handleAsyncUpdate();
+            } else {
+                triggerAsyncUpdate();
+            }
         }
 
     private:
