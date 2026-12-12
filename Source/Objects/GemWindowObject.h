@@ -133,7 +133,7 @@ public:
         for (int i = heldKeys.size() - 1; i >= 0; --i) {
             auto key = heldKeys[i];
             if (!KeyPress::isKeyCurrentlyDown(key.getKeyCode())) {
-                callGem(&GemCanvas::keyUpCallback, key);
+                callGem(&GemCanvas::keyCallback, key, 0);
                 heldKeys.remove(i);
             }
         }
@@ -141,14 +141,14 @@ public:
         auto checkMod = [&](bool& state, bool pressed, int code, std::string name) {
             if (pressed != state) {
                 state = pressed;
-                callGem(state ? &GemCanvas::keyCallback : &GemCanvas::keyUpCallback, KeyPress(code));
+                callGem(&GemCanvas::keyCallback, KeyPress(code), state);
             }
         };
 
-        checkMod(shiftDown, hasFocus && mods.isShiftDown(), 340, "Shift");
-        checkMod(ctrlDown, hasFocus && mods.isCtrlDown(), 341, "Control");
-        checkMod(altDown, hasFocus && mods.isAltDown(), 342, "Alt");
-        checkMod(cmdDown, hasFocus && mods.isCommandDown(), 343, "Super");
+        checkMod(shiftDown, hasFocus && mods.isShiftDown(), 340, "Shift_L");
+        checkMod(ctrlDown, hasFocus && mods.isCtrlDown(), 341, "Control_L");
+        checkMod(altDown, hasFocus && mods.isAltDown(), 342, "Alt_L");
+        checkMod(cmdDown, hasFocus && mods.isCommandDown(), 343, "Super_L");
     }
 
     void mouseDown(MouseEvent const& e) override
@@ -179,8 +179,8 @@ public:
 
     bool keyPressed(KeyPress const& key) override
     {
-        if (callGem(&GemCanvas::keyCallback, key))
-            heldKeys.add(key);
+        if (callGem(&GemCanvas::keyCallback, key, heldKeys.contains(key) ? 2 : 1))
+            heldKeys.addIfNotAlreadyThere(key);
         return false;
     }
 
