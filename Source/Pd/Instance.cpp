@@ -1139,8 +1139,10 @@ void Instance::handleAsyncUpdate()
     }
 }
 
-void Instance::KeyHandler::convertJUCEKeyToPd(int& keynum, t_symbol*& keysym)
+void Instance::KeyHandler::convertJUCEKeyToPd(KeyPress const& key, int& keynum, t_symbol*& keysym)
 {
+    keynum = key.getKeyCode();
+    auto const keychar = key.getTextCharacter();
     if (keynum == shiftKey)
         keynum = 0, keysym = pd->generateSymbol("Shift_L");
     else if (keynum == commandKey)
@@ -1221,11 +1223,16 @@ void Instance::KeyHandler::convertJUCEKeyToPd(int& keynum, t_symbol*& keysym)
         keynum = 56, keysym = pd->generateSymbol("8");
     else if (keynum == KeyPress::numberPad9)
         keynum = 57, keysym = pd->generateSymbol("9");
-#if JUCE_MAC || JUCE_WINDOWS
-    else if (!ModifierKeys::currentModifiers.isShiftDown() && keynum >= 65 && keynum <= 90) {
-        keynum += 32;
-    }
-#endif
+    else if (keynum == KeyPress::insertKey)
+        keynum = 0, keysym = pd->generateSymbol("Insert");
+    else if (keychar >= ' ' && (keychar < 0xF700 || keychar >= 0xF8FF)) // 0xF700-0xF8FE: macOS function keys
+        keynum = keychar, keysym = pd->generateSymbol(String::charToString(keychar));
+    else if (keynum > ' ' && keynum < 0xF700) { // no text, e.g. with Ctrl or Cmd held
+        if (!key.getModifiers().isShiftDown() && keynum >= 'A' && keynum <= 'Z')
+            keynum += 32;
+        keysym = pd->generateSymbol(String::charToString(keynum));
+    } else
+        keynum = 0, keysym = pd->generateSymbol(key.getTextDescription().fromLastOccurrenceOf(" ", false, false));
 }
 
 void Instance::KeyHandler::shiftKeyChanged(bool const isHeld)
@@ -1235,7 +1242,7 @@ void Instance::KeyHandler::shiftKeyChanged(bool const isHeld)
 }
 void Instance::KeyHandler::commandKeyChanged(bool const isHeld)
 {
-    if (isHeld)
+    if (isHeld && ModifierKeys::commandModifier != ModifierKeys::ctrlModifier) // off Apple platforms, command is Ctrl
         sendKeyPress(KeyPress(commandKey));
 }
 void Instance::KeyHandler::altKeyChanged(bool const isHeld)
@@ -1249,17 +1256,10 @@ void Instance::KeyHandler::ctrlKeyChanged(bool const isHeld)
         sendKeyPress(KeyPress(ctrlKey));
 }
 
-void Instance::KeyHandler::spaceKeyChanged(bool const isHeld)
-{
-    if (isHeld)
-        sendKeyPress(KeyPress(KeyPress::spaceKey));
-}
-
 void Instance::KeyHandler::sendKeyPress(KeyPress const& key)
 {
-    auto keycode = key.getKeyCode();
-
 #if JUCE_LINUX || JUCE_BSD
+    auto keycode = key.getKeyCode();
     if (keycode == 65505 || keycode == 65506     // Shift
         || keycode == 65507 || keycode == 65508  // Control
         || keycode == 65513 || keycode == 65514  // Alt
@@ -1269,21 +1269,22 @@ void Instance::KeyHandler::sendKeyPress(KeyPress const& key)
     }
 #endif
 
-    String keystring = key.getTextDescription().fromLastOccurrenceOf(" ", false, false);
-    if (keystring.startsWith("#"))
-        keystring = String::charToString(key.getTextCharacter());
-    if (!key.getModifiers().isShiftDown())
-        keystring = keystring.toLowerCase();
-
-    pd->enqueueFunctionAsync([this, keycode, keystring]() mutable {
-        auto* keysym = pd->generateSymbol(keystring);
-        convertJUCEKeyToPd(keycode, keysym);
-        pd->sendMessage("#key", "float", { static_cast<float>(keycode) });
-        pd->sendMessage("#keyname", "list", { 1.0f, keysym });
-    });
-    heldKeys.add(key);
+    if (!heldKeys.add_unique(key)) // auto-repeat: release first, like Tk on macOS and X11
+        sendKeyEvent(key, false);
+    sendKeyEvent(key, true);
     if (!isTimerRunning())
         startTimer(10);
+}
+
+void Instance::KeyHandler::sendKeyEvent(KeyPress const& key, bool const down)
+{
+    pd->enqueueFunctionAsync([this, key, down] {
+        int keynum;
+        t_symbol* keysym;
+        convertJUCEKeyToPd(key, keynum, keysym);
+        pd->sendMessage(down ? "#key" : "#keyup", "float", { static_cast<float>(keynum) });
+        pd->sendMessage("#keyname", "list", { down ? 1.0f : 0.0f, keysym });
+    });
 }
 
 void Instance::KeyHandler::timerCallback()
@@ -1302,14 +1303,7 @@ void Instance::KeyHandler::timerCallback()
             keydown = ModifierKeys::currentModifiers.isCtrlDown();
 
         if (!keydown) {
-            auto keychar = String::charToString(key.getTextCharacter());
-
-            pd->enqueueFunctionAsync([this, keycode, keychar]() mutable {
-                auto* keysym = pd->generateSymbol(keychar);
-                convertJUCEKeyToPd(keycode, keysym);
-                pd->sendMessage("#keyup", "float", { static_cast<float>(keycode) });
-                pd->sendMessage("#keyname", "list", { 0.0f, keysym });
-            });
+            sendKeyEvent(key, false);
             heldKeys.remove_one(key);
         }
     }

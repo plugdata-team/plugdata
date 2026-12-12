@@ -216,11 +216,11 @@ public:
         void commandKeyChanged(bool isHeld) override;
         void altKeyChanged(bool isHeld) override;
         void ctrlKeyChanged(bool isHeld) override;
-        void spaceKeyChanged(bool isHeld) override;
 
-        void convertJUCEKeyToPd(int& keynum, t_symbol*& keysym);
+        void convertJUCEKeyToPd(KeyPress const& key, int& keynum, t_symbol*& keysym);
 
         void sendKeyPress(KeyPress const& key);
+        void sendKeyEvent(KeyPress const& key, bool down);
         void timerCallback() override;
 
         Instance* pd;

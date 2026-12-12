@@ -2035,6 +2035,8 @@ bool PluginEditor::keyPressed(KeyPress const& key)
 {
     if (!getCurrentCanvas())
         return false;
+    if (isInPluginMode())
+        pd->keyHandler.sendKeyPress(key);
 
     // Claim tab keys on canvas to prevent cycling selection
     // The user might want to catch the tab key with an object, this behaviour just gets in the way
