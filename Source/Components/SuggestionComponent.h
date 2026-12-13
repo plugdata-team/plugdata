@@ -1437,16 +1437,6 @@ private:
     {
         if (!currentObject)
             return;
-        auto& library = currentObject->cnv->pd->objectLibrary;
-
-        if (!SettingsFile::getInstance()->getProperty<VarArray>("libraries").contains("Gem")) {
-            StringArray filtered;
-            for (auto& object : list) {
-                if (object.startsWith("Gem/") || !library->isGemObject(object))
-                    filtered.add(object);
-            }
-            list = filtered;
-        }
 
         if (getValue<bool>(currentObject->hvccMode)) {
             StringArray filtered;

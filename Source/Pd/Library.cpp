@@ -236,12 +236,17 @@ StringArray Library::autocomplete(String const& query, File const& patchDirector
 {
     ensureDatabaseInitialised();
 
+    auto const gemEnabled = SettingsFile::getInstance()->getProperty<VarArray>("libraries").contains("Gem");
+    auto const canSuggest = [this, gemEnabled](String const& name) {
+        return gemEnabled || name.startsWith("Gem/") || !isGemObject(name);
+    };
+
     StringArray result;
     result.ensureStorageAllocated(20);
 
     if (query.containsChar(' ')) {
         for (auto const& name : multiWordObjects) {
-            if (name.startsWith(query))
+            if (name.startsWith(query) && canSuggest(name))
                 result.add(name);
         }
         return result;
@@ -251,7 +256,7 @@ StringArray Library::autocomplete(String const& query, File const& patchDirector
     if (patchDirectory.isDirectory()) {
         for (auto const& file : OSUtils::iterateDirectory(patchDirectory, false, true, 20)) {
             auto filename = file.getFileNameWithoutExtension();
-            if ((file.hasFileExtension("pd") || file.hasFileExtension("pd_lua")) && filename.startsWith(query) && !filename.startsWith("help-") && !filename.endsWith("-help")) {
+            if ((file.hasFileExtension("pd") || file.hasFileExtension("pd_lua")) && filename.startsWith(query) && !filename.startsWith("help-") && !filename.endsWith("-help") && canSuggest(filename)) {
                 result.add(filename);
             }
         }
@@ -260,12 +265,12 @@ StringArray Library::autocomplete(String const& query, File const& patchDirector
     // Then, go over all regular objects for direct autocompletion
     int i = 0;
     for (; i < allObjects.size() && result.size() < 20; i++) {
-        if (allObjects[i].startsWith(query))
+        if (allObjects[i].startsWith(query) && canSuggest(allObjects[i]))
             result.addIfNotAlreadyThere(allObjects[i]);
     }
 
     // Keep an exact match that the cap cut off
-    if (!result.contains(query) && allObjects.indexOf(query, false, i) >= 0)
+    if (!result.contains(query) && allObjects.indexOf(query, false, i) >= 0 && canSuggest(query))
         result.add(query);
 
     result.sort(true);
@@ -277,7 +282,7 @@ StringArray Library::autocomplete(String const& query, File const& patchDirector
             break;
 
         auto const& name = fuzzyMatch.key->title;
-        if (name.isNotEmpty()) {
+        if (name.isNotEmpty() && canSuggest(name)) {
             result.addIfNotAlreadyThere(name);
         }
     }
