@@ -54,6 +54,57 @@ public:
         return title.toLowerCase().replace(" ", "-") + "-" + String::toHexString(hash(author) + hash(version));
     }
 
+    // Store downloads supply catalog metadata. Local packages use the archive name as their fallback title.
+    bool installArchive(ZipFile& zip, File const& patchesDir, bool replaceExisting) const
+    {
+        TemporaryFile extracted(patchesDir.getSiblingFile("patch-install"));
+        if (zip.getNumEntries() == 0 || zip.uncompressTo(extracted.getFile(), false).failed()
+            || patchesDir.createDirectory().failed())
+            return false;
+
+        auto const& root = extracted.getFile();
+        auto const folders = root.getChildFile("meta.json").existsAsFile() || root.getNumberOfChildFiles(File::findFiles, "*.pd") > 0
+            ? Array<File> { root } : root.findChildFiles(File::findDirectories, false);
+
+        bool installed = false;
+        for (auto const& folder : folders) {
+            if (folder.getFileName() == "__MACOSX" || folder.isSymbolicLink())
+                continue;
+
+            auto const metaFile = folder.getChildFile("meta.json");
+            auto const metadata = JSON::parse(metaFile);
+            auto const info = metadata.isObject() ? PatchInfo(metadata) : *this;
+            auto const name = info.getNameInPatchFolder();
+            if (name.isEmpty() || name.containsAnyOf("/\\") || File::isAbsolutePath(name)
+                || name == "." || name == ".." || name.equalsIgnoreCase(".trash"))
+                continue;
+
+            if (!metadata.isObject() && !metaFile.replaceWithText(info.json))
+                return false;
+
+            static CriticalSection installLock;
+            ScopedLock const lock(installLock);
+            auto const destination = patchesDir.getChildFile(name);
+            if (destination.isSymbolicLink())
+                return false;
+            if (replaceExisting && destination.exists()) {
+                auto const previous = root.getParentDirectory().getNonexistentChildFile("previous-package", "");
+                if (!destination.moveFileTo(previous))
+                    return false;
+                if (!folder.moveFileTo(destination)) {
+                    previous.moveFileTo(destination);
+                    return false;
+                }
+                previous.deleteRecursively();
+            } else if (!OSUtils::moveFileTo(folder, destination)) {
+                return false;
+            }
+
+            installed = true;
+        }
+        return installed;
+    }
+
     bool isPatchInstalled() const
     {
         updateInstalledPatches();

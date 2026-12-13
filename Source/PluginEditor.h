@@ -110,6 +110,7 @@ public:
     void setCommandButtonObject(Object const* obj);
 
     void installPackage(File const& file);
+    void showInstalledPackage(String const& title);
 
     void updateConsole(SmallString const& message, bool isWarning, int numMessages, bool newWarning);
 

@@ -198,14 +198,20 @@ public:
         });
     }
 
-    void downloadPatch(hash32 downloadHash, PatchInfo& info)
+    void downloadPatch(hash32 downloadHash, PatchInfo const& info)
     {
-        patchPool.addJob([this, downloadHash, info]() mutable {
+        patchPool.addJob([this, downloadHash, info] {
             MemoryBlock data;
 
             int statusCode = 0;
 
             auto const instream = URL(info.download).createInputStream(URL::InputStreamOptions(URL::ParameterHandling::inAddress).withConnectionTimeoutMs(10000).withStatusCode(&statusCode));
+            if (!instream || statusCode >= 400) {
+                MessageManager::callAsync([this, downloadHash] {
+                    callListeners([downloadHash](DownloadListener* listener) { listener->patchDownloadCompleted(downloadHash, false); });
+                });
+                return;
+            }
             int64 const totalBytes = instream->getTotalLength();
             int64 bytesDownloaded = 0;
 
@@ -240,37 +246,9 @@ public:
             MemoryInputStream input(data, false);
             ZipFile zip(input);
 
-            auto const patchesDir = ProjectInfo::appDataDir.getChildFile("Patches");
-
-            auto extractedDir = TemporaryFile(patchesDir.getChildFile(info.getNameInPatchFolder()), TemporaryFile::useHiddenFile);
-            auto result = zip.uncompressTo(extractedDir.getFile(), true);
-
-            for (auto downloadedPatch : OSUtils::iterateDirectory(extractedDir.getFile(), false, false)) {
-                if (!downloadedPatch.isDirectory() || downloadedPatch.getFileName() == "__MACOSX")
-                    continue;
-
-                PatchInfo currentInfo;
-                auto metaFile = downloadedPatch.getChildFile("meta.json");
-                if (metaFile.existsAsFile()) {
-                    auto json = JSON::fromString(metaFile.loadFileAsString());
-                    currentInfo = json.isVoid() ? info : PatchInfo(json);
-                } else {
-                    currentInfo = info;
-                }
-
-                auto const targetLocation = patchesDir.getChildFile(currentInfo.getNameInPatchFolder());
-                targetLocation.deleteRecursively(true);
-
-                OSUtils::moveFileTo(downloadedPatch, targetLocation);
-
-                metaFile = targetLocation.getChildFile("meta.json");
-                if (!metaFile.existsAsFile()) {
-                    metaFile.replaceWithText(currentInfo.json);
-                }
-            }
-
-            MessageManager::callAsync([this, downloadHash, result] {
-                callListeners([downloadHash, &result](DownloadListener* listener) { listener->patchDownloadCompleted(downloadHash, result.wasOk()); });
+            auto const installed = info.installArchive(zip, ProjectInfo::appDataDir.getChildFile("Patches"), true);
+            MessageManager::callAsync([this, downloadHash, installed] {
+                callListeners([downloadHash, installed](DownloadListener* listener) { listener->patchDownloadCompleted(downloadHash, installed); });
             });
         });
     }

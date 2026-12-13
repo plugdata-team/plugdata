@@ -968,7 +968,6 @@ void PluginEditor::fileDragMove(StringArray const& files, int const x, int const
 
 void PluginEditor::filesDropped(StringArray const& files, int const x, int const y)
 {
-    // First check for .pd files
     bool openedPdFiles = false;
     for (auto& path : files) {
         auto file = File(path);
@@ -976,7 +975,7 @@ void PluginEditor::filesDropped(StringArray const& files, int const x, int const
             openedPdFiles = true;
             tabComponent.openPatch(URL(file));
         }
-        if (file.exists() && file.hasFileExtension("plugdata")) {
+        if (file.existsAsFile() && file.hasFileExtension("plugdata")) {
             installPackage(file);
         }
     }
@@ -984,7 +983,7 @@ void PluginEditor::filesDropped(StringArray const& files, int const x, int const
     if (auto* cnv = tabComponent.getCanvasAtScreenPosition(localPointToGlobal(Point<int>(x, y)))) {
         for (auto& path : files) {
             auto file = File(path);
-            if (file.exists() && !openedPdFiles) {
+            if (file.exists() && !openedPdFiles && !file.hasFileExtension("plugdata")) {
                 auto position = cnv->getLocalPoint(this, Point<int>(x, y));
                 auto filePath = file.getFullPathName().replaceCharacter('\\', '/').replace(" ", "\\ ");
 
@@ -1014,44 +1013,20 @@ void PluginEditor::fileDragExit(StringArray const&)
 
 void PluginEditor::installPackage(File const& file)
 {
-    auto install = [this, file] {
-        auto zip = ZipFile(file);
-        auto patchesDir = ProjectInfo::appDataDir.getChildFile("Patches");
-        auto extractedDir = File::createTempFile("");
-        auto const result = zip.uncompressTo(extractedDir, false);
-        if (result.wasOk()) {
-            auto const macOSTrash = ProjectInfo::appDataDir.getChildFile("Patches").getChildFile("__MACOSX");
-            if (macOSTrash.isDirectory()) {
-                macOSTrash.deleteRecursively();
-            }
-
-            for (auto extractedLocation : OSUtils::iterateDirectory(extractedDir, false, false)) {
-                if (!extractedLocation.isDirectory() || extractedLocation.getFileName() == "__MACOSX")
-                    continue;
-
-                auto const metaFile = extractedLocation.getChildFile("meta.json");
-                if (!metaFile.existsAsFile()) {
-                    PatchInfo info;
-                    info.title = file.getFileNameWithoutExtension();
-                    auto json = info.json;
-                    metaFile.replaceWithText(info.json);
-                } else {
-                    auto info = PatchInfo(JSON::fromString(metaFile.loadFileAsString()));
-                    auto json = info.json;
-                    metaFile.replaceWithText(info.json);
-                    OSUtils::moveFileTo(extractedLocation, patchesDir.getChildFile(info.getNameInPatchFolder()));
-                }
-            }
-
-            MessageManager::callAsync([this, file] {
-                Dialogs::showMultiChoiceDialog(&openedDialog, this, "Successfully installed " + file.getFileNameWithoutExtension(), [](int) { }, { "Dismiss" }, Icons::Checkmark);
-            });
-
-        } else {
-            MessageManager::callAsync([this, file] {
-                Dialogs::showMultiChoiceDialog(&openedDialog, this, "Failed to install " + file.getFileNameWithoutExtension(), [](int) { }, { "Dismiss" });
-            });
-        }
+    auto install = [editor = SafePointer(this), file] {
+        auto const title = file.getFileNameWithoutExtension();
+        DynamicObject::Ptr metadata = new DynamicObject();
+        metadata->setProperty("Title", title);
+        ZipFile zip(file);
+        auto const installed = PatchInfo(var(metadata.get())).installArchive(zip, ProjectInfo::appDataDir.getChildFile("Patches"), false);
+        MessageManager::callAsync([editor, title, installed] {
+            if (!editor)
+                return;
+            if (installed)
+                editor->showInstalledPackage(title);
+            else
+                Dialogs::showMultiChoiceDialog(&editor->openedDialog, editor, "Failed to install " + title, [](int) { }, { "Dismiss" });
+        });
     };
 
     if (OSUtils::isFileQuarantined(file)) {
@@ -1063,6 +1038,17 @@ void PluginEditor::installPackage(File const& file)
     } else {
         install();
     }
+}
+
+void PluginEditor::showInstalledPackage(String const& title)
+{
+    if (!pluginMode && !tabComponent.getCurrentCanvas()) {
+        libraryPanelSelector.setToggleState(true, sendNotificationSync);
+        welcomePanelSearchInput.setText({});
+    }
+
+    if (!openedDialog)
+        Dialogs::showMultiChoiceDialog(&openedDialog, this, "Successfully installed " + title, [](int) { }, { "Dismiss" }, Icons::Checkmark);
 }
 
 void PluginEditor::updateConsole(SmallString const& message, bool messageIsWarning, int numMessages, bool newWarning)

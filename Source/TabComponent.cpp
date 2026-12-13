@@ -402,6 +402,11 @@ void TabComponent::openHelpPatch(const URL& path)
 
 void TabComponent::openPatch(const URL& path)
 {
+    if (path.getLocalFile().hasFileExtension("plugdata")) {
+        editor->installPackage(path.getLocalFile());
+        return;
+    }
+
     editor->pd->autosave->checkForMoreRecentAutosave(path, editor, [this](URL const& file, URL const& patchPath) {
         auto checkQuarantine = [this](File const& f, std::function<void()> callback) {
             if (OSUtils::isFileQuarantined(f)) {
@@ -526,44 +531,40 @@ Canvas* TabComponent::openPatch(pd::Patch::Ptr existingPatch, bool const warnIfA
 
 void TabComponent::openPatch()
 {
-    Dialogs::showOpenDialog([this](URL resultURL) {
-        auto result = resultURL.getLocalFile();
-        if (result.exists() && result.getFileExtension().equalsIgnoreCase(".pd")) {
-            openPatch(resultURL);
-        }
+    Dialogs::showOpenDialog([tabs = SafePointer(this)](URL const& url) {
+        if (tabs && url.getLocalFile().hasFileExtension("pd;plugdata"))
+            tabs->openPatch(url);
     },
-        true, false, "*.pd", "Patch", this);
+        true, false, "*.pd;*.plugdata", "Patch", this);
 }
 
 #if JUCE_IOS
 void TabComponent::openPatchFolder()
 {
-    Dialogs::showOpenDialog([this](URL resultURL) {
-        auto result = resultURL.getLocalFile();
-        HeapArray<File> pdFiles;
-        StringArray pdFileNames;
+    Dialogs::showOpenDialog([tabs = SafePointer(this)](URL const& folder) {
+        if (!tabs)
+            return;
 
-        for (auto file : OSUtils::iterateDirectory(result, false, false)) {
-            if (file.hasFileExtension("pd")) {
-                pdFiles.add(file);
-                pdFileNames.add(file.getFileName());
+        Array<URL> choices;
+        for (auto const& file : OSUtils::iterateDirectory(folder.getLocalFile(), false, true)) {
+            if (file.hasFileExtension("pd;plugdata")) {
+                auto url = URL(file);
+                url.setBookmarkData(folder.getBookmarkData());
+                choices.add(url);
             }
         }
 
-        if (pdFiles.size() == 1) {
-            auto patchURL = URL(pdFiles[0]);
-            patchURL.setBookmarkData(resultURL.getBookmarkData());
-            openPatch(patchURL);
-        } else if (pdFiles.size() != 0) {
-            TouchPopupMenu patchChoiceMenu;
-            for (int i = 0; i < pdFiles.size(); i++) {
-                patchChoiceMenu.addItem(pdFileNames[i], [this, resultURL, patchURL = URL(pdFiles[i])]() mutable {
-                    patchURL.setBookmarkData(resultURL.getBookmarkData());
-                    openPatch(patchURL);
+        if (choices.size() == 1) {
+            tabs->openPatch(choices.getFirst());
+        } else if (!choices.isEmpty()) {
+            TouchPopupMenu menu;
+            for (auto const& url : choices) {
+                menu.addItem(url.getFileName(), [tabs, url] {
+                    if (tabs)
+                        tabs->openPatch(url);
                 });
             }
-
-            patchChoiceMenu.showMenu(editor, editor, "Choose patch");
+            menu.showMenu(tabs->editor, tabs->editor, "Choose patch or package");
         }
     },
         false, true, "", "PatchFolder", this);
