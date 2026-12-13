@@ -740,7 +740,7 @@ Canvas* TabComponent::createNewWindow(Canvas* cnv)
 
     patch->windowIndex = newEditor->editorIndex;
 
-    auto* newCanvas = newEditor->getTabComponent().openPatch(patch);
+    auto* newCanvas = newEditor->getTabComponent().openPatch(patch, false, false);
     newCanvas->restoreViewportState();
 
     newWindow->setTopLeftPosition(Desktop::getInstance().getMousePosition() - Point<int>(500, 60));
