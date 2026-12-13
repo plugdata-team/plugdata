@@ -241,7 +241,10 @@ public:
 
     void updateTextLayout()
     {
-        auto const objText = editor ? editor->getText() : objectText;
+        auto objText = editor ? editor->getText() : objectText;
+
+        if (!editor && objText.endsWithChar(';'))
+            objText += '\n';
 
         auto const colour = getThemeColours().commentTextColour;
         int const textWidth = getTextSize().getWidth();

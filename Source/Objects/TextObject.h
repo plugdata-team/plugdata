@@ -20,7 +20,21 @@ struct CachedTextLayout {
     }
 
     void draw(Graphics& g, Rectangle<float> const area) const { layout.draw(g, area); }
-    float getHeight() const { return layout.getHeight(); }
+    float getHeight() const
+    {
+        // The layout ignores lines without glyphs, so a trailing line break doesn't add a line
+        auto height = layout.getHeight();
+        if (layout.getNumLines() == 0)
+            return height;
+
+        auto const text = lastText.getText();
+        int trailingBreaks = 0;
+        for (int i = text.length(); --i >= 0 && text[i] == '\n';)
+            trailingBreaks++;
+
+        auto const& line = layout.getLine(0);
+        return height + trailingBreaks * (line.ascent + line.descent);
+    }
 
 private:
     static bool isSameText(AttributedString const& a, AttributedString const& b)
@@ -127,16 +141,24 @@ struct TextObjectHelper {
         return trimmed;
     }
 
-    // Pd only keeps a line break after a semicolon, any other line break is just a separator
+    // Pd puts a line break after every semicolon, any other line break is just a separator
     static String fixNewlines(String const& text)
     {
-        auto const lines = StringArray::fromLines(text);
-
         String result;
-        for (int i = 0; i < lines.size(); i++) {
-            if (i > 0)
-                result << (lines[i - 1].endsWithChar(';') ? "\n" : " ");
-            result << lines[i];
+        bool escaped = false, afterSemicolon = false;
+        for (auto c : text) {
+            if (c == '\r')
+                continue;
+            if (c == '\n')
+                c = ' ';
+            if (c == ' ' && afterSemicolon)
+                continue;
+
+            afterSemicolon = !escaped && c == ';';
+            escaped = !escaped && c == '\\';
+            result += c;
+            if (afterSemicolon)
+                result += '\n';
         }
 
         return trimEndKeepingEscapes(result);
@@ -417,6 +439,9 @@ public:
         if (editor && cnv->suggestor && cnv->suggestor->getText().isNotEmpty()) {
             objText = cnv->suggestor->getText();
         }
+
+        if (!editor && objText.endsWithChar(';'))
+            objText += '\n';
 
         auto const colour = colours.canvasTextColour;
         auto const font = Fonts::getDefaultFont().withHeight(15);

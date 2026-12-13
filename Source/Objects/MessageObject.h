@@ -100,6 +100,9 @@ public:
             objText = cnv->suggestor->getText();
         }
 
+        if (!editor && objText.endsWithChar(';'))
+            objText += '\n';
+
         auto const colour = getThemeColours().canvasTextColour;
         int const textWidth = getTextSize().getWidth() - 12;
 
