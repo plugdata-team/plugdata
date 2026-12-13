@@ -193,7 +193,7 @@ public:
             mainWindow->getConstrainer()->setSizeLimits(newWidth, newHeight, newWidth, newHeight);
 #endif
         } else {
-            editor->pluginConstrainer.setSizeLimits(newWidth, newHeight, newWidth, newHeight);
+            editor->pluginConstrainer.setSizeLimits(1, 1, 99000, 99000);
         }
 
 #if JUCE_LINUX || JUCE_BSD
@@ -208,6 +208,7 @@ public:
             // We need to resize twice to prevent glitches on macOS
             editor->setSize(newWidth - 1, newHeight - 1);
             editor->setSize(newWidth, newHeight);
+            editor->pluginConstrainer.setSizeLimits(newWidth, newHeight, newWidth, newHeight);
         }
         Timer::callAfterDelay(100, [_editor = SafePointer(editor)] {
             if (_editor) {
