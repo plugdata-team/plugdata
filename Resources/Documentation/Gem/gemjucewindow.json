@@ -1,0 +1,77 @@
+{
+  "title": [
+    "gemjucewindow"
+  ],
+  "description": "Gem window backend used by [gemwin]",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "render a frame"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "window events and information: mouse, keyboard, dimen, ..."
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "create",
+      "description": "create the window"
+    },
+    {
+      "type": "destroy",
+      "description": "close the window"
+    },
+    {
+      "type": "dimen <float, float>",
+      "description": "set window size"
+    },
+    {
+      "type": "offset <float, float>",
+      "description": "set window position"
+    },
+    {
+      "type": "fullscreen <float>",
+      "description": "nonzero makes the window fullscreen"
+    },
+    {
+      "type": "border <float>",
+      "description": "show or hide the window border"
+    },
+    {
+      "type": "cursor <float>",
+      "description": "show or hide the mouse cursor"
+    },
+    {
+      "type": "title <symbol>",
+      "description": "set window title"
+    },
+    {
+      "type": "buffer <float>",
+      "description": "1 for single, 2 for double buffering"
+    },
+    {
+      "type": "print",
+      "description": "print information"
+    }
+  ],
+  "body": "Normally you don't need this object: use [gemwin], which creates one for you."
+}

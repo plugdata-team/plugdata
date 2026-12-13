@@ -1,0 +1,26 @@
+{
+  "title": [
+    "gemcanvas"
+  ],
+  "description": "show the Gem window's rendering inside the patch",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "set the refresh rate in frames per second (default 60)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "Mouse and keyboard input on the box is sent to Gem as window events, so objects like [gemmouse] and [gemkeyboard] respond to it. Resize the box to change its size."
+}
