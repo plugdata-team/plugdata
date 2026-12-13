@@ -340,7 +340,7 @@ class KnobObject final : public ObjectBase {
     String typeBuffer;
 
     bool locked;
-    static inline bool focusChangeFromPd = false;
+    int expectedFocus = -1;
     float wheelSteps = 0.0f;
 
 public:
@@ -811,8 +811,10 @@ public:
         case hash("active"): {
             if (atoms.size() >= 1 && atoms[0].isFloat()) {
                 // knob_active() sends -active itself, and doesn't deactivate other knobs
-                ScopedValueSetter<bool> const fromPd(focusChangeFromPd, true);
-                if (atoms[0].getFloat())
+                bool const active = atoms[0].getFloat() != 0.0f;
+                if (active != hasKeyboardFocus(true))
+                    expectedFocus = active;
+                if (active)
                     grabKeyboardFocus();
                 else if (hasKeyboardFocus(true))
                     cnv->grabKeyboardFocus();
@@ -1343,11 +1345,11 @@ public:
     {
         // Its object still offers a read-only knob the focus on a click, ELSE only activates one by message
         if (cause == focusChangedByMouseClick && ::getValue<bool>(readOnly)) {
-            ScopedValueSetter<bool> const silent(focusChangeFromPd, true);
+            expectedFocus = 0;
             cnv->grabKeyboardFocus();
             return;
         }
-        if (locked && !focusChangeFromPd)
+        if (locked && std::exchange(expectedFocus, -1) != 1)
             sendToSuffix("-active", 1.0f);
         updateLabel();
         repaint();
@@ -1359,7 +1361,7 @@ public:
         // ELSE moves the knob on every arrow key while this is set
         if (auto knb = ptr.get<t_fake_knob>())
             knb->x_clicked = 0;
-        if (locked && !focusChangeFromPd)
+        if (locked && std::exchange(expectedFocus, -1) != 0)
             sendToSuffix("-active", 0.0f);
         updateLabel();
         repaint();
@@ -1369,6 +1371,7 @@ public:
     {
         ObjectBase::lock(isLocked);
         locked = isLocked;
+        expectedFocus = -1;
         updateLabel();
         repaint();
     }
