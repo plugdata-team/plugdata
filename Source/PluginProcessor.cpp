@@ -351,8 +351,13 @@ void PluginProcessor::syncDirectoryFiles(File const& sourceDir, File const& targ
 void PluginProcessor::createLink(File const& linkPath, File const& targetPath, String& errors)
 {
     // A real folder in place of the link (e.g. from a sync tool that resolved it) may hold user files, so keep it
-    if (linkPath.exists() && !linkPath.isSymbolicLink())
-        linkPath.moveFileTo(linkPath.getSiblingFile(linkPath.getFileName() + " (old)").getNonexistentSibling());
+    if (linkPath.exists() && !linkPath.isSymbolicLink()) {
+        auto const oldPath = linkPath.getSiblingFile(linkPath.getFileName() + " (old)").getNonexistentSibling();
+        if (!linkPath.moveFileTo(oldPath)) {
+            errors << "Failed to move " << linkPath.getFullPathName() << " to " << oldPath.getFullPathName() << "\n";
+            return;
+        }
+    }
 #if !JUCE_WINDOWS
     if (linkPath.isSymbolicLink() && linkPath.getNativeLinkedTarget() == targetPath.getFullPathName())
         return;
@@ -362,7 +367,7 @@ void PluginProcessor::createLink(File const& linkPath, File const& targetPath, S
     for (int retry = 0; retry < maxRetries; retry++) {
 #if JUCE_WINDOWS
         // Clean up existing link
-        if (linkPath.exists()) {
+        if (linkPath.isSymbolicLink()) {
             linkPath.deleteRecursively();
         }
 
