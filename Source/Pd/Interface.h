@@ -517,9 +517,12 @@ struct Interface {
         auto const numOutlets = obj_noutlets(pd::Interface::checkObject(outObj));
         auto const numInlets = obj_ninlets(pd::Interface::checkObject(inObj));
 
-        // Reconstruct pd-vanilla iolet positions, so we can just let pure-data take care of autopatching
-        auto const outletPosX = outObjBounds.getX() + (outObjBounds.getWidth() - IOWIDTH) * outletIndex / (numOutlets == 1 ? 1 : numOutlets - 1);
-        auto const inletPosX = inObjBounds.getX() + (inObjBounds.getWidth() - IOWIDTH) * inletIndex / (numInlets == 1 ? 1 : numInlets - 1);
+        // An x position that pure-data maps back to this iolet, so we can just let it take care of autopatching
+        auto ioletPosX = [](Rectangle<int> const bounds, int const index, int const numIolets) {
+            return bounds.getX() + (numIolets > 1 ? std::clamp(bounds.getWidth() * index / (numIolets - 1), 0, bounds.getWidth() - 1) : 0);
+        };
+        auto const outletPosX = ioletPosX(outObjBounds, outletIndex, numOutlets);
+        auto const inletPosX = ioletPosX(inObjBounds, inletIndex, numInlets);
 
         auto const editWas = cnv->gl_edit;
         cnv->gl_edit = 1;

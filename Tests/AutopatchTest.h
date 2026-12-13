@@ -110,6 +110,9 @@ private:
             select({ "moses", "unpack f f" });
             releaseWithShift("moses", 1, "print a", 0);
         }, { "moses 1 -> print a 0", "unpack 1 -> print a 0" });
+        add("Releasing with shift held connects the right iolets of narrow objects", "#N canvas 0 0 450 300 x 0;\n#X obj 10 10 outlet;\n#X obj 60 10 outlet;\n#X obj 110 10 outlet;\n#X obj 160 10 outlet;\n#X restore 50 50 pd x;\n#X obj 50 200 bp~;\n", [this] {
+            releaseWithShift("pd x", 3, "bp~", 2);
+        }, { "pd 3 -> bp~ 2" });
         add("Shift while connecting two selected objects connects their next iolets", "#X obj 50 50 unpack f f f;\n#X obj 50 200 pack f f f;\n", [this] {
             select({ "unpack f f f", "pack f f f" });
             connectWithShift("unpack f f f", 0, "pack f f f", 0);
