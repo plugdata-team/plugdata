@@ -83,7 +83,7 @@ public:
         if (auto pic = ptr.get<t_fake_pic>()) {
             if (pic->x_filename) {
                 auto newFilename = String::fromUTF8(pic->x_filename->s_name);
-                if(newFilename != filename || !imageBuffer.isValid()) {
+                if(newFilename != filename) {
                     filename = newFilename;
                     triggerAsyncUpdate();
                 }
