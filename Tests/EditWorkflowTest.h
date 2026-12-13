@@ -93,6 +93,7 @@ private:
             beginTest("Copy and paste");
             selectFirst(2);
             baseline = objectCount();
+            SystemClipboard::copyTextToClipboard({});
             cnv->copySelection();
         });
         steps.add([this] {
