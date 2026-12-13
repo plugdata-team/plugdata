@@ -846,7 +846,10 @@ void Dialogs::showCanvasRightClickMenu(Canvas* cnv, Component* originalComponent
             cnv->arrangeObjects(selectedObjects, Arrange::ToBack);
             break;
         case Help:
-            object->openHelpPatch();
+            MessageManager::callAsync([objectPtr] {
+                if (auto* o = objectPtr.getComponent())
+                    o->openHelpPatch();
+            });
             break;
         case Reference:
             Dialogs::showObjectReferenceDialog(&editor->openedDialog, editor, object->getType().toString());
