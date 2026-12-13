@@ -177,17 +177,17 @@ public:
                     atom->a_text.te_width = newCharWidth;
                 }
 
-                bounds = object->gui->getPdBounds().expanded(Object::margin) + object->cnv->canvasOrigin;
-
                 auto const newHeight = newBounds.getHeight();
                 auto const heightIdx = std::clamp<int>(std::ranges::lower_bound(atomSizes, newHeight) - atomSizes.begin(), 2, 7) - 1;
 
                 helper->setFontHeight(atomSizes[heightIdx]);
                 object->gui->setParameterExcludingListener(helper->fontSize, heightIdx + 1);
 
+                bounds = object->gui->getPdBounds().expanded(Object::margin) + object->cnv->canvasOrigin;
+                
                 if (isStretchingTop || isStretchingLeft) {
-                    auto const x = oldBounds.getRight() - (bounds.getWidth() - Object::doubleMargin);
-                    auto const y = oldBounds.getBottom() - (bounds.getHeight() - Object::doubleMargin);
+                    auto const x = isStretchingLeft ? oldBounds.getRight() - (bounds.getWidth() - Object::doubleMargin) : oldBounds.getX();
+                    auto const y = isStretchingTop ? oldBounds.getBottom() - (bounds.getHeight() - Object::doubleMargin) : oldBounds.getY();
 
                     if (auto atom = helper->ptr.get<t_gobj>()) {
                         auto* patch = object->cnv->patch.getRawPointer();
