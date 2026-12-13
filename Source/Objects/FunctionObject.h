@@ -131,6 +131,9 @@ public:
         nanovg::nvgStrokeColor(nvg, foregroundColour);
 
         auto realPoints = getRealPoints();
+        if (realPoints.empty())
+            return;
+
         auto lastPoint = realPoints[0];
         for (int i = 1; i < realPoints.size(); i++) {
             auto newPoint = realPoints[i];
@@ -317,6 +320,9 @@ public:
 
     void mouseDrag(MouseEvent const& e) override
     {
+        if (dragIdx < 0)
+            return;
+
         bool changed = false;
 
         // For first and last point, only adjust y position
@@ -350,6 +356,9 @@ public:
 
     void mouseUp(MouseEvent const& e) override
     {
+        if (points.empty())
+            return;
+
         points.sort(compareElements);
 
         if (auto function = ptr.get<t_fake_function>()) {
