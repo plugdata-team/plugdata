@@ -121,6 +121,7 @@ private:
         { "symbolbox", "5 0 0 0 - - - 12" },
         { "listbox", "9 0 0 0 - - - 0" },
         { "numbox~", "4 15 100 @bgColour @fgColour 10 0 0 0" },
-        { "note", "0 14 Inter empty 0 @lblColour_rgb 0 @bgColour_rgb 0 0 note" }
+        { "note", "0 14 Inter empty 0 @lblColour_rgb 0 @bgColour_rgb 0 0 note" },
+        { "bicoeff", "450 150 eq 103.367 0.5 13.721 0 @bgColour @fgColour @lnColour 0 0 1"}
     };
 };

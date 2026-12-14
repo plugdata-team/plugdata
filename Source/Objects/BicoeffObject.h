@@ -20,6 +20,7 @@ class BicoeffGraph final : public Component
 
     Point<int> lastDragPosition;
     Path magnitudePath;
+    Path fillPath;
 
 public:
     std::function<void(char const*, float, float, float)> graphChangeCallback = [](char const*, float, float, float) { };
@@ -40,6 +41,8 @@ public:
 
     FilterType filterType = EQ;
     bool transparent = false;
+    bool useTheme = false;
+    Colour backgroundColour, gridColour, fillColour;
 
     explicit BicoeffGraph(Object* parent)
         : NVGComponent(this)
@@ -160,6 +163,11 @@ public:
             }
         }
 
+        fillPath = magnitudePath;
+        fillPath.lineTo(width, getHeight());
+        fillPath.lineTo(0, getHeight());
+        fillPath.closeSubPath();
+
         repaint();
     }
 
@@ -217,13 +225,19 @@ public:
         auto const& colours = getThemeColours(*this);
 
         auto const b = getLocalBounds();
-        auto const backgroundColour = transparent ? nanovg::nvgRGBA(0, 0, 0, 0) : nvgColour(colours.guiObjectBackgroundColour);
+        auto const background = transparent ? nanovg::nvgRGBA(0, 0, 0, 0) : nvgColour(useTheme ? colours.guiObjectBackgroundColour : backgroundColour);
         auto const selectedOutlineColour = nvgColour(colours.objectSelectedOutlineColour);
         auto const outlineColour = nvgColour(colours.objectOutlineColour);
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), backgroundColour, object->isSelected() ? selectedOutlineColour : outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), background, object->isSelected() ? selectedOutlineColour : outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
 
-        nanovg::nvgStrokeColor(nvg, nvgColour(colours.guiObjectInternalOutlineColour));
+        if (!useTheme) {
+            setJUCEPath(nvg, fillPath);
+            nanovg::nvgFillColor(nvg, nvgColour(fillColour));
+            nanovg::nvgFill(nvg);
+        }
+
+        nanovg::nvgStrokeColor(nvg, nvgColour(useTheme ? colours.guiObjectInternalOutlineColour : gridColour));
         nanovg::nvgBeginPath(nvg);
         nanovg::nvgMoveTo(nvg, filterX1 * getWidth(), 0.0f);
         nanovg::nvgLineTo(nvg, filterX1 * getWidth(), getHeight());
@@ -295,6 +309,10 @@ class BicoeffObject final : public ObjectBase {
     Value saveState = SynchronousValue();
     Value loadbang = SynchronousValue();
     Value transparent = SynchronousValue();
+    Value useTheme = SynchronousValue();
+    Value primaryColour = SynchronousValue();
+    Value secondaryColour = SynchronousValue();
+    Value gridColour = SynchronousValue();
 
 public:
     BicoeffObject(pd::WeakReference const& obj, Object* parent)
@@ -317,7 +335,42 @@ public:
         objectParameters.addParamCombo("Type", cGeneral, &filterType, { "Allpass", "Lowpass", "Highpass", "Bandpass", "Resonant", "Bandstop", "EQ", "Lowshelf", "Highshelf" }, 7);
         objectParameters.addParamBool("Save state", cGeneral, &saveState, { "No", "Yes" }, 0);
         objectParameters.addParamBool("Loadbang", cGeneral, &loadbang, { "No", "Yes" }, 1);
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
+        objectParameters.addParamColourFG(&primaryColour);
+        objectParameters.addParamColour("Grid", cAppearance, &gridColour, PlugDataColour::guiObjectInternalOutlineColourId);
         objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
+        objectParameters.addParamColourBG(&secondaryColour);
+        objectParameters.disableWhen(&primaryColour, &useTheme);
+        objectParameters.disableWhen(&gridColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &transparent);
+    }
+
+    static Colour colourFromSymbol(t_symbol const* hex)
+    {
+        return Colour::fromString(String::fromUTF8(hex->s_name).replace("#", "ff"));
+    }
+
+    t_symbol* colourToSymbol(Value& colour) const
+    {
+        return pd->generateSymbol("#" + getValue<Colour>(colour).toString().substring(2));
+    }
+
+    void updateColours()
+    {
+        graph.useTheme = getValue<bool>(useTheme);
+        graph.fillColour = getValue<Colour>(primaryColour);
+        graph.gridColour = getValue<Colour>(gridColour);
+        graph.backgroundColour = getValue<Colour>(secondaryColour);
+        graph.repaint();
+    }
+
+    void setUseTheme(bool const theme)
+    {
+        if (auto bicoeff = ptr.get<t_fake_bicoeff>())
+            bicoeff->x_theme = theme;
+        setParameterExcludingListener(useTheme, theme);
+        updateColours();
     }
 
     void resized() override
@@ -346,6 +399,11 @@ public:
             saveState = bicoeff->x_savestate;
             loadbang = bicoeff->x_lb;
             transparent = bicoeff->x_transparent;
+            useTheme = bicoeff->x_theme;
+            primaryColour = colourToVar(colourFromSymbol(bicoeff->x_fg));
+            gridColour = colourToVar(colourFromSymbol(bicoeff->x_gg));
+            secondaryColour = colourToVar(colourFromSymbol(bicoeff->x_bg));
+            updateColours();
             graph.transparent = bicoeff->x_transparent;
             auto const type = graph.filterTypeNames.indexOf(bicoeff->x_type->s_name);
             if (type >= 0)
@@ -391,6 +449,20 @@ public:
         } else if (v.refersToSameSourceAs(loadbang)) {
             if (auto bicoeff = ptr.get<t_fake_bicoeff>())
                 bicoeff->x_lb = getValue<bool>(loadbang);
+        } else if (v.refersToSameSourceAs(primaryColour)) {
+            if (auto bicoeff = ptr.get<t_fake_bicoeff>())
+                bicoeff->x_fg = colourToSymbol(primaryColour);
+            setUseTheme(false);
+        } else if (v.refersToSameSourceAs(gridColour)) {
+            if (auto bicoeff = ptr.get<t_fake_bicoeff>())
+                bicoeff->x_gg = colourToSymbol(gridColour);
+            setUseTheme(false);
+        } else if (v.refersToSameSourceAs(secondaryColour)) {
+            if (auto bicoeff = ptr.get<t_fake_bicoeff>())
+                bicoeff->x_bg = colourToSymbol(secondaryColour);
+            setUseTheme(false);
+        } else if (v.refersToSameSourceAs(useTheme)) {
+            setUseTheme(getValue<bool>(useTheme));
         } else if (v.refersToSameSourceAs(transparent)) {
             if (auto bicoeff = ptr.get<t_fake_bicoeff>())
                 bicoeff->x_transparent = getValue<bool>(transparent);
@@ -434,6 +506,11 @@ public:
         case hash("lowshelf"):
         case hash("highshelf"):
         case hash("savestate"):
+        case hash("fgcolor"):
+        case hash("bgcolor"):
+        case hash("gridcolor"):
+        case hash("colors"):
+        case hash("theme"):
         case hash("transparent"): {
             updateProperties();
             break;
