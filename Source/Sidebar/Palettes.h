@@ -416,12 +416,9 @@ public:
         auto& state = settings->getProperty<VarArray>("palettes");
         bool const outdated = settings->getProperty<int>("palettes_version") < paletteVersion;
 
-        // Back up palettes from older versions as importable files, then reset to the new defaults
+        // Back up palettes from older versions, then reset to the new defaults
         if (outdated && !state.isEmpty()) {
-            auto const backupDir = ProjectInfo::appDataDir.getChildFile("Palettes Backup").getNonexistentSibling();
-            backupDir.createDirectory();
-            for (auto const& palette : state)
-                backupDir.getChildFile(File::createLegalFileName(palette["name"].toString()) + ".pdpalette").getNonexistentSibling().replaceWithText(JSON::toString(palette));
+            ProjectInfo::appDataDir.getChildFile("palettes_backup.json").replaceWithText(JSON::toString(var(state)));
             state.clear();
         }
 
