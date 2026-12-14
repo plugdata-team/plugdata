@@ -398,7 +398,6 @@ jobs:
         windows-build,
         linux-build,
       ]
-    if: github.ref == 'refs/heads/main'
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v8
