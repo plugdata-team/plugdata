@@ -94,8 +94,7 @@ public:
 
         sizeProperty = atomHelper.getWidthInChars();
 
-        input.setMinimum(::getValue<float>(min));
-        input.setMaximum(::getValue<float>(max));
+        input.setRange(::getValue<float>(min), ::getValue<float>(max));
 
         input.setValue(value, dontSendNotification);
 
@@ -221,11 +220,11 @@ public:
             object->updateBounds();
         } else if (value.refersToSameSourceAs(min)) {
             auto const v = ::getValue<float>(min);
-            input.setMinimum(v);
+            input.setRange(v, ::getValue<float>(max));
             atomHelper.setMinimum(v);
         } else if (value.refersToSameSourceAs(max)) {
             auto const v = ::getValue<float>(max);
-            input.setMaximum(v);
+            input.setRange(::getValue<float>(min), v);
             atomHelper.setMaximum(v);
         } else {
             atomHelper.valueChanged(value);

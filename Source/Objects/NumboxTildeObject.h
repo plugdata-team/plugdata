@@ -105,8 +105,7 @@ public:
         min = getMinimum();
         max = getMaximum();
 
-        input.setMinimum(::getValue<float>(min));
-        input.setMaximum(::getValue<float>(max));
+        updateDragRange();
 
         if (auto object = ptr.get<t_fake_numbox>()) {
             interval = object->x_rate;
@@ -367,7 +366,7 @@ public:
             nbx->x_lower = minValue;
         }
 
-        input.setMinimum(minValue);
+        updateDragRange();
     }
 
     void setMaximum(float const maxValue)
@@ -376,6 +375,14 @@ public:
             nbx->x_upper = maxValue;
         }
 
-        input.setMaximum(maxValue);
+        updateDragRange();
+    }
+
+    void updateDragRange()
+    {
+        auto const lower = ::getValue<float>(min);
+        auto const upper = ::getValue<float>(max);
+        // ELSE's numbox_clip accepts the endpoints in either order.
+        input.setRange(std::min(lower, upper), std::max(lower, upper));
     }
 };

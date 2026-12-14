@@ -92,8 +92,10 @@ public:
 
     void setEditableOnClick(bool editableOnClick, bool editableOnDoubleClick = false, bool handleFocusLossManually = false);
 
+    // Set range in one go, unlimited when minimum == maximum.
+    // Separate setMinimum/setMaximum functions exist in case you only want to enforce a minimum/maximum limit
+    void setRange(double minimum, double maximum);
     void setMaximum(double maximum);
-
     void setMinimum(double minimum);
 
     void setLogarithmicHeight(double logHeight);

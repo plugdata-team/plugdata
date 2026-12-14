@@ -338,11 +338,9 @@ public:
 
             input.setLogarithmicHeight(height);
         } else if (value.refersToSameSourceAs(logMode)) {
-            auto const logarithmicDrag = getValue<bool>(logMode);
-            if (auto nbx = ptr.get<t_my_numbox>()) {
-                nbx->x_lin0_log1 = logarithmicDrag;
-            }
-            input.setDragMode(logarithmicDrag ? DraggableNumber::Logarithmic : DraggableNumber::Regular);
+            // Pd normalises the endpoints when entering logarithmic mode.
+            sendMessage(getValue<bool>(logMode) ? "log" : "lin");
+            updateProperties();
         } else if (value.refersToSameSourceAs(iemHelper.labelHeight)) {
             auto const fontHeight = getValue<int>(iemHelper.labelHeight);
             iemHelper.setFontHeight(fontHeight);

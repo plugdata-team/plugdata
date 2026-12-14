@@ -49,9 +49,9 @@ public:
         objectParameters.addParamColourBG(&secondaryColour);
         objectParameters.addParamInt("Line width", cAppearance, &lineWidth, 1, true, 1, 4);
         objectParameters.addParamBool("Auto-fit X", cGeneral, &autoFitX, { "Off", "On" }, 1);
-        objectParameters.addParamFloat("X span", cGeneral, &xMultiplier, 1.0f);
+        objectParameters.addParamFloat("X span", cGeneral, &xMultiplier, 1.0f, true, 0.001);
         objectParameters.addParamBool("Auto-fit Y", cGeneral, &autoFitY, { "Off", "On" }, 1);
-        objectParameters.addParamFloat("Y span", cGeneral, &yMultiplier, 1.0f);
+        objectParameters.addParamFloat("Y span", cGeneral, &yMultiplier, 1.0f, true, 0.001);
         objectParameters.addParamInt("Samples per point", cGeneral, &samplesPerPoint, 8, true, 2, 8192);
         objectParameters.addParamInt("Buffer size", cGeneral, &bufferSize, 64, true, 8, SCOPE_MAXBUFSIZE);
         objectParameters.addParamCombo("Trigger mode", cGeneral, &triggerMode, { "None", "Up", "Down" }, 1);

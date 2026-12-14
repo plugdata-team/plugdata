@@ -78,8 +78,7 @@ public:
         min = atomHelper.getMinimum();
         max = atomHelper.getMaximum();
 
-        listLabel.setMinimum(getValue<float>(min));
-        listLabel.setMaximum(getValue<float>(max));
+        listLabel.setRange(getValue<float>(min), getValue<float>(max));
 
         updateValue();
 
@@ -104,11 +103,11 @@ public:
             object->updateBounds();
         } else if (value.refersToSameSourceAs(min)) {
             auto const v = getValue<float>(min);
-            listLabel.setMinimum(v);
+            listLabel.setRange(v, getValue<float>(max));
             atomHelper.setMinimum(v);
         } else if (value.refersToSameSourceAs(max)) {
             auto const v = getValue<float>(max);
-            listLabel.setMaximum(v);
+            listLabel.setRange(getValue<float>(min), v);
             atomHelper.setMaximum(v);
         } else {
             atomHelper.valueChanged(value);

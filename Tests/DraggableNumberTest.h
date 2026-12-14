@@ -62,6 +62,31 @@ private:
         dn.setValue(-999.0); // below minimum -> clamped
         expect(dn.getValue() >= -10.0, "value below minimum must be clamped");
 
+        beginTest("Zero bounds and Pd's unlimited range");
+
+        DraggableNumber minOnly(false);
+        minOnly.setMinimum(0.0);
+        expectEquals(minOnly.limitValue(-1.0), 0.0);
+        expectEquals(minOnly.limitValue(1.0), 1.0);
+
+        DraggableNumber maxOnly(false);
+        maxOnly.setMaximum(0.0);
+        expectEquals(maxOnly.limitValue(1.0), 0.0);
+        expectEquals(maxOnly.limitValue(-1.0), -1.0);
+
+        dn.setMinimum(0.0);
+        expectEquals(dn.limitValue(-1.0), 0.0);
+        dn.setMaximum(0.0);
+        expectEquals(dn.limitValue(-1.0), 0.0);
+        expectEquals(dn.limitValue(1.0), 0.0);
+
+        dn.setRange(0.0, 0.0);
+        expectEquals(dn.limitValue(-1.0), -1.0);
+        expectEquals(dn.limitValue(1.0), 1.0);
+        dn.setRange(-5.0, 0.0);
+        expectEquals(dn.limitValue(-6.0), -5.0);
+        expectEquals(dn.limitValue(1.0), 0.0);
+
         beginTest("Value-changing drags in each drag mode");
 
         dn.setMinimum(-1000.0);
@@ -159,6 +184,39 @@ private:
         dn.mouseExit(makeEvent(&dn, centre, centre, false, ModifierKeys()));
 
         editor->removeChildComponent(&dn);
+
+        beginTest("Drag ranges from Pd objects");
+        auto* canvas = editor->getTabComponent().openPatch(
+            "#N canvas 0 0 400 300 12;\n"
+            "#X floatatom 10 10 5 0 0 0 - - - 0;\n"
+            "#X listbox 10 40 5 0 0 0 - - - 0;\n"
+            "#X obj 10 70 numbox~;\n"
+            "#X obj 10 100 numbox~ -min 5 -max 0;\n"
+            "#X obj 10 130 nbx;\n"
+            "#X obj 10 160 nbx 5 14 0 0 0 0 empty empty empty 0 -8 0 10 #ffffff #000000 #000000 0 256;\n");
+        expect(canvas != nullptr, "range test patch must open");
+        if (canvas) {
+            canvas->performSynchronise();
+            auto checkRange = [this, canvas](int index, double low, double high) {
+                auto* object = canvas->objects[index];
+                auto* number = object ? TestHelpers::findChildOfType<DraggableNumber>(object->gui.get()) : nullptr;
+                expect(number != nullptr, "missing number control at index " + String(index));
+                if (number) {
+                    expectEquals(number->limitValue(-10.0), low);
+                    expectEquals(number->limitValue(10.0), high);
+                }
+            };
+            expectEquals(static_cast<int>(canvas->objects.size()), 6);
+            if (canvas->objects.size() == 6) {
+                checkRange(0, -10.0, 10.0); // float atom
+                checkRange(1, -10.0, 10.0); // list atom
+                checkRange(2, -10.0, 10.0); // default numbox~
+                checkRange(3, 0.0, 5.0);    // reversed numbox~ range
+                checkRange(4, -10.0, 10.0); // default nbx
+                checkRange(5, 0.0, 0.0);    // linear nbx with explicit zero bounds
+            }
+            editor->getTabComponent().closeTab(canvas);
+        }
 
         signalDone(true);
     }

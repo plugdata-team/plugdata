@@ -136,6 +136,13 @@ void DraggableNumber::setEditableOnClick(bool const editableOnClick, bool const 
     setWantsKeyboardFocus(true);
 }
 
+void DraggableNumber::setRange(double const minimum, double const maximum)
+{
+    min = minimum;
+    max = maximum;
+    isMinLimited = isMaxLimited = min != 0.0 || max != 0.0;
+}
+
 void DraggableNumber::setMaximum(double const maximum)
 {
     isMaxLimited = true;
@@ -621,9 +628,6 @@ void DraggableNumber::mouseDrag(MouseEvent const& e)
 
 double DraggableNumber::limitValue(double valueToLimit) const
 {
-    if (min == 0.0 && max == 0.0)
-        return valueToLimit;
-
     if (isMinLimited)
         valueToLimit = std::max(valueToLimit, min);
     if (isMaxLimited)
