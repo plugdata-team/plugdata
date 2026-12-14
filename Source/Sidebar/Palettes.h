@@ -412,13 +412,26 @@ public:
     explicit Palettes(PluginEditor* e)
         : editor(e)
     {
-        auto& state = SettingsFile::getInstance()->getProperty<VarArray>("palettes");
+        auto* settings = SettingsFile::getInstance();
+        auto& state = settings->getProperty<VarArray>("palettes");
+        bool const outdated = settings->getProperty<int>("palettes_version") < paletteVersion;
+
+        // Back up palettes from older versions as importable files, then reset to the new defaults
+        if (outdated && !state.isEmpty()) {
+            auto const backupDir = ProjectInfo::appDataDir.getChildFile("Palettes Backup").getNonexistentSibling();
+            backupDir.createDirectory();
+            for (auto const& palette : state)
+                backupDir.getChildFile(File::createLegalFileName(palette["name"].toString()) + ".pdpalette").getNonexistentSibling().replaceWithText(JSON::toString(palette));
+            state.clear();
+        }
 
         if (state.isEmpty()) {
             initialisePalettes(state);
         }
 
         populateValueTree(state);
+        if (outdated)
+            savePalettes();
 
         palettesTree.addListener(this);
 
@@ -986,5 +999,5 @@ private:
             } }
     };
 
-    static constexpr int paletteVersion = 1;
+    static constexpr int paletteVersion = 2;
 };
