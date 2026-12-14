@@ -960,8 +960,6 @@ private:
         { "Filters",
             {
                 { "vcf", "#X obj 0 0 vcf.m~" },
-                { "bob filter", "#X obj 0 0 bob.m~" },
-                { "transpose", "#X obj 0 0 transp.m~" },
             } },
         { "Effects",
             {
@@ -980,12 +978,11 @@ private:
         { "Sequencers",
             {
                 { "sequencer", "#X obj 0 0 seq.m~" },
-                { "clock", "#X obj 0 0 clock.m" },
+                { "8-step sequencer", "#X obj 0 0 seq8.m" },
             } },
         { "Extra",
             {
                 { "presets", "#X obj 0 0 presets.m" },
-                { "keyboard", "#X obj 0 0 keyboard.m" },
             } }
     };
 

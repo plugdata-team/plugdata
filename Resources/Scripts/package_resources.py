@@ -167,7 +167,11 @@ copyFile(project_root + "/Libraries/pd-else/Documentation/README.pdf", "Extra/el
 copyDir(project_root + "/Libraries/pd-else/Source/Audio/sfz~/sfz", "Extra/else/sfz")
 copyDir(project_root + "/Resources/Patches/Presets", "./Extra/Presets")
 
-convert_merda.process(project_root + "/Libraries/pd-else/Abstractions/Merda", output_dir + "/Merda_temp")
+merda_dir = project_root + "/Libraries/pd-else/Abstractions/Merda"
+convert_merda.process(merda_dir + "/Modules", output_dir + "/Merda_temp")
+# Only ship prototypes that replace modules v0.9.3 had
+for module in ["noise.m~.pd", "seq8.m.pd"]:
+    convert_merda.process_patch(merda_dir + "/new modules/" + module, output_dir + "/Merda_temp/" + module)
 
 globCopy(output_dir + "/Merda_temp/*", "./Extra/else")
 copyDir(project_root + "/Libraries/pd-else/Abstractions/Merda/Modules/brane-presets", "./Extra/else/brane-presets")
