@@ -153,6 +153,11 @@ public:
         }
     }
 
+    void lock(bool const isLocked) override
+    {
+        repaint();
+    }
+
     static Rectangle<int> getPDSize(t_my_canvas const* cnvObj)
     {
         return Rectangle<int>(0, 0, cnvObj->x_vis_w + 1, cnvObj->x_vis_h + 1);
