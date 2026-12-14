@@ -186,7 +186,7 @@ public:
     bool keyPressed(KeyPress const& key) override
     {
 
-        if (getValue<bool>(cnv->locked) && key.getKeyCode() == KeyPress::deleteKey && selectedIdx >= 0) {
+        if (getValue<bool>(cnv->locked) && (key.getKeyCode() == KeyPress::deleteKey || key.getKeyCode() == KeyPress::backspaceKey) && selectedIdx >= 0) {
             removePoint(selectedIdx);
             selectedIdx = -1;
             return true;
