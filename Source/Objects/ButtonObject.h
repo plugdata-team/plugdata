@@ -23,6 +23,7 @@ class ButtonObject final : public ObjectBase {
 
     NVGcolor fgCol;
     NVGcolor bgCol;
+    bool locked = false;
 
     enum Mode {
         Gate,
@@ -40,7 +41,7 @@ public:
         objectParameters.addParamSize(&sizeProperty);
         objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
         objectParameters.addParamColourFG(&primaryColour);
-        objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" });
+        objectParameters.addParamCombo("Transparency", cAppearance, &transparent, { "None", "Background", "Background and foreground", "Everything, outline and iolets when locked" }, 1);
         objectParameters.addParamColourBG(&secondaryColour);
         objectParameters.addParamBool("Oval", cAppearance, &oval, { "No", "Yes" });
         objectParameters.addParamCombo("Mode", cGeneral, &modeProperty, { "Gate", "Toggle", "Bang", "Click" }, 1);
@@ -49,7 +50,10 @@ public:
         objectParameters.addParamSendSymbol(&sendSymbol);
         objectParameters.disableWhen(&primaryColour, &useTheme);
         objectParameters.disableWhen(&secondaryColour, &useTheme);
-        objectParameters.disableWhen(&secondaryColour, &transparent);
+        for (int i = 2; i <= 4; i++)
+            objectParameters.disableWhen(&secondaryColour, &transparent, i);
+        for (int i = 3; i <= 4; i++)
+            objectParameters.disableWhen(&primaryColour, &transparent, i);
 
         updateColours();
     }
@@ -82,14 +86,28 @@ public:
         updateColours();
     }
 
+    bool hidesIolets() const
+    {
+        return locked && getValue<int>(transparent) == 4;
+    }
+
     bool hideInlet() override
     {
-        return receiveSymbol.toString().isNotEmpty();
+        return hidesIolets() || receiveSymbol.toString().isNotEmpty();
     }
 
     bool hideOutlet() override
     {
-        return sendSymbol.toString().isNotEmpty();
+        return hidesIolets() || sendSymbol.toString().isNotEmpty();
+    }
+
+    void lock(bool const isLocked) override
+    {
+        ObjectBase::lock(isLocked);
+        locked = isLocked;
+        if (getValue<int>(transparent) == 4)
+            object->updateIolets();
+        repaint();
     }
 
     void update() override
@@ -97,7 +115,7 @@ public:
         if (auto button = ptr.get<t_fake_button>()) {
             primaryColour = colourToVar(Colour::fromString(String::fromUTF8(button->x_fg->s_name).replace("#", "ff")));
             secondaryColour = colourToVar(Colour::fromString(String::fromUTF8(button->x_bg->s_name).replace("#", "ff")));
-            transparent = button->x_transparent;
+            transparent = std::clamp(button->x_transparent, 0, 3) + 1;
             sizeProperty = VarArray(button->x_w, button->x_h);
             readOnly = button->x_readonly;
             oval = button->x_oval;
@@ -119,6 +137,9 @@ public:
 
     void toggleObject(Point<int> position) override
     {
+        if (getValue<bool>(readOnly) || !isInsideShape(position.toFloat()))
+            return;
+
         if (!alreadyTriggered) {
 
             if (mode == Gate) {
@@ -272,9 +293,23 @@ public:
         repaint();
     }
 
+    bool isInsideShape(Point<float> const p) const
+    {
+        if (!getValue<bool>(oval))
+            return true;
+
+        auto const centre = getLocalBounds().toFloat().getCentre();
+        auto const dx = (p.x - centre.x) / (getWidth() * 0.5f);
+        auto const dy = (p.y - centre.y) / (getHeight() * 0.5f);
+        return dx * dx + dy * dy <= 1.0f;
+    }
+
     bool canReceiveMouseEvent(int const x, int const y) override
     {
-        return !getValue<bool>(readOnly);
+        if (!locked)
+            return true;
+
+        return !getValue<bool>(readOnly) && isInsideShape(getLocalPoint(object, Point<float>(x, y)));
     }
 
     void mouseUp(MouseEvent const& e) override
@@ -308,31 +343,24 @@ public:
     void render(NVGcontext* nvg) override
     {
         auto const& colours = getThemeColours();
-
         auto const b = getLocalBounds().toFloat();
 
-        auto fillColour = getValue<bool>(transparent) ? nanovg::nvgRGBA(0, 0, 0, 0) : bgCol;
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), fillColour, object->isSelected() ? nvgColour(colours.objectSelectedOutlineColour) : nvgColour(colours.objectOutlineColour), getPlugDataLook(*this).getObjectCornerRadius());
+        auto const transparency = getValue<int>(transparent);
+        auto const clear = nanovg::nvgRGBA(0, 0, 0, 0);
+        auto const fillColour = state ? (transparency > 2 ? clear : fgCol) : (transparency > 1 ? clear : bgCol);
+        auto const outlineColour = transparency == 4 && locked ? clear : nvgColour(object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
 
-        auto radius = getValue<bool>(oval) ? getWidth() : getPlugDataLook(*this).getObjectCornerRadius();
-        if (!getValue<bool>(transparent)) {
-            auto const guiBounds = b.reduced(1);
-            auto const outerBounds = guiBounds.reduced(5);
-            auto const innerRectBounds = outerBounds.reduced(2.5);
-            bool spaceToShowRect = false;
-
-            if (b.getWidth() >= 25 && b.getHeight() >= 25) {
-                spaceToShowRect = true;
-                nanovg::nvgDrawRoundedRect(nvg, outerBounds.getX(), outerBounds.getY(), outerBounds.getWidth(), outerBounds.getHeight(), nvgColour(colours.guiObjectInternalOutlineColour), nvgColour(colours.guiObjectInternalOutlineColour), radius);
-                nanovg::nvgDrawRoundedRect(nvg, innerRectBounds.getX(), innerRectBounds.getY(), innerRectBounds.getWidth(), innerRectBounds.getHeight(), bgCol, bgCol, radius - 1.0f);
-            }
-
-            // Fill ellipse if bangState is true
-            if (state) {
-                auto const innerBounds = spaceToShowRect ? innerRectBounds.reduced(1) : guiBounds;
-                auto const cornerRadius = spaceToShowRect ? radius - 1.5f : radius - 1;
-                nanovg::nvgDrawRoundedRect(nvg, innerBounds.getX(), innerBounds.getY(), innerBounds.getWidth(), innerBounds.getHeight(), fgCol, fgCol, cornerRadius);
-            }
+        if (getValue<bool>(oval)) {
+            auto const e = b.reduced(0.5f);
+            nanovg::nvgBeginPath(nvg);
+            nanovg::nvgEllipse(nvg, e.getCentreX(), e.getCentreY(), e.getWidth() * 0.5f, e.getHeight() * 0.5f);
+            nanovg::nvgFillColor(nvg, fillColour);
+            nanovg::nvgFill(nvg);
+            nanovg::nvgStrokeColor(nvg, outlineColour);
+            nanovg::nvgStrokeWidth(nvg, 1.0f);
+            nanovg::nvgStroke(nvg);
+        } else {
+            nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), fillColour, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
         }
     }
 
@@ -381,8 +409,9 @@ public:
         }
         if (value.refersToSameSourceAs(transparent)) {
             if (auto button = ptr.get<t_fake_button>()) {
-                button->x_transparent = getValue<bool>(transparent);
+                button->x_transparent = std::clamp(getValue<int>(transparent) - 1, 0, 3);
             }
+            object->updateIolets();
             repaint();
         }
         if (value.refersToSameSourceAs(oval)) {
