@@ -390,7 +390,8 @@ void Instance::initialisePd(String& pdlua_version)
                                 break;
                             }
                         }
-                        if (!activeEditor || !patchToOpen.isValid())
+                        // Pd may have hidden the canvas while this show request was queued.
+                        if (auto canvas = patchToOpen.get<t_canvas>(); !activeEditor || !canvas || !canvas->gl_havewindow)
                             return;
 
                         for (auto const& patch : pd->patches) {
