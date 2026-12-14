@@ -42,8 +42,9 @@ def find_restore_and_coords(lines):
 def update_coords(lines, restore_x, restore_y, size_w, size_h):
     coords_pattern = re.compile(r'#X coords .+')
     coords_line = len(lines)-1
-    if coords_pattern.match(lines[coords_line]):
-        lines[coords_line] = f'#X coords 0 0 1 1 {size_w} {size_h} 1 {restore_x} {restore_y};\n'
+    if not coords_pattern.match(lines[coords_line]):
+        return False
+    lines[coords_line] = f'#X coords 0 0 1 1 {size_w} {size_h} 1 {restore_x} {restore_y};\n'
 
     goprect_pattern = re.compile(
         r'(#X obj \d+ \d+ else/message \\; \\\$0-\S+ readonly 0 .+? goprect )\d+ \d+ \d+ \d+(.*)',
@@ -60,6 +61,7 @@ def update_coords(lines, restore_x, restore_y, size_w, size_h):
         n = goprect_pattern2.match(line)
         if n:
             lines[i] = f'{n.group(1)}{int(n.group(2)) + 8} {int(n.group(3)) + 7} {int(n.group(4)) - 16} {int(n.group(5)) - 14}{n.group(6)}\n'
+    return True
 
 def process_patch(file_path, out_path):
     if "!" in  file_path:
@@ -71,8 +73,8 @@ def process_patch(file_path, out_path):
     if (file_path.endswith(".m~.pd") or file_path.endswith(".m.pd")) and "brane" not in file_path:
         lines[-1].rstrip()
         restore_x, restore_y, size_w, size_h = find_restore_and_coords(lines)
-        if restore_x is not None and size_w is not None:
-            update_coords(lines, restore_x, restore_y, size_w, size_h)
+        if restore_x is None or size_w is None or not update_coords(lines, restore_x, restore_y, size_w, size_h):
+            print(f"Warning: couldn't crop MERDA module {os.path.basename(file_path)}")
 
     with open(out_path, 'w', encoding='utf-8') as f:
         f.writelines(lines)
