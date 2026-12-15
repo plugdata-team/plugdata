@@ -381,11 +381,17 @@ jobs:
       ]
     if: always() && github.ref == 'refs/heads/develop'
     steps:
-      - name: Invalidate CloudFront Cache
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/workflows/cmake.yml
+
+      - name: Publish nightly manifest and invalidate CloudFront cache
         run: |
           aws configure set aws_access_key_id ${{ secrets.AWS_ACCESS_KEY }}
           aws configure set aws_secret_access_key ${{ secrets.AWS_SECRET_KEY }}
           aws configure set default.region eu-north-1
+          yq -o=json -I0 '[.jobs."linux-build".strategy.matrix.include[].name]' .github/workflows/cmake.yml > nightly.json
+          aws s3 cp nightly.json s3://plugdata-nightly/ --content-type application/json
           aws cloudfront create-invalidation \
             --distribution-id E3OV68BQRGDGE2 \
             --paths "/*"
