@@ -957,7 +957,6 @@ private:
                 { "vco", "#X obj 0 0 vco.m~" },
                 { "super osc", "#X obj 0 0 superosc.m~" },
                 { "lfo", "#X obj 0 0 lfo.m~" },
-                { "noise", "#X obj 0 0 noise.m~" },
                 { "plaits", "#X obj 0 0 plaits.m~" },
                 { "6 operator FM", "#X obj 0 0 pm6.m~" },
                 { "signal generator", "#X obj 0 0 sig.m~" },
@@ -988,7 +987,6 @@ private:
         { "Sequencers",
             {
                 { "sequencer", "#X obj 0 0 seq.m~" },
-                { "8-step sequencer", "#X obj 0 0 seq8.m" },
             } },
         { "Extra",
             {
