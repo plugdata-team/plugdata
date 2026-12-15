@@ -403,6 +403,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: release-package
+          merge-multiple: true
 
       - name: Upload combined package
         uses: actions/upload-artifact@v7
