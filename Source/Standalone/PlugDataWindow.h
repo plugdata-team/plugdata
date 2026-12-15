@@ -543,17 +543,11 @@ public:
                 processor->editorBeingDeleted(editor);
             }
 
-            if (openedEditors.size() == 1) {
-                editor->getTabComponent().closeAllTabs(true, nullptr, [this, editor, &openedEditors] {
-                    removeFromDesktop();
-                    openedEditors.removeObject(editor);
-                });
-            } else {
-                editor->getTabComponent().closeAllTabs(false, nullptr, [this, editor, &openedEditors] {
-                    removeFromDesktop();
-                    openedEditors.removeObject(editor);
-                });
-            }
+            editor->getTabComponent().closeAllTabs(openedEditors.size() == 1, nullptr, [this, editor, &openedEditors] {
+                editor->nvgSurface.detachContext(); // Wayland crashes on close if we don't detach OpenGL first
+                removeFromDesktop();
+                openedEditors.removeObject(editor);
+            });
         }
     }
 
