@@ -241,6 +241,14 @@ jobs:
             aws_arch: aarch64
             nanovg_gles: true
 
+          - name: Raspberry-Pi-OS-aarch64
+            runner: ubuntu-24.04-arm
+            os: debian:trixie
+            pacman: apt
+            aws_arch: aarch64
+            nanovg_gles: true
+            raspios: trixie
+
           - name: Fedora-44-aarch64
             runner: ubuntu-24.04-arm
             os: fedora:44
@@ -280,6 +288,15 @@ jobs:
           libXcursor-devel xz ccache python python3-pip
           jack-audio-connection-kit-devel unzip ninja-build
           fontconfig-devel libxkbcommon-devel wayland-devel libdecor-devel
+
+      - name: Add Raspberry Pi OS Repository
+        if: ${{ matrix.raspios }}
+        run: |
+          apt update && apt install -y curl ca-certificates
+          POOL=https://archive.raspberrypi.com/debian/pool/main/r/raspberrypi-archive-keyring
+          KEYRING=$(curl -fsSL $POOL/ | grep -o 'raspberrypi-archive-keyring_[^"]*_all\.deb' | sort -uV | tail -1)
+          curl -fsSLo /tmp/keyring.deb $POOL/$KEYRING && apt install -y /tmp/keyring.deb
+          echo "deb [signed-by=/usr/share/keyrings/raspberrypi-archive-keyring.pgp] https://archive.raspberrypi.com/debian/ ${{ matrix.raspios }} main" > /etc/apt/sources.list.d/raspi.list
 
       - name: Install Dependencies (apt)
         if: ${{ matrix.pacman == 'apt' }}
