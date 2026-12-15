@@ -319,23 +319,17 @@ elseif(APPLE)
             ]=])
         string(REPLACE "@SDK@" "${LUAJIT_IOS_SDK}" LUAJIT_IOS_SCRIPT "${LUAJIT_IOS_SCRIPT}")
         string(REPLACE "@TRIPLE@" "${LUAJIT_IOS_TRIPLE}" LUAJIT_IOS_SCRIPT "${LUAJIT_IOS_SCRIPT}")
-        set(LUAJIT_BUILD_COMMAND sh -c "${LUAJIT_IOS_SCRIPT}")
+        file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/luajit_ios_build.sh "${LUAJIT_IOS_SCRIPT}")
+        set(LUAJIT_BUILD_COMMAND sh ${CMAKE_CURRENT_BINARY_DIR}/luajit_ios_build.sh)
     else()
-        set(LUAJIT_BUILD_COMMAND
-            sh -c
-            [=[
-                cd src &&
-                make clean MACOSX_DEPLOYMENT_TARGET=10.15 &&
-                make MACOSX_DEPLOYMENT_TARGET=10.15 BUILDMODE=static \
-                    CFLAGS="-arch x86_64" LDFLAGS="-arch x86_64" TARGET_FLAGS="-arch x86_64" &&
-                cp libluajit.a libluajit-x86_64.a &&
-                make clean MACOSX_DEPLOYMENT_TARGET=11.0 &&
-                make MACOSX_DEPLOYMENT_TARGET=11.0 BUILDMODE=static \
-                    CFLAGS="-arch arm64" LDFLAGS="-arch arm64" TARGET_FLAGS="-arch arm64" &&
-                cp libluajit.a libluajit-arm64.a &&
-                lipo -create libluajit-x86_64.a libluajit-arm64.a -output libluajit.a
-            ]=]
-        )
+        set(LUAJIT_BUILD_COMMAND sh -c "cd src && \
+make clean MACOSX_DEPLOYMENT_TARGET=10.15 && \
+make MACOSX_DEPLOYMENT_TARGET=10.15 BUILDMODE=static CFLAGS=\"-arch x86_64\" LDFLAGS=\"-arch x86_64\" TARGET_FLAGS=\"-arch x86_64\" && \
+cp libluajit.a libluajit-x86_64.a && \
+make clean MACOSX_DEPLOYMENT_TARGET=11.0 && \
+make MACOSX_DEPLOYMENT_TARGET=11.0 BUILDMODE=static CFLAGS=\"-arch arm64\" LDFLAGS=\"-arch arm64\" TARGET_FLAGS=\"-arch arm64\" && \
+cp libluajit.a libluajit-arm64.a && \
+lipo -create libluajit-x86_64.a libluajit-arm64.a -output libluajit.a")
     endif()
     if("${CMAKE_SYSTEM_NAME}" MATCHES "iOS")
         set(LUAJIT_LIBS ${LUAJIT_SOURCE_DIR}/src/libluajit.a)
