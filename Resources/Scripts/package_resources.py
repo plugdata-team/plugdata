@@ -332,7 +332,8 @@ inline juce::File getResourceFile() {{
         return appBundleFile.createInputStream() != nullptr ? appBundleFile : sharedFile;
     }}();
     return resourceFile;
-#elif JUCE_MAC
+#else
+#if JUCE_MAC
     // Inside a .lproj folder, because codesign seals files in there as optional (see package-macOS.sh)
     if (juce::PluginHostType::getPluginLoadedAs() != juce::AudioProcessor::wrapperType_LV2)
         return juce::File::getSpecialLocation(juce::File::currentExecutableFile)
@@ -344,6 +345,7 @@ inline juce::File getResourceFile() {{
         .getParentDirectory()
         .getChildFile("plugdata-resources.bin");
     return resourceFile;
+#endif
 }}
 
 inline std::vector<char> getResource(Resource resource) {{
