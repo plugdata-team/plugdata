@@ -339,6 +339,12 @@ class WelcomePanel final : public Component
             resized();
         }
 
+        void setSilhouette(WelcomePanel::PatchSilhouette const& silhouette)
+        {
+            patchSilhouette = silhouette;
+            repaint();
+        }
+
         WelcomePanelTile(WelcomePanel& welcomePanel, File const& patchFile, int64 lastOpenTime, WelcomePanel::PatchSilhouette const& silhouette, bool const favourited, File const& thumbnail)
             : isFavourited(favourited)
             , parent(welcomePanel)
@@ -878,7 +884,7 @@ public:
 
     void buildRecentTiles()
     {
-        OfflineObjectRenderer::GraphSizes graphSizes;
+        silhouetteLoader.removeAllJobs(false, 0);
         auto& recentlyOpenedTree = SettingsFile::getInstance()->getProperty<VarArray>("recently_opened");
         for (int i = recentlyOpenedTree.size() - 1; i >= 0; i--) {
             auto& subTree = recentlyOpenedTree.getReference(i);
@@ -905,28 +911,37 @@ public:
             }
 
             PatchSilhouette silhouette;
-            if (patchFile.existsAsFile() && thumbnailImage == File()) {
-                auto cachedSilhouette = patchSilhouetteCache.find(patchFile.getFullPathName());
-                if (cachedSilhouette != patchSilhouetteCache.end()) {
-                    silhouette = cachedSilhouette->second;
-                } else {
-#if JUCE_IOS
-                    // Recover file permission bookmark from valuetree if possible
-                    auto url = URL(patchFile);
-                    auto bookmarkData = subTree.getProperty("bookmark", "").toString();
-                    std::unique_ptr<InputStream> scopedStream;
-                    if (bookmarkData.isNotEmpty()) {
-                        url.setBookmarkData(bookmarkData);
-                        scopedStream = url.createInputStream(URL::InputStreamOptions(URL::ParameterHandling::inAddress));
-                    }
-#endif
-                    silhouette = OfflineObjectRenderer::getObjectBoundsForPatch(patchFile.loadFileAsString(), 1000, &graphSizes);
-                    patchSilhouetteCache[patchFile.getFullPathName()] = silhouette;
-                }
-            }
+            bool const needsSilhouette = patchFile.existsAsFile() && thumbnailImage == File();
+            auto const cachedSilhouette = patchSilhouetteCache.find(patchFile.getFullPathName());
+            if (needsSilhouette && cachedSilhouette != patchSilhouetteCache.end())
+                silhouette = cachedSilhouette->second;
+
             auto patch = File(subTree.getProperty("path", ""));
             auto time = static_cast<int64>(subTree.getProperty("time", ""));
             auto* tile = recentlyOpenedTiles.add(new WelcomePanelTile(*this, patch, time, silhouette, favourited, thumbnailImage));
+
+            if (needsSilhouette && cachedSilhouette == patchSilhouetteCache.end()) {
+                std::shared_ptr<InputStream> scopedStream;
+#if JUCE_IOS
+                // Recover file permission bookmark from valuetree if possible
+                auto url = URL(patchFile);
+                auto bookmarkData = subTree.getProperty("bookmark", "").toString();
+                if (bookmarkData.isNotEmpty()) {
+                    url.setBookmarkData(bookmarkData);
+                    scopedStream = url.createInputStream(URL::InputStreamOptions(URL::ParameterHandling::inAddress));
+                }
+#endif
+                // Reading can block for a long time on cloud-synced files
+                silhouetteLoader.addJob([this, patchFile, scopedStream, tile = SafePointer(tile)] {
+                    auto silhouette = OfflineObjectRenderer::getObjectBoundsForPatch(patchFile.loadFileAsString(), 1000);
+                    MessageManager::callAsync([this, patchFile, silhouette, tile] {
+                        if (!tile)
+                            return;
+                        patchSilhouetteCache[patchFile.getFullPathName()] = silhouette;
+                        tile->setSilhouette(silhouette);
+                    });
+                });
+            }
 
             tile->onClick = [this, patchFile, subTree]() mutable {
                 auto patchURL = URL(patchFile);
@@ -1110,6 +1125,7 @@ public:
     Tab currentTab = Home;
 
     UnorderedMap<String, PatchSilhouette> patchSilhouetteCache;
+    ThreadPool silhouetteLoader = ThreadPool(2);
 
     NVGImage tileBackingImage;
     NVGImage hoveredTileBackingImage;

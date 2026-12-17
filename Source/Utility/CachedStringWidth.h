@@ -12,13 +12,15 @@ struct CachedStringWidth {
     static float calculateSingleLineWidth(String const& singleLine)
     {
         auto const stringHash = hash(singleLine);
-
-        if (auto const cacheHit = stringWidthCache.find(stringHash); cacheHit != stringWidthCache.end())
-            return cacheHit->second;
+        {
+            std::lock_guard lock(cacheMutex);
+            if (auto const cacheHit = stringWidthCache.find(stringHash); cacheHit != stringWidthCache.end())
+                return cacheHit->second;
+        }
 
         auto const stringWidth = Fonts::getStringWidth(singleLine, FontSize);
+        std::lock_guard lock(cacheMutex);
         stringWidthCache[stringHash] = stringWidth;
-
         return stringWidth;
     }
 
@@ -34,10 +36,12 @@ struct CachedStringWidth {
 
     static void clearCache()
     {
+        std::lock_guard lock(cacheMutex);
         stringWidthCache.clear();
     }
 
     static inline auto stringWidthCache = UnorderedMap<hash32, float>();
+    static inline std::mutex cacheMutex;
 };
 
 struct CachedFontStringWidth final : public DeletedAtShutdown {

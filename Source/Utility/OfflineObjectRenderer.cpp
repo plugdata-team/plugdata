@@ -274,7 +274,7 @@ SmallArray<Rectangle<int>> OfflineObjectRenderer::getObjectBoundsForPatch(String
                 if (text.contains(", f")) {
                     bounds = bounds.withWidth(text.fromFirstOccurrenceOf("f", false, false).getIntValue() * 8 + 11);
                 } else {
-                    bounds = bounds.withWidth(jmax(7.0f, CachedStringWidth<15>::calculateSingleLineWidth(text)) + 11);
+                    bounds = bounds.withWidth(jmax(7.0f, CachedStringWidth<15>::calculateSingleLineWidth(text.substring(0, 60))) + 11);
                 }
             }
 
