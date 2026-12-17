@@ -2,7 +2,7 @@
   "title": [
     "bl.imp~"
   ],
-  "description": "bandlimited two-sided impulse oscillator",
+  "description": "bandlimited impulse oscillator",
   "origin": "ELSE",
   "categories": [
     "Signal Generators"
@@ -23,7 +23,7 @@
       "messages": [
         {
           "type": "signals",
-          "description": "two sided impulse signal"
+          "description": "impulse signal"
         }
       ],
       "repeat": false

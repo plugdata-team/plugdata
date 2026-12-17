@@ -11,7 +11,7 @@
     {
       "messages": [
         {
-          "type": "float/signals",
+          "type": "list/signals",
           "description": "frequency in Hz"
         }
       ],
@@ -67,6 +67,10 @@
     {
       "name": "-soft",
       "description": "sets to soft sync mode (default hard)"
+    },
+    {
+      "name": "-mc <list>",
+      "description": "sets multichannel output with a list of frequencies"
     }
   ],
   "methods": [
@@ -77,6 +81,10 @@
     {
       "type": "soft <float>",
       "description": "nonzero sets to soft sync mode"
+    },
+    {
+      "type": "set <float, float>",
+      "description": "<channel, freq> sets a single frequency channel"
     }
   ],
   "body": "[bl.saw2~] is a sawtooth oscillator like [else/saw2~], but it is bandlimited."

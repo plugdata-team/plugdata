@@ -21,7 +21,7 @@
       "messages": [
         {
           "type": "float/signals",
-          "description": "pulse width (from 0 to 1)"
+          "description": "width (from 0 to 1)"
         }
       ],
       "repeat": false
@@ -101,5 +101,5 @@
       "description": "<channel, freq> sets a single frequency channel"
     }
   ],
-  "body": "[bl.vsaw~] is a variable sawtooth waveform oscillator that also becomes a triangular osccilator just like [else/vsaw~], but it is bandlimited."
+  "body": "[bl.vsaw~] is a variable sawtooth waveform oscillator that also becomes a triangular oscillator just like [else/vsaw~], but it is bandlimited."
 }
