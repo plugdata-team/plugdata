@@ -533,57 +533,31 @@ void Instance::initialisePd(String& pdlua_version)
                 title = SmallString(atom_getsymbol(argv + 3)->s_name);
             }
 
-            auto save = [title, inst = static_cast<Instance*>(instance)](String text, uint64_t const ptr) {
+            bool const isElseEditor = hash(name) == hash("else_editor_open");
+            auto save = [isElseEditor, inst = static_cast<Instance*>(instance)](String text, uint64_t const ptr) {
                 inst->lockAudioThread();
                 pd_typedmess(reinterpret_cast<t_pd*>(ptr), gensym("clear"), 0, nullptr);
 
-                // remove repeating spaces
-                text = text.replace("\r\n", "\n");
-                text = text.replace("\r", "\n");
-                text = text.replace("\n ", "\n");
-                text = text.replace(";\n", ";");
-                text = text.replace("\n;", ";");
-                text = text.replace(" ;", ";");
-                text = text.replace("; ", ";");
-                text = text.replace(",", " , ");
-                text = text.replaceCharacters("\n", " ");
+                // ELSE turns "_tab_" back into a tab, so that indentation survives
+                if (isElseEditor)
+                    text = text.replace("\t", " _tab_ ");
 
-                while (text.contains("  ")) {
-                    text = text.replace("  ", " ");
-                }
-                text = text.trimStart();
-                auto lines = StringArray::fromTokens(text, ";", "\"");
+                auto* parsed = binbuf_new();
+                binbuf_text(parsed, text.toRawUTF8(), text.getNumBytesAsUTF8());
 
-                int count = 0;
-                for (auto const& line : lines) {
-                    count++;
-                    auto words = StringArray::fromTokens(line, " ", "\"");
-
-                    auto atoms = SmallArray<t_atom>();
-                    atoms.reserve(words.size() + 1);
-
-                    for (auto const& word : words) {
-                        atoms.emplace_back();
-                        // check if string is a valid number
-                        auto charptr = word.getCharPointer();
-                        auto ptr = charptr;
-                        CharacterFunctions::readDoubleValue(ptr); // Removes double value from char*
-                        if (*charptr == ',') {
-                            SETCOMMA(&atoms.back());
-                        } else if (ptr - charptr == word.getNumBytesAsUTF8() && ptr - charptr != 0) {
-                            SETFLOAT(&atoms.back(), word.getFloatValue());
-                        } else {
-                            SETSYMBOL(&atoms.back(), inst->generateSymbol(word));
-                        }
+                // These objects store the atoms as they are, but can't store dollar arguments
+                auto* atoms = binbuf_getvec(parsed);
+                for (int i = 0; i < binbuf_getnatom(parsed); i++) {
+                    if (atoms[i].a_type == A_DOLLSYM) {
+                        atoms[i].a_type = A_SYMBOL;
+                    } else if (atoms[i].a_type == A_DOLLAR) {
+                        char buf[MAXPDSTRING];
+                        atom_string(&atoms[i], buf, MAXPDSTRING);
+                        SETSYMBOL(&atoms[i], gensym(buf));
                     }
-
-                    if (count != lines.size()) {
-                        atoms.emplace_back();
-                        SETSEMI(&atoms.back());
-                    }
-
-                    pd_typedmess(reinterpret_cast<t_pd*>(ptr), gensym("addline"), atoms.size(), atoms.data());
                 }
+                pd_typedmess(reinterpret_cast<t_pd*>(ptr), gensym("addline"), binbuf_getnatom(parsed), atoms);
+                binbuf_free(parsed);
 
                 pd_typedmess(reinterpret_cast<t_pd*>(ptr), inst->generateSymbol("end"), 0, nullptr);
                 inst->unlockAudioThread();
@@ -635,53 +609,15 @@ void Instance::initialisePd(String& pdlua_version)
                 inst->lockAudioThread();
                 pd_typedmess(reinterpret_cast<t_pd*>(ptr), gensym("clear"), 0, nullptr);
 
-                // remove repeating spaces
-                text = text.replace("\r\n", "\n");
-                text = text.replace("\r", "\n");
-                text = text.replace("\n ", "\n");
-                text = text.replace(";\n", ";");
-                text = text.replace("\n;", ";");
-                text = text.replace(" ;", ";");
-                text = text.replace("; ", ";");
-                text = text.replace(",", " , ");
-                text = text.replaceCharacters("\n", " ");
+                auto* parsed = binbuf_new();
+                binbuf_text(parsed, text.toRawUTF8(), text.getNumBytesAsUTF8());
 
-                while (text.contains("  ")) {
-                    text = text.replace("  ", " ");
-                }
-                text = text.trimStart();
-                auto lines = StringArray::fromTokens(text, ";", "\"");
-
-                int count = 0;
-                for (auto const& line : lines) {
-                    count++;
-                    auto words = StringArray::fromTokens(line, " ", "\"");
-
-                    auto atoms = SmallArray<t_atom>();
-                    atoms.reserve(words.size() + 1);
-
-                    for (auto const& word : words) {
-                        atoms.emplace_back();
-                        // check if string is a valid number
-                        auto charptr = word.getCharPointer();
-                        auto ptr = charptr;
-                        CharacterFunctions::readDoubleValue(ptr); // Removes double value from char*
-                        if (*charptr == ',') {
-                            SETCOMMA(&atoms.back());
-                        } else if (ptr - charptr == word.getNumBytesAsUTF8() && ptr - charptr != 0) {
-                            SETFLOAT(&atoms.back(), word.getFloatValue());
-                        } else {
-                            SETSYMBOL(&atoms.back(), inst->generateSymbol(word));
-                        }
-                    }
-
-                    if (count != lines.size()) {
-                        atoms.emplace_back();
-                        SETSEMI(&atoms.back());
-                    }
-
-                    pd_typedmess(reinterpret_cast<t_pd*>(ptr), gensym("addline"), atoms.size(), atoms.data());
-                }
+                // "addline" parses symbols again, so convert to the escaped form that patch files use
+                auto* escaped = binbuf_new();
+                binbuf_addbinbuf(escaped, parsed);
+                pd_typedmess(reinterpret_cast<t_pd*>(ptr), gensym("addline"), binbuf_getnatom(escaped), binbuf_getvec(escaped));
+                binbuf_free(parsed);
+                binbuf_free(escaped);
 
                 pd_typedmess(reinterpret_cast<t_pd*>(ptr), inst->generateSymbol("notify"), 0, nullptr);
                 inst->unlockAudioThread();
@@ -720,10 +656,7 @@ void Instance::initialisePd(String& pdlua_version)
             int length = 0;
             binbuf_gettext(b, &text, &length);
             if (text) {
-                auto editorText = String::fromUTF8(text, length);
-                editorText = editorText.replace("; ", ";\n");
-                editorText = editorText.replace("\n\n", "\n");
-                static_cast<Instance*>(instance)->addTextToTextEditor(ptr, editorText);
+                static_cast<Instance*>(instance)->addTextToTextEditor(ptr, String::fromUTF8(text, length));
             }
 
             freebytes(text, length);
