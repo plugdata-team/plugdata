@@ -1440,7 +1440,7 @@ void Object::openNewObjectEditor()
         editor->grabKeyboardFocus();
 
         editor->onFocusLost = [this, editor] {
-            cnv->suggestor->checkEditorFocusLoss(editor);
+            cnv->suggestor->checkEditorFocusLoss(this, editor);
         };
 
         cnv->showSuggestions(this, editor);

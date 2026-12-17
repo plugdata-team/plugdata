@@ -179,7 +179,7 @@ struct TextObjectHelper {
         return text;
     }
 
-    static TextEditor* createTextEditor(Object const* object, Font const& f)
+    static TextEditor* createTextEditor(Object* object, Font const& f, String const& text)
     {
         auto* editor = new TextEditor;
         editor->applyFontToAllText(f);
@@ -197,6 +197,13 @@ struct TextObjectHelper {
         editor->setScrollToShowCursor(false);
         editor->setJustification(Justification::centredLeft);
         editor->getProperties().set("NoOutline", true);
+        editor->setText(text, false);
+        editor->onEscapeKey = [editor, object, text] {
+            auto* target = object; // closing the editor destroys this lambda
+            editor->setText(text, false);
+            target->cnv->grabKeyboardFocus();
+            target->updateBounds();
+        };
 
         return editor;
     }
@@ -541,10 +548,9 @@ public:
     void showEditor() override
     {
         if (editor == nullptr) {
-            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont().withHeight(15)));
+            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont().withHeight(15), objectText));
             editor->setBorder(border);
             editor->setBounds(getLocalBounds());
-            editor->setText(objectText, false);
             editor->addListener(this);
             editor->addKeyListener(this);
             editor->selectAll();
@@ -553,7 +559,7 @@ public:
             editor->grabKeyboardFocus();
 
             editor->onFocusLost = [this] {
-                cnv->suggestor->checkEditorFocusLoss(editor.get());
+                cnv->suggestor->checkEditorFocusLoss(object, editor.get());
             };
 
             cnv->showSuggestions(object, editor.get());

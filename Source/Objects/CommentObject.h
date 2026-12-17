@@ -101,12 +101,11 @@ public:
     void showEditor() override
     {
         if (editor == nullptr) {
-            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont().withHeight(14.5).withHorizontalScale(calculateHorizontalScale())));
+            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont().withHeight(14.5).withHorizontalScale(calculateHorizontalScale()), objectText));
             editor->setColour(TextEditor::textColourId, getThemeColours().commentTextColour);
 
             editor->setBorder(border);
             editor->setBounds(getLocalBounds().withTrimmedRight(-4));
-            editor->setText(objectText, false);
             editor->addListener(this);
             editor->addKeyListener(this);
             editor->selectAll();

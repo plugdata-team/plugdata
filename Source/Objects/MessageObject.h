@@ -221,10 +221,9 @@ public:
     void showEditor() override
     {
         if (editor == nullptr) {
-            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont().withHeight(15)));
+            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont().withHeight(15), objectText));
             editor->setBorder(border);
             editor->setBounds(getLocalBounds());
-            editor->setText(objectText, false);
             editor->addListener(this);
             editor->addKeyListener(this);
             editor->selectAll();
@@ -236,7 +235,7 @@ public:
             cnv->showSuggestions(object, editor.get());
 
             editor->onFocusLost = [this] {
-                cnv->suggestor->checkEditorFocusLoss(editor.get());
+                cnv->suggestor->checkEditorFocusLoss(object, editor.get());
             };
 
             object->updateBounds();

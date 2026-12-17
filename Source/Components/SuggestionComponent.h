@@ -947,7 +947,7 @@ public:
         return layoutMode == LayoutMode::ListWithDetail || layoutMode == LayoutMode::DetailOnly;
     }
 
-    void checkEditorFocusLoss(TextEditor* editor) const
+    void checkEditorFocusLoss(Object* object, TextEditor* editor) const
     {
         bool shouldKeepFocus = false;
         if (Component::getCurrentlyFocusedComponent() == editor || hasKeyboardFocus(true))
@@ -964,8 +964,8 @@ public:
 
         if(shouldKeepFocus)
             grabEditorFocus();
-        else if(currentObject)
-            currentObject->hideEditor();
+        else
+            object->hideEditor();
     }
 
 private:

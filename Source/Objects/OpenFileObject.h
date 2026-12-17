@@ -28,7 +28,7 @@ public:
     void showEditor() override
     {
         if (editor == nullptr) {
-            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont().withHeight(15)));
+            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont().withHeight(15), objectText));
 
             auto const font = editor->getFont();
             auto const textWidth = Fonts::getStringWidth(objectText, font) + 20;
@@ -39,7 +39,6 @@ public:
             object->setSize(textWidth + Object::doubleMargin, getHeight() + Object::doubleMargin);
             setSize(textWidth, getHeight());
 
-            editor->setText(objectText, false);
             editor->addListener(this);
             editor->selectAll();
 

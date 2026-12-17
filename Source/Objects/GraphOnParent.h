@@ -347,10 +347,9 @@ public:
     void showEditor() override
     {
         if (!getValue<bool>(hideNameAndArgs) && editor == nullptr) {
-            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont().withHeight(13)));
+            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont().withHeight(13), getText().toString()));
             editor->setBorder(BorderSize<int>(2, 5, 2, 1));
             editor->setBounds(getLocalBounds().removeFromTop(18));
-            editor->setText(getText().toString(), false);
             editor->selectAll();
 
             addAndMakeVisible(editor.get());
@@ -360,7 +359,7 @@ public:
                 cnv->grabKeyboardFocus();
             };
             editor->onFocusLost = [this] {
-                cnv->suggestor->checkEditorFocusLoss(editor.get());
+                cnv->suggestor->checkEditorFocusLoss(object, editor.get());
             };
 
             cnv->showSuggestions(object, editor.get());
