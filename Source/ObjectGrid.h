@@ -17,8 +17,9 @@ public:
 
     explicit ObjectGrid(Canvas* cnv);
 
-    Point<int> performResize(Object* toDrag, Point<int> dragOffset, Rectangle<int> newResizeBounds);
-    Point<int> performMove(Object* toDrag, Point<int> dragOffset);
+    Point<int> performResize(Object const* toDrag, Point<int> dragOffset, Rectangle<int> newResizeBounds);
+    Point<int> performMove(Object const* toDrag, Point<int> dragOffset);
+    Point<int> performKeyMove(Object* toMove, Point<int> move);
 
     void positionNewObject(Object* newObject, Point<int> mousePosition);
 

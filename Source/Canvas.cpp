@@ -1552,19 +1552,41 @@ bool Canvas::keyPressed(KeyPress const& key)
 
     int const keycode = key.getKeyCode();
 
-    auto moveSelection = [this](int const x, int const y) {
+    auto moveSelection = [this](Point<int> move) {
         auto objects = getSelectionOfType<Object>();
         if (objects.empty())
             return false;
 
+        auto const step = std::abs(move.x + move.y);
+        auto const direction = move / step;
+
+        Object* leadingObject = nullptr;
+        Rectangle<int> selectionBounds;
         SmallArray<t_gobj*> pdObjects;
-        for (auto const* object : objects) {
+        for (auto* object : objects) {
+            selectionBounds = selectionBounds.getUnion(object->getBounds());
             if (auto* ptr = object->getPointer()) {
                 pdObjects.add(ptr);
+                if (!leadingObject || object->getPosition().getDotProduct(direction) > leadingObject->getPosition().getDotProduct(direction))
+                    leadingObject = object;
             }
         }
 
-        patch.moveObjects(pdObjects, x, y);
+        // After stopping at an alignment, the next move returns to the original step grid
+        auto const gridSize = objectGrid.gridSize;
+        if (selectionBounds != arrowMoveBounds || step < gridSize)
+            arrowMoveOffset = { };
+        auto const offset = roundToInt(arrowMoveOffset.getDotProduct(direction));
+        move -= direction * (((offset % gridSize) + gridSize) % gridSize);
+
+        if (leadingObject)
+            move = objectGrid.performKeyMove(leadingObject, move);
+
+        arrowMoveOffset += move;
+        patch.moveObjects(pdObjects, move.x, move.y);
+
+        if (dragState.wasDuplicated)
+            dragState.duplicateOffset = (dragState.duplicateOffset == dragState.lastDuplicateOffset ? Point<int>() : dragState.duplicateOffset) + move;
 
         // Update object bounds and store the total bounds of the selection
         auto totalBounds = Rectangle<int>();
@@ -1572,6 +1594,7 @@ bool Canvas::keyPressed(KeyPress const& key)
             object->updateBounds();
             totalBounds = totalBounds.getUnion(object->getBounds());
         }
+        arrowMoveBounds = totalBounds;
 
         auto const scale = ::getValue<float>(zoomScale);
         constexpr auto viewportPadding = 10;
@@ -1580,12 +1603,12 @@ bool Canvas::keyPressed(KeyPress const& key)
         auto viewY = viewport->getViewPositionY() / scale;
         auto const viewWidth = (viewport->getWidth() - viewportPadding) / scale;
         auto const viewHeight = (viewport->getHeight() - viewportPadding) / scale;
-        if (x < 0 && totalBounds.getX() < viewX) {
+        if (move.x < 0 && totalBounds.getX() < viewX) {
             viewX = totalBounds.getX();
         } else if (totalBounds.getRight() > viewX + viewWidth) {
             viewX = totalBounds.getRight() - viewWidth;
         }
-        if (y < 0 && totalBounds.getY() < viewY) {
+        if (move.y < 0 && totalBounds.getY() < viewY) {
             viewY = totalBounds.getY();
         } else if (totalBounds.getBottom() > viewY + viewHeight) {
             viewY = totalBounds.getBottom() - viewHeight;
@@ -1609,19 +1632,19 @@ bool Canvas::keyPressed(KeyPress const& key)
     }
 
     if (keycode == KeyPress::leftKey) {
-        moveSelection(-moveDistance, 0);
+        moveSelection({ -moveDistance, 0 });
         return false;
     }
     if (keycode == KeyPress::rightKey) {
-        moveSelection(moveDistance, 0);
+        moveSelection({ moveDistance, 0 });
         return false;
     }
     if (keycode == KeyPress::upKey) {
-        moveSelection(0, -moveDistance);
+        moveSelection({ 0, -moveDistance });
         return false;
     }
     if (keycode == KeyPress::downKey) {
-        moveSelection(0, moveDistance);
+        moveSelection({ 0, moveDistance });
         return false;
     }
     if (keycode == KeyPress::tabKey) {

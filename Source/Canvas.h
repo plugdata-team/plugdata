@@ -249,6 +249,8 @@ public:
     Value zoomScale;
 
     ObjectGrid objectGrid = ObjectGrid(this);
+    Point<int> arrowMoveOffset;
+    Rectangle<int> arrowMoveBounds;
 
     int lastObjectGridSize = -1;
 

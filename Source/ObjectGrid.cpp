@@ -109,7 +109,7 @@ void ObjectGrid::settingsChanged(String const& name, var const& value)
     }
 }
 
-Point<int> ObjectGrid::performMove(Object* toDrag, Point<int> dragOffset)
+Point<int> ObjectGrid::performMove(Object const* toDrag, Point<int> dragOffset)
 {
     if (ModifierKeys::getCurrentModifiers().isShiftDown() || gridType == 0 || !gridEnabled) {
         clearIndicators(true);
@@ -239,7 +239,27 @@ Point<int> ObjectGrid::performMove(Object* toDrag, Point<int> dragOffset)
     return dragOffset;
 }
 
-Point<int> ObjectGrid::performResize(Object* toDrag, Point<int> dragOffset, Rectangle<int> newResizeBounds)
+// Returns the move up to the first alignment along the way, if there is one
+Point<int> ObjectGrid::performKeyMove(Object* toMove, Point<int> const move)
+{
+    auto const distance = std::abs(move.x + move.y);
+    auto const direction = move / distance;
+    toMove->originalBounds = toMove->getBounds();
+
+    ScopedValueSetter typeSetter(gridType, gridType & ~1);
+    ScopedValueSetter objectToleranceSetter(objectTolerance, 2);
+    ScopedValueSetter connectionToleranceSetter(connectionTolerance, 2);
+    for (int i = 0; i < distance; i++) {
+        auto const snapped = roundToInt(performMove(toMove, direction * i).getDotProduct(direction));
+        if (snapped != i && snapped > 0 && snapped <= distance) {
+            clearIndicators(false);
+            return direction * snapped;
+        }
+    }
+    return move;
+}
+
+Point<int> ObjectGrid::performResize(Object const* toDrag, Point<int> dragOffset, Rectangle<int> newResizeBounds)
 {
     if (ModifierKeys::getCurrentModifiers().isShiftDown() || gridType == 0 || !gridEnabled) {
         clearIndicators(true);
