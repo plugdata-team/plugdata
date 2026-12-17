@@ -1552,7 +1552,7 @@ bool Canvas::keyPressed(KeyPress const& key)
 
     int const keycode = key.getKeyCode();
 
-    auto moveSelection = [this](Point<int> move) {
+    auto moveSelection = [this](Point<int> move, bool autorepeat) {
         auto objects = getSelectionOfType<Object>();
         if (objects.empty())
             return false;
@@ -1579,7 +1579,7 @@ bool Canvas::keyPressed(KeyPress const& key)
         auto const offset = roundToInt(arrowMoveOffset.getDotProduct(direction));
         move -= direction * (((offset % gridSize) + gridSize) % gridSize);
 
-        if (leadingObject)
+        if (!autorepeat && leadingObject)
             move = objectGrid.performKeyMove(leadingObject, move);
 
         arrowMoveOffset += move;
@@ -1632,19 +1632,19 @@ bool Canvas::keyPressed(KeyPress const& key)
     }
 
     if (keycode == KeyPress::leftKey) {
-        moveSelection({ -moveDistance, 0 });
+        moveSelection({ -moveDistance, 0 }, key.isAutoRepeat());
         return false;
     }
     if (keycode == KeyPress::rightKey) {
-        moveSelection({ moveDistance, 0 });
+        moveSelection({ moveDistance, 0 }, key.isAutoRepeat());
         return false;
     }
     if (keycode == KeyPress::upKey) {
-        moveSelection({ 0, -moveDistance });
+        moveSelection({ 0, -moveDistance }, key.isAutoRepeat());
         return false;
     }
     if (keycode == KeyPress::downKey) {
-        moveSelection({ 0, moveDistance });
+        moveSelection({ 0, moveDistance }, key.isAutoRepeat());
         return false;
     }
     if (keycode == KeyPress::tabKey) {
