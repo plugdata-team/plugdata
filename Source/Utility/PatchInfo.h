@@ -118,7 +118,7 @@ public:
 
     bool updateAvailable() const
     {
-        if (!isPatchInstalled())
+        if (!isPatchArchive() || !isPatchInstalled())
             return false;
 
         for (auto& patch : installedPatches)
