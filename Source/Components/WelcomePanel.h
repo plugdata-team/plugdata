@@ -1042,39 +1042,33 @@ public:
                 continue;
 
             if (OSUtils::isDirectoryFast(file.getFullPathName())) {
+                // Only patches with a title can be versions of each other
+                auto key = hash(file.getFullPathName());
+                var json;
                 auto const metaFile = file.getChildFile("meta.json");
-                auto metaFileExists = metaFile.existsAsFile();
-                String author;
-                String title;
                 if (metaFile.existsAsFile()) {
-                    auto const json = JSON::fromString(metaFile.loadFileAsString());
-                    if (!json.isVoid()) {
-                        author = json["Author"].toString();
-                        title = json["Title"].toString();
-                        if (json.hasProperty("Patch")) {
-                            auto patchName = json["Patch"].toString();
-                            auto patchFile = file.getChildFile(patchName);
-                            if (patchFile.existsAsFile()) {
-                                allPatches.add({ patchFile, hash(title + author), json });
-                                continue;
-                            }
+                    json = JSON::fromString(metaFile.loadFileAsString());
+                    auto const title = json["Title"].toString();
+                    if (title.isNotEmpty())
+                        key = hash(title + json["Author"].toString());
+                    if (json.hasProperty("Patch")) {
+                        auto patchName = json["Patch"].toString();
+                        auto patchFile = file.getChildFile(patchName);
+                        if (patchFile.existsAsFile()) {
+                            allPatches.add({ patchFile, key, json });
+                            continue;
                         }
-                    } else {
-                        metaFileExists = false;
                     }
                 }
                 for (auto& subfile : OSUtils::iterateDirectory(file, false, false)) {
                     if (subfile.hasFileExtension("pd")) {
-                        if (!metaFileExists) {
-                            title = subfile.getFileNameWithoutExtension();
-                        }
-                        allPatches.add({ subfile, hash(title + author), var() });
+                        allPatches.add({ subfile, key, json });
                         break;
                     }
                 }
             } else {
                 if (file.hasFileExtension("pd")) {
-                    allPatches.add({ file, 0, var() });
+                    allPatches.add({ file, hash(file.getFullPathName()), var() });
                 }
             }
         }
