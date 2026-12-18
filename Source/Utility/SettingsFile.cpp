@@ -225,6 +225,8 @@ SettingsFile* SettingsFile::initialise()
     // This is expected behaviour for first run / deleting plugdata folder
     // No need to alert the user to this
     if (!settingsFile.existsAsFile() && !oldSettingsFile.existsAsFile()) {
+        settingsFile.getParentDirectory().createDirectory(); // Make sure the plugdata folder exists
+
         for (auto& [name, var] : defaultSettings) {
             settings[name] = var.clone();
         }
