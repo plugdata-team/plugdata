@@ -994,5 +994,5 @@ private:
             } }
     };
 
-    static constexpr int paletteVersion = 2;
+    static constexpr int paletteVersion = 3;
 };
