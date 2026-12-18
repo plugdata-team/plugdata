@@ -73,7 +73,11 @@ public:
 
     void timerCallback() override
     {
-#if JUCE_WINDOWS || JUCE_LINUX || JUCE_BSD
+#if JUCE_LINUX || JUCE_BSD
+        // Cover the whole window, including the shadow around it. On Wayland, a drag that starts in a callout
+        // ends when the mouse reaches a part of the window that we don't cover
+        setBounds(target->getTopLevelComponent()->getScreenBounds() / getApproximateScaleFactorForComponent(target));
+#elif JUCE_WINDOWS
         setBounds(target->getScreenBounds() / getApproximateScaleFactorForComponent(target));
 #else
         setBounds(target->getScreenBounds());
@@ -608,7 +612,9 @@ CallOutBox& PluginEditor::showCalloutBox(std::unique_ptr<Component> content, Rec
         calloutArea->addToDesktop(ComponentPeer::windowIsTemporary, OSUtils::getDesktopParentPeer(this));
         calloutArea->toFront(true);
         auto const bounds = calloutArea->getLocalArea(nullptr, screenBounds);
-        return CallOutBox::launchAsynchronously(std::move(content), bounds, calloutArea.get());
+        auto& callout = CallOutBox::launchAsynchronously(std::move(content), bounds, calloutArea.get());
+        callout.updatePosition(bounds, calloutArea->getLocalArea(this, getLocalBounds()));
+        return callout;
     }
     return CallOutBox::launchAsynchronously(std::move(content), screenBounds, nullptr);
 }

@@ -47,7 +47,8 @@ public:
         startedWithDrag = Desktop::getInstance().getMainMouseSource().isDragging();
         setWantsKeyboardFocus(true);
 
-        addToDesktop(ComponentPeer::windowIsTemporary, OSUtils::getDesktopParentPeer(editor));
+        // While dragging, the mouse has to stay on the window that the drag started in, otherwise Wayland ends the drag
+        addToDesktop(ComponentPeer::windowIsTemporary | (startedWithDrag ? ComponentPeer::windowIgnoresMouseClicks : 0), OSUtils::getDesktopParentPeer(editor));
 
         setAlwaysOnTop(true);
 
@@ -177,8 +178,8 @@ public:
 
     void mouseUp(MouseEvent const& e) override
     {
-        // This is nicer, but also makes sure that getComponentAt doesn't return this object
-        paste(e.getScreenPosition());
+        // Drop the object where we're showing it. The event position can be outdated on Wayland, because we move under the mouse
+        paste(getBounds().getCentre());
     }
 
     void paste(Point<int> screenPosition)
