@@ -40,7 +40,7 @@ public:
 
     ToolbarSource();
 
-    void process(MidiBuffer const& midiInput, MidiBuffer const& midiOutput);
+    void process(MidiBuffer const& midiInput, MidiBuffer const& midiOutput, bool processedAudio = false);
 
     void setSampleRate(double sampleRate);
 

@@ -109,12 +109,12 @@ void SmallIconButton::paint(Graphics& g)
 {
     auto const& colours = getThemeColours(*this);
 
-    auto colour = colours.toolbarTextColour;
+    auto colour = isColourSpecified(textColourOffId) ? findColour(textColourOffId) : colours.toolbarTextColour;
 
     if (!isEnabled()) {
         colour = colour.withAlpha(0.35f);
     } else if (getToggleState()) {
-        colour = colours.toolbarActiveColour;
+        colour = isColourSpecified(textColourOnId) ? findColour(textColourOnId) : colours.toolbarActiveColour;
     } else if (isMouseOver()) {
         colour = colours.toolbarTextColour.brighter(0.8f);
     }

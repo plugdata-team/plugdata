@@ -960,7 +960,7 @@ void ToolbarSource::setBufferSize(int const bufferSize)
     this->bufferSize = bufferSize;
 }
 
-void ToolbarSource::process(MidiBuffer const& midiInput, MidiBuffer const& midiOutput)
+void ToolbarSource::process(MidiBuffer const& midiInput, MidiBuffer const& midiOutput, bool const processedAudio)
 {
     for (auto event : midiOutput)
         lastMidiSent.enqueue(event.getMessage());
@@ -979,6 +979,8 @@ void ToolbarSource::process(MidiBuffer const& midiInput, MidiBuffer const& midiO
         lastMidiSentTime.store(nowInMs);
     if (hasRealEvents(midiInput))
         lastMidiReceivedTime.store(nowInMs);
+    if (processedAudio)
+        lastAudioProcessedTime.store(nowInMs);
 }
 
 void ToolbarSource::prepareToPlay(int const nChannels)
@@ -1033,6 +1035,7 @@ void ToolbarSource::timerCallback()
 void ToolbarSource::addListener(Listener* l)
 {
     listeners.add(l);
+    l->audioProcessedChanged(audioProcessedState);
 }
 
 void ToolbarSource::removeListener(Listener* l)
@@ -1199,8 +1202,9 @@ public:
     {
         auto const& colours = getThemeColours(*this);
 
-        auto const inactiveColour = colours.toolbarHoverColour;
-        auto const activeColour = colours.toolbarActiveColour.interpolatedWith(colours.toolbarBackgroundColour, 0.86f);
+        auto const isMonochrome = colours.dataColour == colours.toolbarTextColour;
+        auto const inactiveColour = isMonochrome ? colours.toolbarBackgroundColour : colours.toolbarHoverColour;
+        auto const activeColour = colours.dataColour.interpolatedWith(colours.toolbarBackgroundColour, 0.86f);
 
         constexpr float cornerRadius = Corners::defaultCornerRadius;
 
@@ -1227,7 +1231,7 @@ public:
             iconColour = iconColour.contrasting(0.05f);
         }
 
-        auto textColour = getToggleState() ? colours.toolbarActiveColour : colours.toolbarTextColour.withAlpha(0.8f);
+        auto textColour = getToggleState() ? colours.dataColour : colours.toolbarTextColour.withAlpha(isMonochrome ? 0.6f : 0.8f);
         g.setColour(textColour);
         g.setFont(Fonts::getSemiBoldFont().withHeight(13.5f));
         g.drawText(getButtonText(), 0, 0, getWidth(), getHeight(), Justification::centred);
@@ -1563,6 +1567,7 @@ public:
         addAndMakeVisible(toggle);
         addAndMakeVisible(chevron);
         setRepaintsOnMouseActivity(true);
+        lookAndFeelChanged();
     }
 
     ~PowerButton() override
@@ -1585,14 +1590,19 @@ public:
         repaint();
     }
 
-    void audioProcessedChanged(bool const audioProcessed) override
+    void lookAndFeelChanged() override
     {
         auto const& colours = getThemeColours(*this);
+        auto const isMonochrome = colours.dataColour == colours.toolbarTextColour;
+        toggle.setColour(TextButton::textColourOffId, colours.toolbarTextColour.withAlpha(isMonochrome ? 0.6f : 1.0f));
+        toggle.setColour(TextButton::textColourOnId, audioProcessed ? colours.dataColour : colours.signalColour);
+        repaint();
+    }
 
-        auto const colour = audioProcessed
-            ? colours.toolbarActiveColour
-            : colours.signalColour;
-        toggle.setColour(TextButton::textColourOnId, colour);
+    void audioProcessedChanged(bool const processed) override
+    {
+        audioProcessed = processed;
+        lookAndFeelChanged();
     }
 
     void mouseEnter(MouseEvent const& e) override { updateHover(); }
@@ -1607,7 +1617,7 @@ public:
         constexpr float cornerRadius = Corners::defaultCornerRadius;
         auto const chevronWidth = 14.0f;
 
-        auto const buttonColour = toggle.getToggleState() ? colours.toolbarActiveColour.interpolatedWith(colours.toolbarBackgroundColour, 0.86f) : colours.toolbarBackgroundColour;
+        auto const buttonColour = toggle.getToggleState() ? toggle.findColour(TextButton::textColourOnId).interpolatedWith(colours.toolbarBackgroundColour, 0.86f) : colours.toolbarBackgroundColour;
 
         auto const togglePart = bounds.withWidth(bounds.getWidth() - chevronWidth);
         auto const chevronPart = bounds.withLeft(bounds.getRight() - chevronWidth);
@@ -1660,6 +1670,7 @@ private:
     SmallIconButton chevron;
     bool toggleHovered = false;
     bool chevronHovered = false;
+    bool audioProcessed = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PowerButton)
 };

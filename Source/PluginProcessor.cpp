@@ -947,7 +947,7 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiB
     midiBufferInternalSynth.clear();
 
     midiInputHistory.addEvents(midiDeviceManager.getInputHistory(), 0, buffer.getNumSamples(), 0);
-    toolbarSource->process(midiInputHistory, midiDeviceManager.getOutputHistory());
+    toolbarSource->process(midiInputHistory, midiDeviceManager.getOutputHistory(), true);
     midiDeviceManager.clearMidiOutputBuffers(blockOut.getNumSamples());
 
     toolbarSource->setCPUUsage(cpuLoadMeasurer.getLoadAsPercentage());
