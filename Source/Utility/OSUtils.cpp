@@ -621,11 +621,10 @@ void* OSUtils::getDesktopParentPeer(Component* component)
     if (auto* peer = component->getPeer())
         return peer->getNativeHandle();
 #elif JUCE_LINUX || JUCE_BSD
-#    if JUCE_WAYLAND
-    if (WaylandWindowSystem::getInstance()->isWaylandAvailable() && dynamic_cast<AudioProcessorEditor*>(component))
-        if (auto* peer = component->getPeer())
-            return WaylandWindowSystem::getInstance()->getWaylandWindowForPeer(peer);
-#    endif
+    // On Wayland, a temporary window that gets a parent becomes a subsurface of that parent
+    if (component)
+        if (auto* peer = component->getPeer(); isWaylandWindow(peer))
+            return peer->getNativeHandle();
 #endif
     return nullptr;
 }
