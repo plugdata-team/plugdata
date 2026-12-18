@@ -240,9 +240,11 @@ void Dialogs::showMainMenu(PluginEditor* editor, Component* centre)
             Dialogs::showStore(editor);
         });
 
+#if !JUCE_IOS
         touchMenu.addItem("Find Externals", [editor]() {
             Dialogs::showDeken(editor);
         });
+#endif
 
         touchMenu.addItem("Settings", [editor] { Dialogs::showSettingsDialog(editor); });
         touchMenu.addItem("About", [editor] {
