@@ -1630,9 +1630,11 @@ public:
 private:
     void updateHover()
     {
+        // After a touch ends, the mouse position stays where the finger was lifted
+        bool const hovered = isMouseOver(true);
         auto const mousePos = getMouseXYRelative();
-        bool const inToggle = toggle.getBounds().contains(mousePos);
-        bool const inChevron = chevron.getBounds().contains(mousePos);
+        bool const inToggle = hovered && toggle.getBounds().contains(mousePos);
+        bool const inChevron = hovered && chevron.getBounds().contains(mousePos);
 
         if (inToggle != toggleHovered || inChevron != chevronHovered) {
             toggleHovered = inToggle;
