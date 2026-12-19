@@ -355,6 +355,9 @@ struct ExporterBase : public Component
         searchPaths.removeDuplicates(false);
         auto const action = getExportAction();
 
+        if (unsavedLabel.isVisible())
+            editor->pd->logWarning("Warning: patch has unsaved changes, using the last saved version");
+
         shouldQuit = false;
         cancelled = false;
 
