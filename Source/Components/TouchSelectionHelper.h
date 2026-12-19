@@ -16,7 +16,7 @@
 class TouchSelectionHelper final : public Component {
 
 public:
-    static constexpr int buttonWidth = 48;
+    static constexpr int buttonWidth = 44;
 
     explicit TouchSelectionHelper(PluginEditor* e)
         : editor(e)
@@ -25,6 +25,9 @@ public:
         addAndMakeVisible(actionButtons.add(new SmallIconButton(Icons::Help)));
         addAndMakeVisible(actionButtons.add(new SmallIconButton(Icons::Trash)));
         addAndMakeVisible(actionButtons.add(new SmallIconButton(Icons::More)));
+
+        for (auto* button : actionButtons)
+            button->setIconFontSize(13);
 
         actionButtons[0]->onClick = [this] {
             auto* cnv = editor->getCurrentCanvas();
