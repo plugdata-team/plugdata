@@ -50,8 +50,8 @@
   "arguments": [
     {
       "type": "float",
-      "description": "master gain",
-      "default": "1"
+      "description": "master gain in dB",
+      "default": "0"
     },
     {
       "type": "float",
@@ -63,7 +63,7 @@
   "methods": [
     {
       "type": "master <float>",
-      "description": "overall gain compensation"
+      "description": "overall gain compensation in dB"
     },
     {
       "type": "sum <float>",

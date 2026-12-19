@@ -77,7 +77,7 @@
     },
     {
       "type": "float",
-      "description": "channels to record (max 64)",
+      "description": "channels to record",
       "default": "1"
     }
   ],
@@ -141,5 +141,5 @@
       "description": "sets number of channels when created with the -mc flag"
     }
   ],
-  "body": "[tabwriter~] records up to 64 signal channels into arrays and can be triggered with sample accuracy. With the -mc flag, it records a multichannel signal from a single inlet."
+  "body": "[tabwriter~] records signal channels into arrays and can be triggered with sample accuracy. With the -mc flag, it records a multichannel signal from a single inlet."
 }

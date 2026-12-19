@@ -17,7 +17,7 @@
         },
         {
           "type": "list",
-          "description": "one float sets 'nsamples' and 'nlines'"
+          "description": "sets 'nsamples' and 'nlines'"
         }
       ],
       "repeat": false
@@ -46,27 +46,35 @@
   "flags": [
     {
       "name": "-nsamples <float>",
-      "description": "sets number of samples per line (2-8192, default 256) (default 8)"
+      "description": "sets number of samples per line (minimum 2, default 8)"
     },
     {
       "name": "-nlines <float>",
-      "description": "sets number of lines in buffer (8-256, default 128) (default 256)"
+      "description": "sets number of lines in buffer (2-1024, default 256)"
     },
     {
       "name": "-dim <float, float>",
       "description": "sets width/height (default 140 140)"
     },
     {
-      "name": "-fgcolor <float, float, float>",
-      "description": "sets front/signal RGB color (values 0-255)"
+      "name": "-fgcolor <anything>",
+      "description": "sets front/signal color as RGB list (values 0-255) or hex symbol"
     },
     {
-      "name": "-bgcolor <float, float, float>",
-      "description": "sets background RGB color (values 0-255)"
+      "name": "-bgcolor <anything>",
+      "description": "sets background color as RGB list (values 0-255) or hex symbol"
     },
     {
-      "name": "-gridcolor <float, float, float>",
-      "description": "sets grid RGB color (values 0-255)"
+      "name": "-gridcolor <anything>",
+      "description": "sets grid color as RGB list (values 0-255) or hex symbol"
+    },
+    {
+      "name": "-theme",
+      "description": "uses Pd's theme colors"
+    },
+    {
+      "name": "-transparent",
+      "description": "makes the background transparent"
     },
     {
       "name": "-zoom <float>",
@@ -98,7 +106,7 @@
     },
     {
       "name": "-rate <float>",
-      "description": "sets refresh rate period in ms (default 50)"
+      "description": "sets refresh rate period in ms (default 20)"
     },
     {
       "name": "-width <float>",
@@ -108,27 +116,39 @@
   "methods": [
     {
       "type": "nsamples <float>",
-      "description": "sets number of samples per line (2-8192, default 256)"
+      "description": "sets number of samples per line (minimum 2, default 8)"
     },
     {
       "type": "nlines <float>",
-      "description": "sets number of lines in buffer (8-256, default 128)"
+      "description": "sets number of lines in buffer (2-1024, default 256)"
     },
     {
       "type": "dim <float, float>",
       "description": "sets width/height (default 140 140)"
     },
     {
-      "type": "fgcolor <float, float, float>",
-      "description": "sets front/signal RGB color (values 0-255)"
+      "type": "fgcolor <anything>",
+      "description": "sets front/signal color as RGB list (values 0-255) or hex symbol"
     },
     {
-      "type": "bgcolor <float, float, float>",
-      "description": "sets background RGB color (values 0-255)"
+      "type": "bgcolor <anything>",
+      "description": "sets background color as RGB list (values 0-255) or hex symbol"
     },
     {
-      "type": "gridcolor <float, float, float>",
-      "description": "sets grid RGB color (values 0-255)"
+      "type": "gridcolor <anything>",
+      "description": "sets grid color as RGB list (values 0-255) or hex symbol"
+    },
+    {
+      "type": "colors <symbol, symbol, symbol>",
+      "description": "sets background, signal and (optionally) grid colors as hex symbols"
+    },
+    {
+      "type": "theme <float>",
+      "description": "nonzero uses Pd's theme colors"
+    },
+    {
+      "type": "transparent <float>",
+      "description": "nonzero makes the background transparent"
     },
     {
       "type": "zoom <float>",
@@ -171,5 +191,5 @@
       "description": "sets line width"
     }
   ],
-  "body": "[scope3d~] displays signals in 3D. This is an object coded in Lua and is very very experimental and likely to change and break."
+  "body": "[scope3d~] displays signals in 3D. This is an object coded in Lua."
 }

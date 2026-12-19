@@ -55,7 +55,7 @@
     },
     {
       "type": "float",
-      "description": "number of output channels (maximum 64)",
+      "description": "number of output channels",
       "default": "1"
     }
   ],

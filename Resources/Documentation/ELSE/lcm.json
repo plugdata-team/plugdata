@@ -11,6 +11,10 @@
     {
       "messages": [
         {
+          "type": "bang",
+          "description": "recalculates with the stored numbers"
+        },
+        {
           "type": "float/list",
           "description": "number(s) to find the LCM of, outputs the result"
         }

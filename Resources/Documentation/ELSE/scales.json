@@ -16,11 +16,11 @@
         },
         {
           "type": "list",
-          "description": "degree start point and tonic"
+          "description": "degree start point, tonic and optional scale name"
         },
         {
           "type": "anything",
-          "description": "note name, optionally followed by its degree (default 1)"
+          "description": "note name, optionally followed by a scale name and its degree (default 1)"
         }
       ],
       "repeat": false
@@ -67,8 +67,16 @@
   "methods": [
     {
       "type": "scale <list>",
-      "description": "sets scale"
+      "description": "sets scale as a list of steps in semitones"
+    },
+    {
+      "type": "cents <list>",
+      "description": "sets scale as a list of intervals in cents"
+    },
+    {
+      "type": "pitch <float>",
+      "description": "nonzero sets to MIDI pitch output mode"
     }
   ],
-  "body": "[scales] generates scales (as note names, MIDI pitches and cents)."
+  "body": "[scales] generates scales as note names (default) or MIDI pitches. The scale can be set as a list of semitone steps, as a list of intervals in cents, or by name. If no scale name is given, the last one is kept."
 }

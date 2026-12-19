@@ -98,7 +98,7 @@
   "methods": [
     {
       "type": "open <symbol>",
-      "description": "opens a file with the symbol name (no symbol opens dialog box) and starts playing"
+      "description": "opens a file with the symbol name (no symbol opens dialog box)"
     },
     {
       "type": "start",
@@ -122,7 +122,7 @@
     },
     {
       "type": "reload",
-      "description": "reloads the file into the buffer and starts playing"
+      "description": "reloads the file into the buffer"
     },
     {
       "type": "set <symbol>",

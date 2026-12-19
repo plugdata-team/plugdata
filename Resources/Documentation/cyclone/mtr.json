@@ -70,6 +70,10 @@
     {
       "name": "@embed <float>",
       "description": "When set to 1, recorded data for all tracks is saved with the patch. Note that recording, changing, or clearing data does not cause the patch to be dirtied."
+    },
+    {
+      "name": "@length <float>",
+      "description": "sets the length of all tracks in ms. Same if set as a message to the left inlet but in other inlets sets individual track lengths"
     }
   ],
   "methods": [
@@ -78,12 +82,20 @@
       "description": "in left inlet: clears all tracks. If followed track numbers, clears those track(s). In other inlets: clears corresponding track"
     },
     {
+      "type": "definelengthandstop <list>",
+      "description": "in left inlet: stops recording and sets the length to the current time. If followed by track numbers, it stops and sets the length of those tracks. In other inlets: stops and sets the length of the corresponding track"
+    },
+    {
       "type": "delay <float>",
       "description": "in left inlet: sets a delay value in ms for all tracks to start playing. In other inlets: sets a delay time to that track only"
     },
     {
       "type": "first <float>",
       "description": "in left inlet: waits a given time in ms after a play message is received before playing back. Unlike delay, first does not alter the delta time value of the first event in a track, it just waits a certain time (in addition to the first delta time) before playing back from the beginning. In other inlets: waits only corresponding track"
+    },
+    {
+      "type": "length <float>",
+      "description": "in left inlet: sets the length of all tracks in ms. In other inlets: sets the length of that track only"
     },
     {
       "type": "mute <list>",
@@ -98,6 +110,14 @@
       "description": "in left inlet: plays recorded tracks out the corresponding outlets in the same rhythm/speed as recorded. If followed by track numbers, it plays those tracks. In other inlets: plays corresponding track"
     },
     {
+      "type": "playat <float>",
+      "description": "in left inlet: plays all tracks from a normalized point (0-1) of the longest track. In other inlets: plays corresponding track"
+    },
+    {
+      "type": "playatms <float>",
+      "description": "in left inlet: plays all tracks from a point in ms. In other inlets: plays corresponding track"
+    },
+    {
       "type": "read <symbol>",
       "description": "in left inlet: opens a previously saved file with the symbol name (or opens a dialog box if no symbol is given). In other inlets: opens a file containing only the track that corresponds to the inlet"
     },
@@ -107,7 +127,7 @@
     },
     {
       "type": "rewind <list>",
-      "description": "in left inlet: goes to start of recorded sequence. Can be used when using the 'next' message. If [mtr] is playing or recording, a stop message should precede it. If followed by track numbers, it rewinds those tracks. In other inlets: rewinds corresponding track"
+      "description": "in left inlet: goes to start of recorded sequence when using the 'next' message. If followed by track numbers, it rewinds those tracks. In other inlets: rewinds corresponding track"
     },
     {
       "type": "stop <list>",

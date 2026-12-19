@@ -140,11 +140,11 @@
     },
     {
       "type": "export <float>",
-      "description": "export tracks, no float exports all as an array"
+      "description": "export tracks, no float exports all with tracks split by \"||\""
     },
     {
       "type": "import <list>",
-      "description": "import contents as an array"
+      "description": "import contents with tracks split by \"||\""
     },
     {
       "type": "tracks <float>",

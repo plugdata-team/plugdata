@@ -40,6 +40,10 @@
       "description": "sets list of amplitudes for all filters"
     },
     {
+      "name": "-db <list>",
+      "description": "sets list of amplitude gains in dB for all filters"
+    },
+    {
       "name": "-q <list>",
       "description": "sets list of resonance (Q) for all filters"
     },
@@ -68,6 +72,10 @@
     {
       "type": "amp <list>",
       "description": "list of amplitudes for all filters in the bank"
+    },
+    {
+      "type": "db <list>",
+      "description": "list of amplitude gains in dB for all filters in the bank"
     },
     {
       "type": "ramp <list>",

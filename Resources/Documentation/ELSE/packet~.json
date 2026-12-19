@@ -11,7 +11,7 @@
     {
       "messages": [
         {
-          "type": "float/signals",
+          "type": "list/signals",
           "description": "fundamental frequency (f0) in Hz"
         }
       ],
@@ -21,7 +21,7 @@
       "messages": [
         {
           "type": "float/signals",
-          "description": "center/formant frequency ratio"
+          "description": "center/formant frequency in Hz"
         }
       ],
       "repeat": false
@@ -30,7 +30,7 @@
       "messages": [
         {
           "type": "float/signals",
-          "description": "bandwidth (from 0 to 1)"
+          "description": "bandwidth as a ratio of the fundamental (minimum 1)"
         }
       ],
       "repeat": false
@@ -50,21 +50,30 @@
   "arguments": [
     {
       "type": "float",
-      "description": "fundamental frequency",
+      "description": "fundamental frequency in Hz",
       "default": "0"
     },
     {
       "type": "float",
-      "description": "formant frequency ratio",
+      "description": "center/formant frequency in Hz",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "bandwidth as a ratio of the fundamental (minimum 1)",
       "default": "1"
-    },
-    {
-      "type": "float",
-      "description": "bandwidth",
-      "default": "0"
     }
   ],
   "flags": [],
-  "methods": [],
-  "body": "[packet~] is a formant oscillator where you specify the fundamental (f0) frequency, the center (or formant) frequency as a ratio and the bandwidth. The object has support for multichannels."
+  "methods": [
+    {
+      "type": "cf <list>",
+      "description": "list of center frequencies in Hz"
+    },
+    {
+      "type": "bw <list>",
+      "description": "list of bandwidths"
+    }
+  ],
+  "body": "[packet~] is a formant oscillator where you specify the fundamental (f0) frequency, the center (or formant) frequency (both in Hz) and the bandwidth as a ratio of the fundamental. The object has support for multichannels."
 }

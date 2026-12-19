@@ -67,10 +67,6 @@
       "description": "list of center frequencies"
     },
     {
-      "type": "reset",
-      "description": "resets phase"
-    },
-    {
       "type": "decay <float>",
       "description": "decay (from 0-1)"
     },

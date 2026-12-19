@@ -52,6 +52,10 @@
     {
       "name": "-depth <float>",
       "description": "sets bit depth to save to (default 16)"
+    },
+    {
+      "name": "-t",
+      "description": "sets file loading to threaded mode"
     }
   ],
   "methods": [
@@ -102,6 +106,10 @@
     {
       "type": "size <float>",
       "description": "resets buffer size in ms"
+    },
+    {
+      "type": "threaded <float>",
+      "description": "nonzero sets file loading to threaded mode"
     }
   ],
   "body": "[sample~] is an abstraction that creates an audio buffer which you can use to load a sample or record into. It can load and save multichannel files."

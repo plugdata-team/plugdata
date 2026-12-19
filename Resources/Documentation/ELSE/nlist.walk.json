@@ -90,5 +90,5 @@
       "description": "set name of nested list"
     }
   ],
-  "body": "[nlist.walk] walks and browses through the elements of a nested list one at a time, at a given depth or through all depths in turn (unlike [nlist.iter] and [nlist.traverse]). It starts at depth 0."
+  "body": "[nlist.walk] walks and browses through the elements of a nested list one at a time, at a given depth or through all depths in turn (unlike [nlist.iter] and [nlist.sweep]). It starts at depth 0."
 }

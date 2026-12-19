@@ -63,6 +63,10 @@
       "description": "list of amplitudes for all filters"
     },
     {
+      "name": "-db <list>",
+      "description": "sets list of amplitude gains in dB for all filters"
+    },
+    {
       "name": "-ramp <list>",
       "description": "list of ramp times for all filters"
     },
@@ -87,6 +91,10 @@
     {
       "type": "amp <list>",
       "description": "list of amplitudes for all filters"
+    },
+    {
+      "type": "db <list>",
+      "description": "list of amplitude gains in dB for all filters"
     },
     {
       "type": "ramp <list>",
