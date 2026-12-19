@@ -200,19 +200,6 @@ struct ExporterBase : public Component
     // Everything the exporter needs before it can run
     virtual bool canPerformExport() const { return validPatchSelected && panel.isValid(); }
 
-    // Hands the chosen patch over to another exporter
-    void copyPatchSelectionTo(ExporterBase& other) const
-    {
-        other.patchFile = patchFile;
-        other.realPatchFile = realPatchFile;
-        other.projectNameValue = projectNameValue.getValue();
-        other.projectCopyrightValue = projectCopyrightValue.getValue();
-
-        other.blockDialog = true;
-        other.inputPatchValue = inputPatchValue.getValue();
-        other.blockDialog = false;
-    }
-
     String getExportActionName() const
     {
         switch (getExportAction()) {

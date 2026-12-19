@@ -574,8 +574,8 @@ private:
 
         cancelling = true;
 
-        if (auto* running = verifyOutputDir != File() ? verifyExporter.get() : exporter.get())
-            running->cancelExport();
+        if (exporter)
+            exporter->cancelExport();
 
         repaint();
     }
@@ -682,18 +682,18 @@ private:
             showSettingsCallout();
     }
 
-    // Compiles the patch to C++ in a temp folder purely to see whether it succeeds
+    // Generates the target's source code in a temp folder purely to see whether it succeeds
     void verifyPatch()
     {
         auto* currentExporter = getExporter();
         if (!currentExporter->canPerformExport())
             return;
 
-        verifyExporter = std::make_unique<CppExporter>(editor, exportingView.get());
-        currentExporter->copyPatchSelectionTo(*verifyExporter);
+        // Stays 0 for targets with a single export type
+        currentExporter->exportTypeOverride = currentExporter->getExportTypes().indexOf("Source code") + 1;
 
         verifyOutputDir = File::getSpecialLocation(File::tempDirectory).getChildFile("HeavyVerify-" + Uuid().toString().substring(10));
-        verifyExporter->startExport(verifyOutputDir);
+        currentExporter->startExport(verifyOutputDir);
     }
 
     void showSettingsCallout()
@@ -729,7 +729,6 @@ private:
     std::unique_ptr<ExportingProgressView> exportingView;
     std::unique_ptr<ExporterBase> exporter;
 
-    std::unique_ptr<ExporterBase> verifyExporter;
     File verifyOutputDir;
 
     int target = 0;
