@@ -824,7 +824,7 @@ void PluginProcessor::settingsChanged(String const& name, var const& value)
         }
     }
 
-    if (!instance) return;
+    if (!ProjectInfo::isStandalone && !instance) return;
     if (name == "paths" || name == "libraries" || name == "enable_gem") {
         updateSearchPaths();
     }
