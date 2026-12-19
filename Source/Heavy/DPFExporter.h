@@ -18,7 +18,6 @@ public:
     Value clapEnableValue = Value(var(1));
     Value jackEnableValue = Value(var(0));
 
-    Value exportTypeValue = Value(var(1));
     Value guiTypeValue = Value(var(1));
     Value useThemeValue = Value(var(1));
     Value pluginTypeValue = Value(var(1));
@@ -35,7 +34,7 @@ public:
         PropertiesArray properties;
         properties.add(new PropertiesPanel::EditableComponent<String>("Maker Name (optional)", makerNameValue));
         properties.add(new PropertiesPanel::EditableComponent<String>("Project License (optional)", projectLicenseValue));
-        properties.add(new PropertiesPanel::ComboComponent("Export type", exportTypeValue, { "Binary", "Source code" }));
+        properties.add(new PropertiesPanel::ComboComponent("Export type", exportTypeValue, getExportTypes()));
         properties.add(new PropertiesPanel::ComboComponent("Gui type", guiTypeValue, { "None", "Generic (ImGui)", "Custom (NanoVG)" }));
         useThemeProperty = new PropertiesPanel::BoolComponent("Use theme", useThemeValue, { "No", "Yes" });
         properties.add(useThemeProperty);
@@ -168,7 +167,7 @@ public:
         auto const makerName = getValue<String>(makerNameValue);
         auto const projectLicense = getValue<String>(projectLicenseValue);
 
-        auto const exportType = getValue<int>(exportTypeValue);
+        auto const exportType = getExportType();
         auto const guiType = getValue<int>(guiTypeValue);
         auto const useTheme = getValue<int>(useThemeValue);
         auto const midiin = getValue<int>(midiinEnableValue);
@@ -300,6 +299,8 @@ public:
         bool const generationExitCode = getExitCode();
         // Check if we need to compile
         if (!generationExitCode && (exportType == 1)) {
+            exportingView->reportStatus("Compiling");
+
             auto const workingDir = File::getCurrentWorkingDirectory();
 
             outputFile.setAsCurrentWorkingDirectory();
