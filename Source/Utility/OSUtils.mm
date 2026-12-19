@@ -318,15 +318,9 @@ extern "C"
 }
 
 juce::BorderSize<int> OSUtils::getSafeAreaInsets()
-{    
-    UIWindow* window = [[UIApplication sharedApplication] keyWindow];
-    if (@available(iOS 11.0, *)) {
-        UIEdgeInsets insets = window.safeAreaInsets;
-        return juce::BorderSize<int>(insets.top + (isIPad() ? 18 : 0), insets.left, insets.bottom  - std::max<int>(0, insets.bottom - (isIPad() ? 20 : 0)), insets.right);
-    }
-    
-    // Fallback for older iOS versions or devices without safeAreaInsets
-    return juce::BorderSize<int>();
+{
+    auto const insets = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->safeAreaInsets;
+    return juce::BorderSize<int>(insets.getTop() + (isIPad() ? 18 : 0), insets.getLeft(), std::min(insets.getBottom(), isIPad() ? 20 : 0), insets.getRight());
 }
 
 bool OSUtils::isIPad()
