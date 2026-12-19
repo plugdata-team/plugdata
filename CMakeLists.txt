@@ -320,9 +320,9 @@ if(APPLE)
   list(APPEND plugdata_sources ${SOURCES_DIRECTORY}/Utility/FileSystemWatcher.mm ${SOURCES_DIRECTORY}/Utility/OSUtils.mm)
 endif()
 
-# Get branch name
+# Get branch name (safe.directory is needed in CI containers, where the checkout has a different owner)
 execute_process(
-        COMMAND git rev-parse --abbrev-ref HEAD
+        COMMAND git -c safe.directory=${CMAKE_CURRENT_LIST_DIR} rev-parse --abbrev-ref HEAD
         WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
         OUTPUT_VARIABLE GIT_BRANCH
         OUTPUT_STRIP_TRAILING_WHITESPACE
@@ -331,7 +331,7 @@ execute_process(
 if(NOT ${GIT_BRANCH} STREQUAL "main")
 # Get current git hash if we're not on the main branch (meaning it's a pre-release version)
   execute_process(
-          COMMAND git log -1 --format=%h
+          COMMAND git -c safe.directory=${CMAKE_CURRENT_LIST_DIR} log -1 --format=%h
           WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
           OUTPUT_VARIABLE GIT_HASH
           OUTPUT_STRIP_TRAILING_WHITESPACE
