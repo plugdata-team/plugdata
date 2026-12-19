@@ -179,7 +179,7 @@ public:
 
     bool keyPressed(KeyPress const& key) override
     {
-        if (callGem(&GemCanvas::keyCallback, key, heldKeys.contains(key) ? 2 : 1))
+        if (callGem(&GemCanvas::keyCallback, key, key.isAutoRepeat() ? 2 : 1))
             heldKeys.addIfNotAlreadyThere(key);
         return false;
     }
