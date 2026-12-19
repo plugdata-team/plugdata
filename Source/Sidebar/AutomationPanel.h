@@ -164,7 +164,7 @@ public:
         auto& maximumComponent = rangeProperty.getMaximumComponent();
 
         minimumComponent.dragEnd = [this, &maximumComponent] {
-            double minimum = static_cast<int>((*range.getValue().getArray())[0]);
+            double minimum = (*range.getValue().getArray())[0];
             double const maximum = param->getNormalisableRange().end;
 
             minimum = std::min(minimum, maximum - 0.000001f);
@@ -182,7 +182,7 @@ public:
 
         maximumComponent.dragEnd = [this, &minimumComponent] {
             double const minimum = param->getNormalisableRange().start;
-            double maximum = static_cast<int>((*range.getValue().getArray())[1]);
+            double maximum = (*range.getValue().getArray())[1];
 
             maximum = std::max(maximum, minimum + 0.000001f);
 
