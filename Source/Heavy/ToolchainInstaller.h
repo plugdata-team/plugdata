@@ -369,7 +369,7 @@ public:
 
         if (install.progress != 0.0f) {
             float const width = getWidth() - 180.0f;
-            float const progress = jmap(install.progress, 0.0f, width - 3.0f);
+            float const progress = jmap(jlimit(0.0f, 1.0f, install.progress), 0.0f, width - 3.0f);
 
             float constexpr downloadBarBgHeight = 11.0f;
             float constexpr downloadBarHeight = downloadBarBgHeight - 3.0f;
