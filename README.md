@@ -1,10 +1,10 @@
 <p align="center">
-  <a href="https://github.com/plugdata-team/plugdata/wiki">
+  <a href="https://plugdata.org/documentation/">
     <img src="https://github.com/plugdata-team/plugdata/assets/44585538/17062f59-bb1b-442e-a0ba-a96a74327460" alt="Logo" width=130 height=130>
   </a>
   <h1 align="center">plugdata</h1>
   <p align="center">
-    Plugin wrapper around Pure Data to allow patching in a wide selection of DAWs.
+    A visual programming environment for audio, based on Pure Data.
   </p>
   <p align="center">
     <a href="https://github.com/plugdata-team/plugdata/actions/workflows/cmake.yml"><img src="https://github.com/plugdata-team/plugdata/actions/workflows/cmake.yml/badge.svg" alt="Workflows"></a>
@@ -24,9 +24,19 @@
 <img width="1093" alt="darkmode" src="https://github.com/user-attachments/assets/605a74fc-34bb-48f5-a48e-153ffc287141">
 </p>
 
-plugdata is a plugin wrapper for Pure Data, featuring a new GUI made with JUCE. This is still a WIP, and there are probably still some bugs. By default, it ships with the ELSE collection of externals and abstractions. The aim is to provide a more comfortable patching experience for a large selection of DAWs. It can also be used as a standalone replacement for pure-data.
+plugdata is a free, open-source visual programming environment for audio, built on Miller Puckette's [Pure Data](https://puredata.info) (Pd). Instead of writing code, you connect objects on a canvas, and hear the result while you work. Use it to build your own instruments, effects and generative music, as a standalone app or as a plugin (VST3, AU, LV2 and CLAP) inside your DAW.
 
-Join the Discord here, for sharing patches, reporting issues or requesting features: https://discord.gg/eT2RxdF9Nq
+Most existing Pd patches open as they are. On top of Pd, plugdata adds:
+
+- **A modern interface**: tabs, split views, an object browser and themes
+- **A larger object library**: [ELSE](https://github.com/porres/pd-else) and [cyclone](https://github.com/porres/pd-cyclone) come included, plus [Gem](https://gem.iem.at/) for graphics and video on desktop
+- **Scripting in Lua**: write your own objects with the included [pd-lua](https://github.com/agraef/pd-lua)
+- **DAW integration**: automatable parameters, tempo and transport sync, and MIDI in and out
+- **Compilation**: turn patches into C++ code, audio plugins, Pd externals, web pages or firmware, using the [Heavy compiler](https://github.com/Wasted-Audio/hvcc)
+
+plugdata runs on Windows, macOS, Linux (including the Raspberry Pi) and iOS. To get started, read the [documentation](https://plugdata.org/documentation/).
+
+Join our [Discord server](https://discord.gg/eT2RxdF9Nq) to ask questions, share patches or request features. Please report bugs on [GitHub](https://github.com/plugdata-team/plugdata/issues).
 
 <p align="middle">
 <img width="431" alt="LIRA-8" src="https://github.com/plugdata-team/plugdata/assets/44585538/1eb2e36f-6552-4caa-8e7b-2cd6adf03917">
@@ -34,54 +44,11 @@ Join the Discord here, for sharing patches, reporting issues or requesting featu
 
 ## Installation
 
-**-Windows:**
-- Get the installer from the latest [official release](https://github.com/plugdata-team/plugdata/tags)
-
-**-MacOS:**
-- Option 1: Get the installer from the latest [official release](https://github.com/plugdata-team/plugdata/tags)
-- Option 2: Install the [homebrew cask](https://formulae.brew.sh/cask/plugdata). I do not maintain this so it may be outdated.
-
-**-Linux:**
-- Option 1: [OBS repository/packages](https://software.opensuse.org//download.html?project=home%3Aplugdata&package=plugdata)
-  The repository contains the packages plugdata, plugdata-vst3 and plugdata-lv2 (lv2-plugdata and vst3-plugdata on some distros). If you get a package without the repo, it will only contain the standalone version.
-    - Plugin versions can be found here:
-      - Deb/Ubuntu: https://software.opensuse.org/package/plugdata-vst3 and https://software.opensuse.org/package/plugdata-lv2
-      - RPM based distros: https://software.opensuse.org/package/vst3-plugdata and https://software.opensuse.org/package/lv2-plugdata
-- Option 2: Arch User Repository (Arch only).
-  Has the [plugdata-bin](https://aur.archlinux.org/packages/plugdata-bin) package for the latest stable version, or the [plugdata-git](https://aur.archlinux.org/packages/plugdata-git) package for the latest experimental build.
-
-- Option 3: Get the binaries from the latest [official release](https://github.com/plugdata-team/plugdata/tags)
-
-You can also download a recent experimental build from our [website](https://plugdata.org/download.html)
+Get plugdata from the [download page](https://plugdata.org/download.html), and see the [installation guide](https://plugdata.org/documentation/getting-started/) for instructions for each system.
 
 ## Build
 
-```
-git clone --recursive https://github.com/plugdata-team/plugdata.git
-cd plugdata
-mkdir build && cd build
-cmake .. (the generator can be specified using -G"Unix Makefiles", -G"Xcode" or -G"Visual Studio 16 2019" -A x64)
-cmake --build .
-```
-
-**Important:**
-- plugdata requires cmake 3.21 or later to build CLAP plugins. If you use an older version of cmake, CLAP plugin builds will be disabled.
-- Ensure that the git submodules are initialized and updated! You can use the `--recursive` option while cloning or `git submodule update --init --recursive` in the plugdata repository .
-- On Linux, Juce framework requires to install dependencies, please refer to [Linux Dependencies.md](https://github.com/juce-framework/JUCE/blob/master/docs/Linux%20Dependencies.md) and use the full command.
-- The CMake build system has been tested with *Unix Makefiles*, *XCode*, *Visual Studio 17 2022* and *Visual Studio 16 2019*
-- Extra build options:
-  - -DQUICK_BUILD=1 will skip objects that take a long time to compile (All Gem objects, sfz~ and ffmpeg based audio players)
-  - Gem, sfz~ and ffmpeg can also be disabled separately by passing "-DENABLE_GEM=0", "-DENABLE_SFIZZ=0", "-DENABLE_FFMPEG=0"
-  - You can enable Google [Perfetto](https://perfetto.dev/) performance tracing library by passing -DENABLE_PERFETTO=1. This [blog post](https://melatonin.dev/blog/using-perfetto-with-juce-for-dsp-and-ui-performance-tuning/) gives more insight on how to use it.
-    - To trace function calls and get performance information, add `TRACE_COMPONENT()` to function bodies you want.
-    - A faster way is a Python 3 script `Resources/Scripts/add_perfetto_tracepoints.py` that will add `TRACE_COMPONENT()` calls to matched function bodies in provided `.cpp` files. This means you don't have to add `TRACE_COMPONENT()` everywhere by hand. To use the script you must have a recent `llvm` (>= 19.1.3) and compatible [`libclang`](https://pypi.org/project/libclang/) package installed.
-    - Recommended compiling with `Release` mode on for most accurate profiling information.
-
-## Adding your own externals
-You can use externals inside plugdata's plugin version by recompiling the externals along with plugdata. This can be achieved by making the following modification to plugdata:
-
--  Add your sources to the "externals" target inside Libraries/CMakeLists.txt. Alternatively the source files can be placed inside the Libraries/ELSE/Source folder, as all .c files in that folder will be compiled automatically.
--  In Source/Pd/Setup.cpp, add the setup function for your external. The best place to call your setup function is inside libpd_init_pdlua. initialiseELSE and initialiseCyclone will also work, but it has the side-effect that the externals will also be available under the else/* and cyclone/* prefix.
+See [Building from source](https://plugdata.org/documentation/building-from-source/) for the prerequisites, build instructions and CMake options.
 
 ## Corporate sponsors
 <p align="center" style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
