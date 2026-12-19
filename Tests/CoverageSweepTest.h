@@ -2169,16 +2169,19 @@ private:
 
         ToolbarProbe probe;
         pd->toolbarSource->addListener(&probe);
-        pd->toolbarSource->setSampleRate(44100.0);
-        pd->toolbarSource->setBufferSize(96);
-        pd->toolbarSource->prepareToPlay(2);
-        AudioBuffer<float> peaks(2, 128);
-        for (int i = 0; i < peaks.getNumSamples(); ++i) {
-            peaks.setSample(0, i, i / 128.0f);
-            peaks.setSample(1, i, 1.0f - i / 128.0f);
-        }
-        pd->toolbarSource->peakBuffer.write(peaks);
-        pd->toolbarSource->peakBuffer.getPeak();
+        // A negative peak, past the last multiple of 64 samples
+        AudioBuffer<float> peaks(2, 100);
+        peaks.clear();
+        peaks.setSample(0, 99, -0.75f);
+        ToolbarSource::AudioPeakMeter meter;
+        meter.write(peaks);
+        auto const peak = meter.getPeak();
+        expect(peak[0] == 0.75f && peak[1] == 0.0f, "peak meter must see negative peaks and partial chunks");
+        peaks.setSample(0, 99, -std::numeric_limits<float>::infinity());
+        peaks.setSample(1, 99, std::numeric_limits<float>::quiet_NaN());
+        meter.write(peaks);
+        auto const badPeak = meter.getPeak();
+        expect(badPeak[0] == 2.0f && badPeak[1] == 0.0f, "peak meter must limit inf and ignore NaN");
         pd->toolbarSource->setCPUUsage(42.0f);
         pd->toolbarSource->setRecorderTime(65.0f);
         pd->toolbarSource->process(output, output);

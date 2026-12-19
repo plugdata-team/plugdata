@@ -750,10 +750,6 @@ void PluginProcessor::prepareToPlay(double const sampleRate, int const samplesPe
 
     cpuLoadMeasurer.reset(sampleRate, samplesPerBlock);
 
-    toolbarSource->setSampleRate(sampleRate);
-    toolbarSource->setBufferSize(samplesPerBlock);
-    toolbarSource->prepareToPlay(getTotalNumOutputChannels());
-
     limiter.prepare({ sampleRate, static_cast<uint32>(samplesPerBlock), std::max(1u, static_cast<uint32>(maxChannels)) });
 
     smoothedGain.reset(AudioProcessor::getSampleRate(), 0.02);

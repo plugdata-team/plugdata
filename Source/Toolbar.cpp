@@ -950,16 +950,6 @@ ToolbarSource::ToolbarSource()
     startTimerHz(30);
 }
 
-void ToolbarSource::setSampleRate(double const newSampleRate)
-{
-    sampleRate = static_cast<int>(newSampleRate);
-}
-
-void ToolbarSource::setBufferSize(int const bufferSize)
-{
-    this->bufferSize = bufferSize;
-}
-
 void ToolbarSource::process(MidiBuffer const& midiInput, MidiBuffer const& midiOutput, bool const processedAudio)
 {
     for (auto event : midiOutput)
@@ -981,11 +971,6 @@ void ToolbarSource::process(MidiBuffer const& midiInput, MidiBuffer const& midiO
         lastMidiReceivedTime.store(nowInMs);
     if (processedAudio)
         lastAudioProcessedTime.store(nowInMs);
-}
-
-void ToolbarSource::prepareToPlay(int const nChannels)
-{
-    peakBuffer.reset(sampleRate, nChannels);
 }
 
 void ToolbarSource::timerCallback()

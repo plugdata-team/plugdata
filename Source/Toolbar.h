@@ -42,12 +42,6 @@ public:
 
     void process(MidiBuffer const& midiInput, MidiBuffer const& midiOutput, bool processedAudio = false);
 
-    void setSampleRate(double sampleRate);
-
-    void setBufferSize(int bufferSize);
-
-    void prepareToPlay(int numChannels);
-
     void timerCallback() override;
 
     void addListener(Listener* l);
@@ -59,78 +53,34 @@ public:
 
     class AudioPeakMeter {
     public:
-        AudioPeakMeter() = default;
-
-        void reset(double const sourceSampleRate, int const numChannels)
-        {
-            ScopedLock const lockWrite(writeLock), lockRead(readLock);
-
-            // Calculate the number of samples per frame
-            maxBuffersPerFrame = 1.0f / 30.0f / (64.f / sourceSampleRate);
-
-            sampleQueue.clear();
-            for (int ch = 0; ch < numChannels; ch++) {
-                sampleQueue.emplace_back(maxBuffersPerFrame * 4);
-            }
-
-            lastPeak.resize(numChannels, 0);
-        }
-
         void write(AudioBuffer<float> const& samples)
         {
-            ScopedTryLock const lock(writeLock);
-            if (!lock.isLocked())
-                return;
-
-            for (int ch = 0; ch < std::min<int>(sampleQueue.size(), samples.getNumChannels()); ch++) {
-                int index = 0;
-                StackArray<float, 64> sampleBuffer;
-                for (int i = 0; i < samples.getNumSamples(); i++) {
-                    sampleBuffer[index] = samples.getSample(ch, i);
-                    index++;
-                    if (index >= 64) {
-                        if (!sampleQueue[ch].try_enqueue(sampleBuffer)) {
-                            break;
-                        }
-                        index = 0;
-                    }
-                }
+            for (int ch = 0; ch < numChannels; ch++) {
+                auto const magnitude = ch < samples.getNumChannels() ? samples.getMagnitude(ch, 0, samples.getNumSamples()) : 0.0f;
+                // NaN becomes 0, and +6dB is the limit because the meter could never decay from inf
+                auto const peak = std::min(std::max(0.0f, magnitude), 2.0f);
+                peaks[ch].store(std::max(peaks[ch].load(std::memory_order_relaxed), peak), std::memory_order_relaxed);
             }
         }
 
         SmallArray<float> getPeak()
         {
-            ScopedLock const lock(readLock);
-
-            SmallArray<float> peak;
-            peak.resize(sampleQueue.size());
-
-            for (int ch = 0; ch < sampleQueue.size(); ch++) {
-                StackArray<float, 64> sampleBuffer;
-                float magnitude = 0.0f;
-                int foundSamples = 0;
-                while (sampleQueue[ch].try_dequeue(sampleBuffer)) {
-                    for (int i = 0; i < 64; i++) {
-                        magnitude = std::max(magnitude, sampleBuffer[i]);
-                    }
-                    // We receive about 22 buffers per frame, so stop after that so we don't starve the next dequeue
-                    // Only keep on reading if we need to "Catch up"
-                    if (foundSamples > maxBuffersPerFrame && sampleQueue[ch].size_approx() < maxBuffersPerFrame / 2)
-                        break;
-                    foundSamples++;
-                }
-                peak[ch] = foundSamples ? magnitude : lastPeak[ch];
-                lastPeak[ch] = peak[ch];
+            SmallArray<float> result;
+            for (int ch = 0; ch < numChannels; ch++) {
+                // Large blocks can take longer than a frame, hold the last peak until the next one arrives
+                if (auto const peak = peaks[ch].exchange(noData, std::memory_order_relaxed); peak != noData)
+                    lastPeak[ch] = peak;
+                result.add(lastPeak[ch]);
             }
-
-            return peak;
+            return result;
         }
 
     private:
-        SmallArray<float> lastPeak;
-        HeapArray<moodycamel::ReaderWriterQueue<StackArray<float, 64>>> sampleQueue;
-        int maxBuffersPerFrame;
-        CriticalSection writeLock, readLock;
+        // The toolbar only shows the main stereo pair
+        static constexpr int numChannels = 2;
+        static constexpr float noData = -1.0f;
+        std::atomic<float> peaks[numChannels] = { noData, noData };
+        float lastPeak[numChannels] = { 0.0f, 0.0f };
     };
 
     AudioPeakMeter peakBuffer;
@@ -144,10 +94,6 @@ private:
 
     moodycamel::ReaderWriterQueue<MidiMessage> lastMidiSent;
     moodycamel::ReaderWriterQueue<MidiMessage> lastMidiReceived;
-
-    int bufferSize;
-
-    double sampleRate = 44100;
 
     bool midiReceivedState = false;
     bool midiSentState = false;
