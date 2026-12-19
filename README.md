@@ -20,9 +20,8 @@
 </p>
 
 <p align="middle">
-
-<img width="2188" height="1464" alt="preview-plain-v2-light" src="https://github.com/user-attachments/assets/de618a7d-5944-4306-9a96-0a8cfae92ded" />
-<img width="2188" height="1464" alt="readme-cipher-fangs" src="https://github.com/user-attachments/assets/ca1cce28-d9c1-4038-8758-ed78b589a9a7" />
+<img width="2188" height="1464" alt="preview-plain-v2-light-edit" src="https://github.com/user-attachments/assets/0378953c-b3a9-4813-927a-a58b8a512134" />
+<img width="2188" height="1464" alt="readme-cipher-fangs-edit" src="https://github.com/user-attachments/assets/95281ebf-5662-4bb5-9ac2-774438fa0339" />
 </p>
 
 plugdata is a free, open-source visual programming environment for audio, built on Miller Puckette's [Pure Data](https://puredata.info) (Pd). Instead of writing code, you connect objects on a canvas, and hear the result while you work. Use it to build your own instruments, effects and generative music, as a standalone app or as a plugin (VST3, AU, LV2 and CLAP) inside your DAW.
