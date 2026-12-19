@@ -211,8 +211,9 @@ public:
 
             tabMenu.addSeparator();
 
-            tabMenu.addItem("Close patch", true, false, [this] {
-                parent->closeTab(cnv);
+            tabMenu.addItem("Close patch", true, false, [parent = parent, cnv = cnv] {
+                if (cnv)
+                    parent->askToCloseTab(cnv);
             });
 
             tabMenu.addItem("Close all other patches", true, false, [this] {
