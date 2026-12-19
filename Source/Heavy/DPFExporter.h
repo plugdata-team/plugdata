@@ -95,7 +95,8 @@ public:
         state->setProperty("project_copyright_value", getValue<String>(projectCopyrightValue));
         state->setProperty("maker_name_value", getValue<String>(makerNameValue));
         state->setProperty("project_license_value", getValue<String>(projectLicenseValue));
-        state->setProperty("midiin_enable_value", getValue<int>(midioutEnableValue));
+        state->setProperty("midiin_enable_value", getValue<int>(midiinEnableValue));
+        state->setProperty("midiout_enable_value", getValue<int>(midioutEnableValue));
         state->setProperty("lv2_enable_value", getValue<int>(lv2EnableValue));
         state->setProperty("vst2_enable_value", getValue<int>(vst2EnableValue));
         state->setProperty("vst3_enable_value", getValue<int>(vst3EnableValue));
@@ -119,7 +120,8 @@ public:
         projectCopyrightValue = state->getProperty("project_copyright_value");
         makerNameValue = state->getProperty("maker_name_value");
         projectLicenseValue = state->getProperty("project_license_value");
-        midioutEnableValue = state->getProperty("midiin_enable_value");
+        midiinEnableValue = state->getProperty("midiin_enable_value");
+        midioutEnableValue = state->getProperty("midiout_enable_value");
         lv2EnableValue = state->getProperty("lv2_enable_value");
         vst2EnableValue = state->getProperty("vst2_enable_value");
         vst3EnableValue = state->getProperty("vst3_enable_value");
