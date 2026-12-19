@@ -2057,8 +2057,11 @@ void PluginEditor::quit(bool const askToSave)
     jassert(ProjectInfo::isStandalone);
 
     if (askToSave) {
-        auto* window = dynamic_cast<DocumentWindow*>(getTopLevelComponent());
-        window->closeButtonPressed();
+        // Closing a window without patches deletes the editor immediately, so let the caller finish first
+        MessageManager::callAsync([window = SafePointer(dynamic_cast<DocumentWindow*>(getTopLevelComponent()))] {
+            if (window)
+                window->closeButtonPressed();
+        });
     } else {
         nvgSurface.detachContext();
         JUCEApplication::quit();
