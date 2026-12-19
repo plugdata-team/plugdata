@@ -371,14 +371,29 @@ struct ExporterBase : public Component
         shouldQuit = false;
         cancelled = false;
 
-        addJob([this, action, patchPath, outPath, projectTitle, projectCopyright, searchPaths]() mutable {
+        addJob([this, action, patchPath, outDir, outPath, projectTitle, projectCopyright, searchPaths]() mutable {
             exportingView->monitorProcessOutput(getProcess());
             exportingView->showState(action == Export ? ExportingProgressView::Exporting : ExportingProgressView::Flashing);
             exportingView->reportStatus("Generating code");
 
             FileSystemWatcher::addGlobalIgnorePath(outPath);
 
-            auto const result = performExport(patchPath, outPath, projectTitle, projectCopyright, searchPaths);
+            // Exporters delete folders like bin and Source when they're done, so keep them away from existing files
+            bool const hasExistingFiles = outDir.getNumberOfChildFiles(File::findFilesAndDirectories) > 0;
+            auto const exportDir = hasExistingFiles ? outDir.getNonexistentChildFile("heavy-export", "", false) : outDir;
+
+            bool result = performExport(patchPath, pathToString(exportDir), projectTitle, projectCopyright, searchPaths);
+
+            if (hasExistingFiles) {
+                if (!result) {
+                    for (auto const& file : exportDir.findChildFiles(File::findFilesAndDirectories, false)) {
+                        auto const target = outDir.getChildFile(file.getFileName());
+                        if (!file.moveFileTo(target) && !file.copyDirectoryTo(target))
+                            result = true;
+                    }
+                }
+                exportDir.deleteRecursively();
+            }
 
             // The exporter is going away, so there's no one left to tell
             if (shouldQuit && !cancelled)
