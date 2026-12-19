@@ -137,7 +137,9 @@ PluginProcessor::PluginProcessor()
     logMessage("plugdata v" + String(ProjectInfo::versionString));
     auto const gitHash = String(PLUGDATA_GIT_HASH);
     if (gitHash.isNotEmpty()) {
+#if !JUCE_IOS
         logMessage("Nightly build: " + gitHash);
+#endif
     }
     logMessage("Based on " + String(pd_version).upToFirstOccurrenceOf("(", false, false));
     logMessage("Libraries:");
