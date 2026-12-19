@@ -1,0 +1,51 @@
+{
+  "title": [
+    "batch.write.mc~"
+  ],
+  "description": "multichannel table batch write",
+  "origin": "ELSE",
+  "categories": [
+    "Buffers"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "record the whole array"
+        },
+        {
+          "type": "float/signals",
+          "description": "signal(s) to record"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "outputs a bang when the object is done recording"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "array name to write to",
+      "default": "none"
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "set <symbol>",
+      "description": "sets array name"
+    }
+  ],
+  "body": "[batch.write.mc~] is like [batch.write~], but takes a single multichannel signal. It's a convenient abstraction based on [tabwriter~] in multichannel mode and the 'fast-forward' message to pd that batch records to arrays (from an object like [sample~])."
+}
