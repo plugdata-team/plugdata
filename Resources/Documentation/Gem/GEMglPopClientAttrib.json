@@ -1,0 +1,36 @@
+{
+  "title": [
+    "GEMglPopClientAttrib"
+  ],
+  "description": "push and pop the client attribute stack",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglPopClientAttrib] calls glPopClientAttrib() each time a gemlist passes through it. See glPushClientAttrib in the OpenGL reference."
+}

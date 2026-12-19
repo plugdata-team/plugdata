@@ -1,0 +1,46 @@
+{
+  "title": [
+    "rfft~"
+  ],
+  "description": "forward real FFT",
+  "origin": "vanilla",
+  "categories": [
+    "Signal Math",
+    "Analysis"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "time domain real signal to transform"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "real part of frequency domain signal"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "imaginary part of frequency domain signal"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[rfft~] does a forward Fourier analysis of a real signal. It outputs N/2+1 real parts and N/2-1 imaginary parts, and the other outputs are zero: at DC and at the Nyquist frequency there is no imaginary part.\n\nThe analysis size is one block, which you can set with [block~] or [switch~]. There is no normalization, so an FFT followed by an IFFT has a gain of N."
+}

@@ -1,0 +1,61 @@
+{
+  "title": [
+    "GEMglNormal3sv"
+  ],
+  "description": "set the current normal vector",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "list of the normal's x, y and z coordinates"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "x value",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "y value",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "z value",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglNormal3sv] calls glNormal3sv() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glNormal in the OpenGL reference."
+}

@@ -1,0 +1,195 @@
+{
+  "title": [
+    "scope3d~"
+  ],
+  "description": "3D oscilloscope display",
+  "origin": "ELSE",
+  "categories": [
+    "UI",
+    "Analysis"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "signal to be displayed in the X axis"
+        },
+        {
+          "type": "list",
+          "description": "sets 'nsamples' and 'nlines'"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "signal to be displayed on the Y axis"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "signal to be displayed on the Z axis"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "-nsamples <float>",
+      "description": "sets number of samples per line (minimum 2, default 8)"
+    },
+    {
+      "name": "-nlines <float>",
+      "description": "sets number of lines in buffer (2-1024, default 256)"
+    },
+    {
+      "name": "-dim <float, float>",
+      "description": "sets width/height (default 140 140)"
+    },
+    {
+      "name": "-fgcolor <anything>",
+      "description": "sets front/signal color as RGB list (values 0-255) or hex symbol"
+    },
+    {
+      "name": "-bgcolor <anything>",
+      "description": "sets background color as RGB list (values 0-255) or hex symbol"
+    },
+    {
+      "name": "-gridcolor <anything>",
+      "description": "sets grid color as RGB list (values 0-255) or hex symbol"
+    },
+    {
+      "name": "-theme",
+      "description": "uses Pd's theme colors"
+    },
+    {
+      "name": "-transparent",
+      "description": "makes the background transparent"
+    },
+    {
+      "name": "-zoom <float>",
+      "description": "sets zoom level (default 1)"
+    },
+    {
+      "name": "-perspective <float>",
+      "description": "sets perspective level (default 1)"
+    },
+    {
+      "name": "-rotate <float, float>",
+      "description": "rotate around x/y axis in degrees"
+    },
+    {
+      "name": "-rotatex <float>",
+      "description": "rotate around x axis in degrees"
+    },
+    {
+      "name": "-rotatey <float>",
+      "description": "rotate around y axis in degrees"
+    },
+    {
+      "name": "-drag <float>",
+      "description": "enable/disable mouse interaction (default 1)"
+    },
+    {
+      "name": "-grid <float>",
+      "description": "enable/disable grid visualization (default 1)"
+    },
+    {
+      "name": "-rate <float>",
+      "description": "sets refresh rate period in ms (default 20)"
+    },
+    {
+      "name": "-width <float>",
+      "description": "sets line width (default 1)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "nsamples <float>",
+      "description": "sets number of samples per line (minimum 2, default 8)"
+    },
+    {
+      "type": "nlines <float>",
+      "description": "sets number of lines in buffer (2-1024, default 256)"
+    },
+    {
+      "type": "dim <float, float>",
+      "description": "sets width/height (default 140 140)"
+    },
+    {
+      "type": "fgcolor <anything>",
+      "description": "sets front/signal color as RGB list (values 0-255) or hex symbol"
+    },
+    {
+      "type": "bgcolor <anything>",
+      "description": "sets background color as RGB list (values 0-255) or hex symbol"
+    },
+    {
+      "type": "gridcolor <anything>",
+      "description": "sets grid color as RGB list (values 0-255) or hex symbol"
+    },
+    {
+      "type": "colors <symbol, symbol, symbol>",
+      "description": "sets background, signal and (optionally) grid colors as hex symbols"
+    },
+    {
+      "type": "theme <float>",
+      "description": "nonzero uses Pd's theme colors"
+    },
+    {
+      "type": "transparent <float>",
+      "description": "nonzero makes the background transparent"
+    },
+    {
+      "type": "zoom <float>",
+      "description": "sets zoom level"
+    },
+    {
+      "type": "perspective <float>",
+      "description": "sets perspective level"
+    },
+    {
+      "type": "rotate <float, float>",
+      "description": "rotate around x/y axis in degrees"
+    },
+    {
+      "type": "rotatex <float>",
+      "description": "rotate around x axis in degrees"
+    },
+    {
+      "type": "rotatey <float>",
+      "description": "rotate around y axis in degrees"
+    },
+    {
+      "type": "receive <symbol>",
+      "description": "receive symbol (default empty)"
+    },
+    {
+      "type": "drag <float>",
+      "description": "enable/disable mouse interaction"
+    },
+    {
+      "type": "grid <float>",
+      "description": "enable/disable grid visualization"
+    },
+    {
+      "type": "rate <float>",
+      "description": "sets refresh rate period in ms"
+    },
+    {
+      "type": "width <float>",
+      "description": "sets line width"
+    }
+  ],
+  "body": "[scope3d~] displays signals in 3D. This is an object coded in Lua."
+}

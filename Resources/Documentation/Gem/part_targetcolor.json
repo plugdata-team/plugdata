@@ -1,0 +1,65 @@
+{
+  "title": [
+    "part_targetcolor"
+  ],
+  "description": "changes the color of particles by a scale factor every frame",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": "particle system (from [part_head])"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "target color: R G B (A)"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "how fast particles take on the color"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "list",
+      "description": "target color: R G B (A)",
+      "default": ""
+    },
+    {
+      "type": "float",
+      "description": "how fast particles take on the color",
+      "default": "0.05"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": ""
+}

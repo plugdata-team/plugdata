@@ -1,0 +1,46 @@
+{
+  "title": [
+    "datetime"
+  ],
+  "description": "get date and time",
+  "origin": "ELSE",
+  "categories": [
+    "Triggers and Clocks",
+    "Data Management"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "outputs date and time"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "time: hour, min, sec"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "date: year/month/day/weekday"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[datetime] gives us current/local date (right outlet) and time (left outlet) as lists."
+}

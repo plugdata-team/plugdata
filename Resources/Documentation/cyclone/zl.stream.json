@@ -1,0 +1,82 @@
+{
+  "title": [
+    "zl.stream"
+  ],
+  "description": "list of the last N elements received",
+  "origin": "cyclone",
+  "categories": [
+    "Data Management"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "resends the last output"
+        },
+        {
+          "type": "anything",
+          "description": "elements to add"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "N, negative reverses the list"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "the last N elements"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "1 once N elements were received, 0 before that"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "number of elements N, negative reverses the list",
+      "default": ""
+    }
+  ],
+  "flags": [
+    {
+      "name": "@zlmaxsize <float>",
+      "description": "maximum list size, 1 to 32767 (default 256)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "mode <symbol>",
+      "description": "changes the mode, as in [zl]"
+    },
+    {
+      "type": "zlclear",
+      "description": "clears the mode's arguments and the data received in both inlets"
+    },
+    {
+      "type": "zlmaxsize <float>",
+      "description": "sets the maximum list size, 1 to 32767"
+    }
+  ],
+  "body": "[zl.stream] outputs a list of the last N elements it received; a negative N reverses the list. The right outlet sends 1 once N elements were received and 0 before that. A bang resends the last output."
+}

@@ -1,0 +1,51 @@
+{
+  "title": [
+    "gemrepeat"
+  ],
+  "description": "repeat a gemlist several times",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": "passed on as many times as the count says; other messages are ignored"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "number of repeats"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "how many times to repeat the gemlist",
+      "default": "2"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": ""
+}

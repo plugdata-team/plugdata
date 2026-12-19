@@ -1,0 +1,91 @@
+{
+  "title": [
+    "vu"
+  ],
+  "description": "VU meter",
+  "origin": "vanilla",
+  "categories": [
+    "UI"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "set RMS value in dBFS"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "set peak value in dBFS"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "RMS value in dBFS"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "peak value in dBFS"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "size <float>",
+      "description": "sets the GUI size"
+    },
+    {
+      "type": "scale <float>",
+      "description": "nonzero shows scale (default), zero hides it"
+    },
+    {
+      "type": "label <symbol>",
+      "description": "sets label symbol"
+    },
+    {
+      "type": "label_font <float, float>",
+      "description": "sets font type <0: DejaVu Sans Mono, 1: Helvetica, 2: Times> and font size"
+    },
+    {
+      "type": "label_pos <float, float>",
+      "description": "sets label position"
+    },
+    {
+      "type": "color <list>",
+      "description": "first element sets background color and third sets font color (either floats or symbols in hexadecimal format)"
+    },
+    {
+      "type": "receive <symbol>",
+      "description": "sets receive symbol"
+    },
+    {
+      "type": "pos <float, float>",
+      "description": "sets position in the patch canvas"
+    },
+    {
+      "type": "delta <float, float>",
+      "description": "changes the position by a x/y delta in pixels"
+    }
+  ],
+  "body": "[vu] is a VU meter GUI that shows an RMS level (left inlet) and a peak level (right inlet) in dBFS; subtract 100 from what [env~] outputs to feed it. The values are passed on to the outlets."
+}

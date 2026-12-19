@@ -1,0 +1,36 @@
+{
+  "title": [
+    "phasewrap~"
+  ],
+  "description": "wrap between pi & -pi",
+  "origin": "cyclone",
+  "categories": [
+    "Signal Math"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "signal to be wrapped"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "wrapped signal"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "Use [phasewrap~] to wrap the input between pi and -pi, which is useful for wrapping phase values. When the input exceeds pi (about 3.14159), the output wraps around to -pi (about -3.14159)."
+}

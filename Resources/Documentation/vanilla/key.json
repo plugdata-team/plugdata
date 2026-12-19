@@ -1,0 +1,26 @@
+{
+  "title": [
+    "key"
+  ],
+  "description": "grab keyboard input",
+  "origin": "vanilla",
+  "categories": [
+    "UI"
+  ],
+  "inlets": [],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "key number when pressed"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[key] outputs the (system dependent) number of a \"printing\" key of the keyboard when it is pressed. [keyup] does the same when it is released. Check your system's preferences for 'autorepeat', as it affects the output. This only works if Pd gets the key events, which can depend on the stacking order of windows and the pointer location."
+}

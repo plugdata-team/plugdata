@@ -22,13 +22,13 @@ class BangObject final : public ObjectBase
     NVGcolor fgCol;
 
 public:
-    BangObject(pd::WeakReference obj, Object* parent)
+    BangObject(pd::WeakReference const& obj, Object* parent)
         : ObjectBase(obj, parent)
         , iemHelper(obj, parent, this)
     {
         iemHelper.iemColourChangedCallback = [this] {
-            bgCol = convertColour(getValue<Colour>(iemHelper.secondaryColour));
-            fgCol = convertColour(getValue<Colour>(iemHelper.primaryColour));
+            bgCol = nvgColour(getValue<Colour>(iemHelper.secondaryColour));
+            fgCol = nvgColour(getValue<Colour>(iemHelper.primaryColour));
         };
 
         objectParameters.addParamSize(&sizeProperty, true);
@@ -42,7 +42,7 @@ public:
     {
         constrainer->setFixedAspectRatio(1);
     }
-        
+
     ResizeDirection getAllowedResizeDirections() const override
     {
         return DiagonalOnly;
@@ -109,11 +109,7 @@ public:
             return;
 
         // startEdition();
-        pd->enqueueFunctionAsync<t_pd>(ptr, [](t_pd* bng) {
-            sys_lock();
-            pd_bang(bng);
-            sys_unlock();
-        });
+        sendMessage("bang", { }, Async);
         // stopEdition();
 
         // Make sure we don't re-click with an accidental drag
@@ -123,9 +119,11 @@ public:
 
     void render(NVGcontext* nvg) override
     {
+        auto const& colours = getThemeColours();
+
         auto b = getLocalBounds().toFloat();
 
-        nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), bgCol, object->isSelected() ? cnv->selectedOutlineCol : cnv->objectOutlineCol, Corners::objectCornerRadius);
+        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), bgCol, object->isSelected() ? nvgColour(colours.objectSelectedOutlineColour) : nvgColour(colours.objectOutlineColour), getPlugDataLook(*this).getObjectCornerRadius());
 
         b = b.reduced(1);
         auto const width = std::max(b.getWidth(), b.getHeight());
@@ -137,16 +135,16 @@ public:
 
         auto const outerCircleBounds = b.reduced((width - circleOuter) * sizeReduction);
 
-        nvgBeginPath(nvg);
-        nvgCircle(nvg, b.getCentreX(), b.getCentreY(), outerCircleBounds.getWidth() / 2.0f);
-        nvgStrokeColor(nvg, cnv->guiObjectInternalOutlineCol);
-        nvgStrokeWidth(nvg, circleThickness);
-        nvgStroke(nvg);
+        nanovg::nvgBeginPath(nvg);
+        nanovg::nvgCircle(nvg, b.getCentreX(), b.getCentreY(), outerCircleBounds.getWidth() / 2.0f);
+        nanovg::nvgStrokeColor(nvg, nvgColour(colours.guiObjectInternalOutlineColour));
+        nanovg::nvgStrokeWidth(nvg, circleThickness);
+        nanovg::nvgStroke(nvg);
 
         // Fill ellipse if bangState is true
         if (bangState) {
             auto const iCB = b.reduced((width - circleOuter + circleThickness) * sizeReduction);
-            nvgDrawRoundedRect(nvg, iCB.getX(), iCB.getY(), iCB.getWidth(), iCB.getHeight(), fgCol, fgCol, iCB.getWidth() * 0.5f);
+            nanovg::nvgDrawRoundedRect(nvg, iCB.getX(), iCB.getY(), iCB.getWidth(), iCB.getHeight(), fgCol, fgCol, iCB.getWidth() * 0.5f);
         }
     }
 
@@ -223,10 +221,10 @@ public:
             trigger();
             break;
         case hash("flashtime"): {
-            if (atoms.size() > 0)
-                setParameterExcludingListener(bangInterrupt, atoms[0].getFloat());
-            if (atoms.size() > 1)
-                setParameterExcludingListener(bangHold, atoms[1].getFloat());
+            if (auto bng = ptr.get<t_bng>()) {
+                setParameterExcludingListener(bangInterrupt, bng->x_flashtime_break);
+                setParameterExcludingListener(bangHold, bng->x_flashtime_hold);
+            }
             break;
         }
         case hash("pos"):

@@ -1,0 +1,55 @@
+{
+  "title": [
+    "ifft~"
+  ],
+  "description": "inverse complex FFT",
+  "origin": "vanilla",
+  "categories": [
+    "Signal Math",
+    "Analysis"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "real part of signal to transform"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "imaginary part of signal to transform"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "real part of transformed signal"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "imaginary part of transformed signal"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[ifft~] does an inverse complex Fourier transform, turning the real and imaginary parts of a spectrum back into a complex signal.\n\nThe analysis size is one block, which you can set with [block~] or [switch~]. There is no normalization, so an FFT followed by an IFFT has a gain of N."
+}

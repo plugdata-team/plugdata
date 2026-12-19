@@ -1,0 +1,66 @@
+{
+  "title": [
+    "zl.thin"
+  ],
+  "description": "remove duplicates from a list",
+  "origin": "cyclone",
+  "categories": [
+    "Data Management"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "performs the operation again on the last received list"
+        },
+        {
+          "type": "anything",
+          "description": "list to thin"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "the list without duplicates"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "@zlmaxsize <float>",
+      "description": "maximum list size, 1 to 32767 (default 256)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "mode <symbol>",
+      "description": "changes the mode, as in [zl]"
+    },
+    {
+      "type": "zlclear",
+      "description": "clears the mode's arguments and the data received in both inlets"
+    },
+    {
+      "type": "zlmaxsize <float>",
+      "description": "sets the maximum list size, 1 to 32767"
+    }
+  ],
+  "body": "[zl.thin] removes all duplicates from a list."
+}

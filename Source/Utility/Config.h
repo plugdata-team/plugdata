@@ -1,7 +1,9 @@
 #pragma once
 
 #include <juce_data_structures/juce_data_structures.h>
+#include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_graphics/juce_graphics.h>
+#include <bit>
 
 using namespace juce;
 
@@ -36,15 +38,23 @@ struct ProjectInfo {
     static bool isMidiEffect() noexcept;
     static bool canUseSemiTransparentWindows();
 
+    static inline File const appDataDir = [] {
+#if ENABLE_TESTING
+        // Keep local/CI test runs separate from an installed copy's resources.
+        auto const testDirectory = SystemStats::getEnvironmentVariable("PLUGDATA_TEST_DATA_DIR", {});
+        if (File::isAbsolutePath(testDirectory))
+            return File(testDirectory);
+#endif
 #if JUCE_WINDOWS
     // Regular documents directory might be synced to OneDrive
-    static inline File const appDataDir = File::getSpecialLocation(File::SpecialLocationType::commonDocumentsDirectory).getChildFile("plugdata");
+        return File::getSpecialLocation(File::SpecialLocationType::commonDocumentsDirectory).getChildFile("plugdata");
 #elif JUCE_IOS
-    static inline File const appDataDir = File::getContainerForSecurityApplicationGroupIdentifier("group.com.plugdata.plugdata");
+        return File::getContainerForSecurityApplicationGroupIdentifier("group.com.plugdata.plugdata");
 #else
-    static inline File const appDataDir = File::getSpecialLocation(File::SpecialLocationType::userDocumentsDirectory).getChildFile("plugdata");
+        return File::getSpecialLocation(File::SpecialLocationType::userDocumentsDirectory).getChildFile("plugdata");
 #endif
-    static inline String const versionSuffix = "-release";
+    }();
+    static inline String const versionSuffix = String(PLUGDATA_GIT_HASH).isNotEmpty() ? "-test20" : "";
     static inline File const versionDataDir = appDataDir.getChildFile("Versions").getChildFile(ProjectInfo::versionString + versionSuffix);
 };
 
@@ -54,10 +64,15 @@ T getValue(Value const& v)
     if constexpr (std::is_same_v<T, String>) {
         return v.toString();
     } else if constexpr (std::is_same_v<T, Colour>) {
-        return Colour::fromString(v.toString());
+        return std::bit_cast<Colour>(static_cast<int>(v.getValue()));
     } else {
         return static_cast<T>(v.getValue());
     }
+}
+
+inline var colourToVar(Colour const& c)
+{
+    return var(std::bit_cast<int>(c)); // juce::Colour is just a bgra int, so value->colour->value conversion can just be a cast
 }
 
 inline void setValueExcludingListener(Value& parameter, var const& value, Value::Listener* listener)
@@ -66,10 +81,7 @@ inline void setValueExcludingListener(Value& parameter, var const& value, Value:
     jassert(dynamic_cast<SynchronousValueSource*>(&parameter.getValueSource()) != nullptr);
 
     parameter.removeListener(listener);
-
-    auto oldValue = parameter.getValue();
     parameter.setValue(value);
-
     parameter.addListener(listener);
 }
 
@@ -104,6 +116,11 @@ inline String convertURLtoUTF8(String const& input)
     }
 
     return output.trimEnd();
+}
+
+inline bool isRealClickEvent(MouseEvent const& e)
+{
+    return e.mods.isLeftButtonDown() && (!e.source.isTouch() || e.getDistanceFromDragStart() <= 8);
 }
 
 inline String getRelativeTimeDescription(String const& timestampString)

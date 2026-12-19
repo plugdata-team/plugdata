@@ -1,0 +1,46 @@
+{
+  "title": [
+    "GLdefine"
+  ],
+  "description": "get the value of an OpenGL constant",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "output the value again"
+        },
+        {
+          "type": "anything",
+          "description": "name of an OpenGL constant (GL_LINES): output its value"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "value of the constant"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "name of an OpenGL constant, e.g. GL_LINES or GL_POLYGON",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": ""
+}

@@ -1,0 +1,156 @@
+{
+  "title": [
+    "note"
+  ],
+  "description": "text note",
+  "origin": "ELSE",
+  "categories": [
+    "UI"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "set <anything>",
+          "description": "sets a new text note"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "-font <symbol>",
+      "description": "default 'dejavu sans mono' or 'menlo' for mac"
+    },
+    {
+      "name": "-bold",
+      "description": ""
+    },
+    {
+      "name": "-italic",
+      "description": ""
+    },
+    {
+      "name": "-size <float>",
+      "description": "default patch's"
+    },
+    {
+      "name": "-just <float>",
+      "description": "default 0"
+    },
+    {
+      "name": "-textcolor <float, float, float>",
+      "description": "default 0 0 0"
+    },
+    {
+      "name": "-bgcolor <float, float, float>",
+      "description": "default 255 255 255"
+    },
+    {
+      "name": "-transparent",
+      "description": "transparent background"
+    },
+    {
+      "name": "-outline",
+      "description": ""
+    },
+    {
+      "name": "-note <anything>",
+      "description": "sets note (default \"note\")"
+    },
+    {
+      "name": "-underline",
+      "description": ""
+    },
+    {
+      "name": "-receive <symbol>",
+      "description": "default 'empty'"
+    },
+    {
+      "name": "-width <float>",
+      "description": "default 0"
+    },
+    {
+      "name": "-theme",
+      "description": "uses Pd's theme colors"
+    }
+  ],
+  "methods": [
+    {
+      "type": "set <anything>",
+      "description": "sets a new text note"
+    },
+    {
+      "type": "append <anything>",
+      "description": "appends a message to the note"
+    },
+    {
+      "type": "prepend <anything>",
+      "description": "prepends a message to the note"
+    },
+    {
+      "type": "font <symbol>",
+      "description": "sets font name"
+    },
+    {
+      "type": "size <float>",
+      "description": "sets font size"
+    },
+    {
+      "type": "bold <float>",
+      "description": "nonzero sets to bold"
+    },
+    {
+      "type": "italic <float>",
+      "description": "nonzero sets to italic"
+    },
+    {
+      "type": "underline <float>",
+      "description": "nonzero sets underline"
+    },
+    {
+      "type": "just <float>",
+      "description": "sets justification (0: left, 1: center, 2: right)"
+    },
+    {
+      "type": "width <float>",
+      "description": "sets width in pixels"
+    },
+    {
+      "type": "transparent <float>",
+      "description": "nonzero sets to transparent background"
+    },
+    {
+      "type": "theme <float>",
+      "description": "nonzero uses Pd's theme colors"
+    },
+    {
+      "type": "bgcolor <anything>",
+      "description": "sets background color as a symbol or RGB list"
+    },
+    {
+      "type": "textcolor <anything>",
+      "description": "sets text color as a symbol or RGB list"
+    },
+    {
+      "type": "colors <symbol, symbol>",
+      "description": "sets background and text colors, respectively"
+    },
+    {
+      "type": "color <anything>",
+      "description": "same as 'textcolor'"
+    },
+    {
+      "type": "outline <float>",
+      "description": "nonzero sets an outline"
+    },
+    {
+      "type": "receive <symbol>",
+      "description": "sets receive symbol"
+    }
+  ],
+  "body": "[note] is a GUI meant only to display text notes. This is basically the same of Pd's comment but with the advantage of being able to set the font, size, color, background color, bold, italic, underline and justification."
+}

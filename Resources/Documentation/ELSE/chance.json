@@ -1,0 +1,66 @@
+{
+  "title": [
+    "chance"
+  ],
+  "description": "weighted random",
+  "origin": "ELSE",
+  "categories": [
+    "Triggers and Clocks",
+    "Random and Noise"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "outputs a bang at one of the outlets, chosen by the probabilities"
+        },
+        {
+          "type": "list",
+          "description": "updates the probabilities when created with more than one"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "chance in % of a bang going left, with one or no argument"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "random bangs according to the probabilities"
+        }
+      ],
+      "repeat": true
+    }
+  ],
+  "arguments": [
+    {
+      "type": "list",
+      "description": "list of probabilities",
+      "default": "50 50"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-seed <float>",
+      "description": "seed value (default: unique internal)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "seed <float>",
+      "description": "a float sets seed, no float sets a unique internal"
+    }
+  ],
+  "body": "When [chance] receives a bang, it outputs it at one of its outlets according to their chances (probability weights). There is one outlet per argument, and the total is the sum of all arguments. With one or no argument it has two outlets, and the right inlet sets the chance in % of the left one."
+}

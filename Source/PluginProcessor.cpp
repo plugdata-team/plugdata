@@ -31,9 +31,11 @@
 #include "LookAndFeel.h"
 #include "Object.h"
 #include "Statusbar.h"
+#include "Toolbar.h"
 
 #include "Dialogs/Dialogs.h"
 #include "Components/ConnectionMessageDisplay.h"
+#include "Utility/Recorder.h"
 
 #include "Sidebar/Sidebar.h"
 
@@ -42,10 +44,8 @@
 extern "C" {
 #include <pd-cyclone/shared/common/file.h>
 EXTERN char* pd_version;
+EXTERN int gem_is_global;
 }
-
-bool gemWinSetCurrent();
-bool gemWinUnsetCurrent();
 
 AudioProcessor::BusesProperties PluginProcessor::buildBusesProperties()
 {
@@ -105,18 +105,18 @@ PluginProcessor::PluginProcessor()
 
         // Initialise directory structure and settings file, do this only once if we're inside the DAW
         static bool filesystemInitialised = false;
-        if(!filesystemInitialised) {
-            auto succeeded = initialiseFilesystem();
-            if(!succeeded)
-            {
-                logError("Failed to initialise filesystem. Is the disk full?");
+        if (!filesystemInitialised) {
+            auto const errors = initialiseFilesystem();
+            if (errors.isNotEmpty()) {
+                logError("Failed to initialise " + ProjectInfo::appDataDir.getFullPathName() + ". Check that plugdata (or your DAW) has permission to access this folder, and that the disk isn't full.");
+                logError(errors);
             }
             filesystemInitialised = true;
         }
         settingsFile = SettingsFile::getInstance()->initialise();
     }
 
-    statusbarSource = std::make_unique<StatusbarSource>();
+    toolbarSource = std::make_unique<ToolbarSource>();
 
     auto* volumeParameter = new PlugDataParameter(this, "volume", 0.8f, true, 0, 0.0f, 1.0f);
     addParameter(volumeParameter);
@@ -159,7 +159,7 @@ PluginProcessor::PluginProcessor()
     auto themeName = settingsFile->getProperty<String>("theme");
 
     // Make sure theme exists
-    if (!settingsFile->getTheme(themeName).isValid()) {
+    if (!settingsFile->getTheme(themeName)) {
 
         settingsFile->setProperty("theme", PlugDataLook::selectedThemes[0]);
         themeName = PlugDataLook::selectedThemes[0];
@@ -173,13 +173,14 @@ PluginProcessor::PluginProcessor()
     setEnableLimiter(settingsFile->getProperty<int>("protected"));
     setLimiterThreshold(settingsFile->getProperty<int>("limiter_threshold"));
 
-    if(ProjectInfo::isStandalone) {
+    if (ProjectInfo::isStandalone) {
         midiDeviceManager.setInternalSynthPort(settingsFile->getProperty<int>("internal_synth"));
-    }
-    else {
+    } else {
         midiDeviceManager.setInternalSynthPort(0);
     }
-    
+
+    recorder = std::make_unique<Recorder>();
+
     auto currentThemeTree = settingsFile->getCurrentTheme();
 
     // ag: This needs to be done *after* the library data has been unpacked on
@@ -194,8 +195,14 @@ PluginProcessor::PluginProcessor()
     setLatencySamples(pd::Instance::getBlockSize());
     settingsFile->startChangeListener();
 
+    midiDeviceManager.loadMidiSettings();
+
     sendMessagesFromQueue();
     startDSP();
+
+    // Some hosts never prepare us, for example when they have no audio device
+    if (!ProjectInfo::isStandalone)
+        backupRunLoop.startTimer(backupRunLoopInterval);
 }
 
 PluginProcessor::~PluginProcessor()
@@ -214,15 +221,6 @@ void PluginProcessor::flushMessageQueue()
     messageDispatcher->dequeueMessages();
 }
 
-void PluginProcessor::doubleFlushMessageQueue()
-{
-    setThis();
-    lockAudioThread();
-    messageDispatcher->dequeueMessages();
-    messageDispatcher->dequeueMessages();
-    unlockAudioThread();
-}
-
 #if JUCE_IOS
 void PluginProcessor::syncDirectoryFiles(File const& sourceDir, File const& targetDir, Time lastInitTime, bool deleteIfNotExists)
 {
@@ -231,23 +229,23 @@ void PluginProcessor::syncDirectoryFiles(File const& sourceDir, File const& targ
     }
 
     // Cache frequently used values
-    const bool hasValidLastInitTime = lastInitTime.toMilliseconds() > 0;
-    const String deleteFlag = deleteIfNotExists ? "true" : "false";
+    bool const hasValidLastInitTime = lastInitTime.toMilliseconds() > 0;
+    String const deleteFlag = deleteIfNotExists ? "true" : "false";
 
     // Get all source files once and build a lookup map for efficiency
-    auto sourceFiles = sourceDir.findChildFiles(juce::File::TypesOfFileToFind::findFiles, true);
+    auto sourceFiles = sourceDir.findChildFiles(File::TypesOfFileToFind::findFiles, true);
     std::unordered_set<String> sourceFileSet;
     sourceFileSet.reserve(sourceFiles.size());
 
     // Phase 1: Copy files from source to target (update newer files)
-    for (const auto& sourceFile : sourceFiles) {
-        const auto relativePath = sourceFile.getRelativePathFrom(sourceDir);
+    for (auto const& sourceFile : sourceFiles) {
+        auto const relativePath = sourceFile.getRelativePathFrom(sourceDir);
         sourceFileSet.insert(relativePath.toStdString());
 
-        const auto targetFile = targetDir.getChildFile(relativePath);
+        auto const targetFile = targetDir.getChildFile(relativePath);
 
         // Create directory structure if needed
-        const auto parentDir = targetFile.getParentDirectory();
+        auto const parentDir = targetFile.getParentDirectory();
         if (!parentDir.exists()) {
             parentDir.createDirectory();
         }
@@ -256,8 +254,8 @@ void PluginProcessor::syncDirectoryFiles(File const& sourceDir, File const& targ
         if (!targetFile.exists()) {
             sourceFile.copyFileTo(targetFile);
         } else {
-            const auto sourceModTime = sourceFile.getLastModificationTime();
-            const auto targetModTime = targetFile.getLastModificationTime();
+            auto const sourceModTime = sourceFile.getLastModificationTime();
+            auto const targetModTime = targetFile.getLastModificationTime();
             if (sourceModTime > targetModTime) {
                 sourceFile.copyFileTo(targetFile);
             }
@@ -266,14 +264,14 @@ void PluginProcessor::syncDirectoryFiles(File const& sourceDir, File const& targ
 
     // Phase 2: Delete files in target that don't exist in source (only if deleteIfNotExists is true)
     if (deleteIfNotExists) {
-        auto targetFiles = targetDir.findChildFiles(juce::File::TypesOfFileToFind::findFiles, true);
+        auto targetFiles = targetDir.findChildFiles(File::TypesOfFileToFind::findFiles, true);
 
         // Pre-cache directory modification times to prevent updates during deletion
         HashMap<String, Time> directoryModTimes;
         std::unordered_set<String> uniqueDirPaths;
 
-        for (const auto& targetFile : targetFiles) {
-            const auto parentPath = targetFile.getParentDirectory().getFullPathName();
+        for (auto const& targetFile : targetFiles) {
+            auto const parentPath = targetFile.getParentDirectory().getFullPathName();
             if (uniqueDirPaths.find(parentPath.toStdString()) == uniqueDirPaths.end()) {
                 uniqueDirPaths.insert(parentPath.toStdString());
                 directoryModTimes.set(parentPath, targetFile.getParentDirectory().getLastModificationTime());
@@ -283,8 +281,8 @@ void PluginProcessor::syncDirectoryFiles(File const& sourceDir, File const& targ
         SmallArray<File> directoriesToCleanup;
         std::unordered_set<String> cleanupDirPaths; // Prevent duplicates
 
-        for (const auto& targetFile : targetFiles) {
-            const auto relativePath = targetFile.getRelativePathFrom(targetDir);
+        for (auto const& targetFile : targetFiles) {
+            auto const relativePath = targetFile.getRelativePathFrom(targetDir);
 
             // Check if file exists in source using our pre-built set
             if (sourceFileSet.find(relativePath.toStdString()) == sourceFileSet.end()) {
@@ -292,10 +290,10 @@ void PluginProcessor::syncDirectoryFiles(File const& sourceDir, File const& targ
                 bool shouldDelete = true;
 
                 if (hasValidLastInitTime) {
-                    const auto parentPath = targetFile.getParentDirectory().getFullPathName();
-                    const auto dirModTime = directoryModTimes[parentPath];
-                    const auto fileModTime = targetFile.getLastModificationTime();
-                    
+                    auto const parentPath = targetFile.getParentDirectory().getFullPathName();
+                    auto const dirModTime = directoryModTimes[parentPath];
+                    auto const fileModTime = targetFile.getLastModificationTime();
+
                     // Don't delete if either the directory OR the file was modified after last init
                     // This handles both renamed files (dir mod time) and copied files (file mod time)
                     if (dirModTime > lastInitTime || fileModTime > lastInitTime) {
@@ -303,10 +301,9 @@ void PluginProcessor::syncDirectoryFiles(File const& sourceDir, File const& targ
                     }
                 }
 
-
                 if (shouldDelete) {
-                    const auto parentDir = targetFile.getParentDirectory();
-                    const auto parentPath = parentDir.getFullPathName();
+                    auto const parentDir = targetFile.getParentDirectory();
+                    auto const parentPath = parentDir.getFullPathName();
 
                     targetFile.deleteFile();
 
@@ -320,13 +317,13 @@ void PluginProcessor::syncDirectoryFiles(File const& sourceDir, File const& targ
         }
 
         // Clean up empty directories (process from deepest to shallowest)
-        for (const auto& parentDir : directoriesToCleanup) {
+        for (auto const& parentDir : directoriesToCleanup) {
             auto currentDir = parentDir;
             while (currentDir != targetDir) {
                 // Check if directory is empty (ignoring hidden files)
-                const auto filesInDir = currentDir.findChildFiles(juce::File::TypesOfFileToFind::findFiles, false);
+                auto const filesInDir = currentDir.findChildFiles(File::TypesOfFileToFind::findFiles, false);
                 bool isEmpty = true;
-                for (const auto& file : filesInDir) {
+                for (auto const& file : filesInDir) {
                     if (!file.isHidden()) {
                         isEmpty = false;
                         break;
@@ -334,9 +331,9 @@ void PluginProcessor::syncDirectoryFiles(File const& sourceDir, File const& targ
                 }
 
                 if (isEmpty) {
-                    const auto parentRelativePath = currentDir.getRelativePathFrom(targetDir);
+                    auto const parentRelativePath = currentDir.getRelativePathFrom(targetDir);
                     if (!sourceDir.getChildFile(parentRelativePath).exists()) {
-                        const auto nextParent = currentDir.getParentDirectory();
+                        auto const nextParent = currentDir.getParentDirectory();
                         currentDir.deleteRecursively();
                         currentDir = nextParent;
                     } else {
@@ -351,22 +348,56 @@ void PluginProcessor::syncDirectoryFiles(File const& sourceDir, File const& targ
 }
 #endif
 
-bool PluginProcessor::initialiseFilesystem()
+void PluginProcessor::createLink(File const& linkPath, File const& targetPath, String& errors)
 {
+    // A real folder in place of the link (e.g. from a sync tool that resolved it) may hold user files, so keep it
+    if (linkPath.exists() && !linkPath.isSymbolicLink()) {
+        auto const oldPath = linkPath.getSiblingFile(linkPath.getFileName() + " (old)").getNonexistentSibling();
+        if (!linkPath.moveFileTo(oldPath)) {
+            errors << "Failed to move " << linkPath.getFullPathName() << " to " << oldPath.getFullPathName() << "\n";
+            return;
+        }
+    }
+#if !JUCE_WINDOWS
+    if (linkPath.isSymbolicLink() && linkPath.getNativeLinkedTarget() == targetPath.getFullPathName())
+        return;
+    auto const tempLink = linkPath.getSiblingFile("." + linkPath.getFileName() + ".tmp");
+#endif
+    int constexpr maxRetries = 3;
+    for (int retry = 0; retry < maxRetries; retry++) {
+#if JUCE_WINDOWS
+        // Clean up existing link
+        if (linkPath.isSymbolicLink()) {
+            linkPath.deleteRecursively();
+        }
+
+        if (OSUtils::createJunction(linkPath.getFullPathName().replaceCharacters("/", "\\").toStdString(), targetPath.getFullPathName().toStdString()))
+            return;
+#else
+        // Replace the link in one step, so running instances never see it missing
+        tempLink.deleteFile();
+        if (targetPath.createSymbolicLink(tempLink, false) && std::rename(tempLink.getFullPathName().toRawUTF8(), linkPath.getFullPathName().toRawUTF8()) == 0)
+            return;
+#endif
+
+        if (retry < maxRetries - 1) {
+            Thread::sleep(100);
+        }
+    }
+    errors << "Failed to link " << linkPath.getFullPathName() << " to " << targetPath.getFullPathName() << "\n";
+}
+
+String PluginProcessor::initialiseFilesystem()
+{
+    String errors;
     auto const& homeDir = ProjectInfo::appDataDir;
     auto const& versionDataDir = ProjectInfo::versionDataDir;
     auto const dekenDir = homeDir.getChildFile("Externals");
     auto const patchesDir = homeDir.getChildFile("Patches");
 
     FileSystemWatcher::addGlobalIgnorePath(homeDir.getChildFile("Toolchain"));
-    
-#if JUCE_IOS
-    // TODO: remove this later. This is for iOS version transition
-    auto oldDir = File::getSpecialLocation(File::SpecialLocationType::userDocumentsDirectory).getChildFile("plugdata");
-    if (oldDir.isDirectory() && oldDir.getChildFile("Abstractions").isDirectory()) {
-        oldDir.deleteRecursively();
-    }
-#elif !JUCE_WINDOWS
+
+#if !JUCE_WINDOWS
     if (!homeDir.exists())
         homeDir.createDirectory();
 #endif
@@ -374,61 +405,55 @@ bool PluginProcessor::initialiseFilesystem()
     auto const initMutex = homeDir.getChildFile(".initialising");
 
     // If this is true, another instance of plugdata is already initialising
-    // We wait a maximum of 5 seconds before we continue initialising, to prevent problems
+    // We wait a maximum of 10 seconds before we continue initialising, to prevent problems
+    // A mutex older than that was left behind by a crashed instance
     int wait = 0;
-    while (initMutex.exists() && wait < 20) {
+    while (initMutex.exists() && initMutex.getLastModificationTime() > Time::getCurrentTime() - RelativeTime::seconds(10) && wait < 20) {
         Time::waitForMillisecondCounter(Time::getMillisecondCounter() + 500);
         wait++;
     }
 
     initMutex.create();
+    initMutex.setLastModificationTime(Time::getCurrentTime()); // A leftover mutex still has its old time
 
     bool extractionCompleted = true;
-    
+
     // Check if the abstractions directory exists, if not, unzip it from binaryData
     if (!versionDataDir.exists()) {
         extractionCompleted = false;
-        // Binary data shouldn't be too big, then the compiler will run out of memory
-        // To prevent this, we split the binarydata into multiple files, and add them back together here
-        HeapArray<uint8_t> allData;
-        int i = 0;
-        while (true) {
-            int size;
-            auto* resource = BinaryData::getNamedResource((String("Filesystem_") + String(i)).toRawUTF8(), size);
+        auto filesystem = BinaryData::getResource(BinaryData::Filesystem);
 
-            if (!resource) {
-                break;
-            }
-
-            allData.insert(allData.end(), resource, resource + size);
-            i++;
-        }
-        
         versionDataDir.getParentDirectory().createDirectory();
         int constexpr maxRetries = 3;
         int retryCount = 0;
+        auto const tempVersionDataDir = versionDataDir.getSiblingFile("plugdata_version");
 
-        while(!extractionCompleted && retryCount < maxRetries) {
-            auto const tempVersionDataDir = versionDataDir.getParentDirectory().getChildFile("plugdata_version");
-            
+        while (!extractionCompleted && retryCount < maxRetries) {
             tempVersionDataDir.deleteRecursively();
-            
-            if (!versionDataDir.getParentDirectory().createDirectory()) {
+
+            if (auto const result = tempVersionDataDir.getParentDirectory().createDirectory(); result.failed()) {
+                errors << "Failed to create " << tempVersionDataDir.getParentDirectory().getFullPathName() << ": " << result.getErrorMessage() << "\n";
                 retryCount++;
                 continue;
             }
-            
-            if (!Decompress::extractTarXz(allData.data(), allData.size(), tempVersionDataDir.getParentDirectory(), 40 * 1024 * 1024)) {
+
+            if (!Decompress::extractTarXz((uint8_t*)filesystem.data(), filesystem.size(), tempVersionDataDir.getParentDirectory())) {
+                errors << "Failed to extract filesystem archive to " << tempVersionDataDir.getParentDirectory().getFullPathName() << "\n";
                 retryCount++;
                 continue;
             }
-            
-            extractionCompleted = tempVersionDataDir.moveFileTo(versionDataDir);
+
+            extractionCompleted = OSUtils::moveFileTo(tempVersionDataDir, versionDataDir);
             if (!extractionCompleted) {
+                errors << "Failed to move " << tempVersionDataDir.getFullPathName() << " to " << versionDataDir.getFullPathName() << "\n";
                 retryCount++;
                 Thread::sleep(100);
             }
         }
+        if (!extractionCompleted)
+            tempVersionDataDir.deleteRecursively(); // Don't leave a partial extraction behind on a full disk
+        else
+            errors.clear(); // Failed attempts before a successful retry don't count
     }
     if (!dekenDir.exists()) {
         dekenDir.createDirectory();
@@ -449,72 +474,35 @@ bool PluginProcessor::initialiseFilesystem()
 
     File(versionDataDir.getChildFile("./Documentation/7.stuff/tools/testtone.pd")).copyFileTo(testTonePatch);
     File(versionDataDir.getChildFile("./Documentation/7.stuff/tools/load-meter.pd")).copyFileTo(cpuTestPatch);
-    
-    auto createLinkWithRetry = [&extractionCompleted](const File& linkPath, const File& targetPath, int const maxRetries = 3) {
-        for (int retry = 0; retry < maxRetries; retry++) {
-#if JUCE_WINDOWS
-            // Clean up existing link/directory
-            if (linkPath.exists()) {
-                linkPath.deleteRecursively();
-            }
-            
-            if(OSUtils::createJunction(linkPath.getFullPathName().replaceCharacters("/", "\\").toStdString(), targetPath.getFullPathName().toStdString())) return;
-#else
-            if (linkPath.exists()) {
-                linkPath.deleteRecursively();
-            }
-            if(targetPath.createSymbolicLink(linkPath, true)) return;
-#endif
-            
-            if (retry < maxRetries - 1) {
-                Thread::sleep(100);
-            }
-        }
-        extractionCompleted = false;
-    };
-    
-    // We always want to update the symlinks in case an older version of plugdata was used
+
+    // Point the links at this version, in case another version of plugdata was used
 #if JUCE_WINDOWS
     // Get paths that need symlinks
     auto abstractionsPath = versionDataDir.getChildFile("Abstractions").getFullPathName().replaceCharacters("/", "\\");
     auto documentationPath = versionDataDir.getChildFile("Documentation").getFullPathName().replaceCharacters("/", "\\");
     auto extraPath = versionDataDir.getChildFile("Extra").getFullPathName().replaceCharacters("/", "\\");
-    
-    createLinkWithRetry(homeDir.getChildFile("Abstractions"), versionDataDir.getChildFile("Abstractions"));
-    createLinkWithRetry(homeDir.getChildFile("Documentation"), versionDataDir.getChildFile("Documentation"));
-    createLinkWithRetry(homeDir.getChildFile("Extra"), versionDataDir.getChildFile("Extra"));
 
-    // TODO: version transition code, remove this later
-    auto oldlocation = File::getSpecialLocation(File::SpecialLocationType::userDocumentsDirectory).getChildFile("plugdata");
-    auto backupLocation = File::getSpecialLocation(File::SpecialLocationType::userDocumentsDirectory).getChildFile("plugdata.old");
-    if (oldlocation.isDirectory() && !backupLocation.isDirectory()) {
-        // don't bother copying this, it's huge!
-        if (oldlocation.getChildFile("Toolchain").isDirectory())
-            oldlocation.getChildFile("Toolchain").deleteRecursively();
-
-        oldlocation.copyDirectoryTo(backupLocation);
-        oldlocation.deleteRecursively();
-    }
+    createLink(homeDir.getChildFile("Abstractions"), versionDataDir.getChildFile("Abstractions"), errors);
+    createLink(homeDir.getChildFile("Documentation"), versionDataDir.getChildFile("Documentation"), errors);
+    createLink(homeDir.getChildFile("Extra"), versionDataDir.getChildFile("Extra"), errors);
 
     auto shortcut = File::getSpecialLocation(File::SpecialLocationType::userDocumentsDirectory).getChildFile("plugdata.LNK");
     ProjectInfo::appDataDir.createShortcut("plugdata", shortcut);
 #elif JUCE_IOS
-    createLinkWithRetry(homeDir.getChildFile("Abstractions"), versionDataDir.getChildFile("Abstractions"));
-    createLinkWithRetry(homeDir.getChildFile("Documentation"), versionDataDir.getChildFile("Documentation"));
-    createLinkWithRetry(homeDir.getChildFile("Extra"), versionDataDir.getChildFile("Extra"));
+    createLink(homeDir.getChildFile("Abstractions"), versionDataDir.getChildFile("Abstractions"), errors);
+    createLink(homeDir.getChildFile("Documentation"), versionDataDir.getChildFile("Documentation"), errors);
+    createLink(homeDir.getChildFile("Extra"), versionDataDir.getChildFile("Extra"), errors);
 
     auto docsPatchesDir = File::getSpecialLocation(File::SpecialLocationType::userDocumentsDirectory).getChildFile("Patches");
-    if(patchesDir.isSymbolicLink())
-    {
+    if (patchesDir.isSymbolicLink()) {
         patchesDir.deleteRecursively();
     }
-    if(docsPatchesDir.isSymbolicLink())
-    {
+    if (docsPatchesDir.isSymbolicLink()) {
         docsPatchesDir.deleteRecursively();
     }
     patchesDir.createDirectory();
     docsPatchesDir.createDirectory();
-    
+
     // On iOS, only the standalone can actually access the "patches" folder through the file manager. So we have to do this copying step to make sure it gets synced with our shared "Patches" folder
     // Thanks to Reinissance for figuring out the copying logic!
     if (ProjectInfo::isStandalone) {
@@ -526,8 +514,7 @@ bool PluginProcessor::initialiseFilesystem()
             if (timestampString.isNotEmpty()) {
                 lastInitTime = Time(timestampString.getLargeIntValue());
             }
-        }
-        else {
+        } else {
             // If the file doesn't exist, we assume this is the first run
             lastInitTime = Time::getCurrentTime();
             // Create the file to store the current time
@@ -536,27 +523,27 @@ bool PluginProcessor::initialiseFilesystem()
 
         // Sync files both ways: documents -> shared and shared -> documents
         // Pass the last init time to prevent deletion of files created by AUv3 apps after standalone was last initialized
-        syncDirectoryFiles(patchesDir, docsPatchesDir, lastInitTime, true);  // Copy newer files from shared to documents and delete files that don't exist there in shared
-        syncDirectoryFiles(docsPatchesDir, patchesDir, lastInitTime);  // Copy newer files from documents to shared
+        syncDirectoryFiles(patchesDir, docsPatchesDir, lastInitTime, true); // Copy newer files from shared to documents and delete files that don't exist there in shared
+        syncDirectoryFiles(docsPatchesDir, patchesDir, lastInitTime);       // Copy newer files from documents to shared
 
         // Store current time as the last initialization time for next run...
         auto currentTime = Time::getCurrentTime();
         timestampFile.replaceWithText(String(currentTime.toMilliseconds()));
     }
 #else
-    createLinkWithRetry(homeDir.getChildFile("Abstractions"), versionDataDir.getChildFile("Abstractions"));
-    createLinkWithRetry(homeDir.getChildFile("Documentation"), versionDataDir.getChildFile("Documentation"));
-    createLinkWithRetry(homeDir.getChildFile("Extra"), versionDataDir.getChildFile("Extra"));
+    createLink(homeDir.getChildFile("Abstractions"), versionDataDir.getChildFile("Abstractions"), errors);
+    createLink(homeDir.getChildFile("Documentation"), versionDataDir.getChildFile("Documentation"), errors);
+    createLink(homeDir.getChildFile("Extra"), versionDataDir.getChildFile("Extra"), errors);
 #endif
 
     initMutex.deleteFile();
-    return extractionCompleted;
+    return errors.trim();
 }
 
 void PluginProcessor::updateSearchPaths()
 {
     // Reload pd search paths from settings
-    auto const pathTree = settingsFile->getPathsTree();
+    auto const& pathTree = settingsFile->getProperty<VarArray>("paths");
 
     setThis();
 
@@ -567,7 +554,7 @@ void PluginProcessor::updateSearchPaths()
     auto paths = SmallArray<File, 12>(pd::Library::defaultPaths.begin(), pd::Library::defaultPaths.end());
 
     for (auto child : pathTree) {
-        auto path = child.getProperty("Path").toString().replace("\\", "/");
+        auto path = child.toString().replace("\\", "/");
         paths.add_unique(path);
     }
 
@@ -579,19 +566,17 @@ void PluginProcessor::updateSearchPaths()
         libpd_add_to_search_path(path.replace("\\", "/").toRawUTF8());
     }
 
-    auto librariesTree = settingsFile->getLibrariesTree();
+    auto librariesTree = settingsFile->getProperty<VarArray>("libraries");
 
-    for (auto library : librariesTree) {
-        if (!library.hasProperty("Name") || library.getProperty("Name").toString().isEmpty()) {
-            librariesTree.removeChild(library, nullptr);
+    for (auto& library : librariesTree) {
+        if (library.toString().isEmpty()) {
+            librariesTree.remove(&library);
         }
     }
 
     // Load startup libraries that the user defined in settings
     for (auto library : librariesTree) {
-
-        auto const libName = library.getProperty("Name").toString();
-
+        auto const libName = library.toString();
         // Load the library: this must be done after updating paths
         // If the library is already loaded, it will return true
         // This will load the libraries directly instead of on restart, not sure if Pd does that but it's actually nice
@@ -599,6 +584,10 @@ void PluginProcessor::updateSearchPaths()
             logError("Failed to load library: " + libName);
         }
     }
+
+    // Also restores the Gem abstraction path after a patch declared Gem
+    if (SettingsFile::getInstance()->getProperty<bool>("enable_gem") || gem_is_global)
+        loadLibrary("Gem");
 
     unlockAudioThread();
 }
@@ -610,9 +599,6 @@ String const PluginProcessor::getName() const
 
 bool PluginProcessor::acceptsMidi() const
 {
-#if JUCE_IOS
-    return !ProjectInfo::isFx;
-#endif
     return true;
 }
 
@@ -733,6 +719,8 @@ void PluginProcessor::prepareToPlay(double const sampleRate, int const samplesPe
         internalSynth->prepare(sampleRate, samplesPerBlock);
     }
 
+    recorder->prepare(sampleRate, getTotalNumOutputChannels());
+
     audioAdvancement = 0;
     auto const pdBlockSize = static_cast<size_t>(Instance::getBlockSize());
     audioBufferIn.setSize(maxChannels, pdBlockSize);
@@ -762,15 +750,11 @@ void PluginProcessor::prepareToPlay(double const sampleRate, int const samplesPe
 
     cpuLoadMeasurer.reset(sampleRate, samplesPerBlock);
 
-    statusbarSource->setSampleRate(sampleRate);
-    statusbarSource->setBufferSize(samplesPerBlock);
-    statusbarSource->prepareToPlay(getTotalNumOutputChannels());
-
     limiter.prepare({ sampleRate, static_cast<uint32>(samplesPerBlock), std::max(1u, static_cast<uint32>(maxChannels)) });
 
     smoothedGain.reset(AudioProcessor::getSampleRate(), 0.02);
-    
-    if(!ProjectInfo::isStandalone) {
+
+    if (!ProjectInfo::isStandalone) {
         backupRunLoopInterval = static_cast<int>(samplesPerBlock / sampleRate * 2000.0);
         backupRunLoopInterval = jmax(24, backupRunLoopInterval);
         backupRunLoop.startTimer(backupRunLoopInterval * 32);
@@ -817,12 +801,38 @@ bool PluginProcessor::isBusesLayoutSupported(BusesLayout const& layouts) const
     return ninch <= 32 && noutch <= 32;
 }
 
+void PluginProcessor::settingsChanged(String const& name, var const& value)
+{
+    if (settingsFile) {
+        if (name == "theme") {
+            setTheme(value.toString());
+            return;
+        }
+        if (name == "themes") {
+            // The selection's Value notification may still be pending when a theme is edited.
+            setTheme(settingsFile->getProperty<String>("theme"), true);
+            return;
+        }
+        if (name == "default_font") {
+            PlugDataLook::setDefaultFont(value.toString());
+            CachedStringWidth<14>::clearCache();
+            CachedStringWidth<15>::clearCache();
+            for (auto* editor : getEditors())
+                editor->updateDefaultFont();
+            updateAllEditorsLNF();
+            return;
+        }
+    }
+
+    if (!instance) return;
+    if (name == "paths" || name == "libraries" || name == "enable_gem") {
+        updateSearchPaths();
+    }
+}
+
 void PluginProcessor::settingsFileReloaded()
 {
-    auto const newTheme = settingsFile->getProperty<String>("theme");
-    if (PlugDataLook::currentTheme != newTheme) {
-        setTheme(newTheme);
-    }
+    setTheme(settingsFile->getProperty<String>("theme"), true);
 
     updateSearchPaths();
     if (objectLibrary)
@@ -835,15 +845,12 @@ void PluginProcessor::processBlockBypassed(AudioBuffer<float>& buffer, MidiBuffe
 
     // It's better to keep sending blocks into Pd, so messaging can still work and there are no gaps in the users' audio stream
     processBlock(bypassBuffer, midiBuffer);
-
-    for (int ch = 0; ch < getTotalNumOutputChannels(); ch++)
-        buffer.clear(ch, 0, buffer.getNumSamples());
 }
 
 void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiBuffer)
 {
     isProcessingAudio = true;
-    
+
     ScopedNoDenormals noDenormals;
     AudioProcessLoadMeasurer::ScopedTimer cpuTimer(cpuLoadMeasurer, buffer.getNumSamples());
 
@@ -852,13 +859,13 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiB
     auto midiInputHistory = midiBuffer;
 
     setThis();
-    
-    if(!ProjectInfo::isStandalone) {
+
+    if (!ProjectInfo::isStandalone) {
         backupLoopLock.enter();
         backupRunLoop.stopTimer();
         backupLoopLock.exit();
     }
-    
+
     sendPlayhead();
 
     for (int i = totalNumInputChannels; i < totalNumOutputChannels; ++i) {
@@ -910,6 +917,16 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiB
     smoothedGain.setTargetValue(mappedTargetGain);
     smoothedGain.applyGain(buffer, buffer.getNumSamples());
 
+    // Note-offs the DAW missed while the backup loop ran go before this block's MIDI, so its notes don't hang
+    for (int channel = 1; channel <= 16; channel++) {
+        auto& noteOffs = backupLoopNoteOffs[channel - 1];
+        for (int note = 0; note < 128 && noteOffs.any(); note++) {
+            if (noteOffs.test(note)) {
+                midiBuffer.addEvent(MidiMessage::noteOff(channel, note), 0);
+                noteOffs.reset(note);
+            }
+        }
+    }
     midiDeviceManager.sendAndCollectMidiOutput(midiBuffer);
     auto const internalSynthPort = midiDeviceManager.getInternalSynthPort();
 
@@ -926,11 +943,17 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiB
     midiBufferInternalSynth.clear();
 
     midiInputHistory.addEvents(midiDeviceManager.getInputHistory(), 0, buffer.getNumSamples(), 0);
-    statusbarSource->process(midiInputHistory, midiDeviceManager.getOutputHistory());
+    toolbarSource->process(midiInputHistory, midiDeviceManager.getOutputHistory(), true);
     midiDeviceManager.clearMidiOutputBuffers(blockOut.getNumSamples());
 
-    statusbarSource->setCPUUsage(cpuLoadMeasurer.getLoadAsPercentage());
-    statusbarSource->peakBuffer.write(buffer);
+    toolbarSource->setCPUUsage(cpuLoadMeasurer.getLoadAsPercentage());
+    toolbarSource->peakBuffer.write(buffer);
+
+    // Record before limiter
+    if (recorder->isRecording()) {
+        recorder->write(buffer);
+        toolbarSource->setRecorderTime(recorder->getElapsedSeconds());
+    }
 
     if (enableLimiter && buffer.getNumChannels() > 0) {
         // Take out inf and NaN values
@@ -946,15 +969,19 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiB
         auto block = dsp::AudioBlock<float>(buffer);
         limiter.process(block);
     }
-    
+
     // If we miss 4 audio blocks, start the backup scheduler
-    if(!ProjectInfo::isStandalone) {
+    if (!ProjectInfo::isStandalone) {
         backupLoopLock.enter();
+        backupLoopClock = Time::getMillisecondCounterHiRes();
         backupRunLoop.startTimer(backupRunLoopInterval * 4);
         backupLoopLock.exit();
     }
-    
+
     isProcessingAudio = false;
+#if ENABLE_TESTING
+    buffer.clear();
+#endif
 }
 
 // only used for standalone, and if blocksize if a multiple of 64
@@ -977,7 +1004,7 @@ void PluginProcessor::processConstant(dsp::AudioBlock<float> buffer)
 
         for (int ch = 0; ch < buffer.getNumChannels(); ch++) {
             // Copy the channel data into the vector
-            juce::FloatVectorOperations::copy(
+            FloatVectorOperations::copy(
                 audioVectorIn.data() + ch * pdBlockSize,
                 buffer.getChannelPointer(ch) + audioAdvancement,
                 pdBlockSize);
@@ -995,7 +1022,7 @@ void PluginProcessor::processConstant(dsp::AudioBlock<float> buffer)
 
         for (int ch = 0; ch < buffer.getNumChannels(); ch++) {
             // Use FloatVectorOperations to copy the vector data into the audioBuffer
-            juce::FloatVectorOperations::copy(
+            FloatVectorOperations::copy(
                 buffer.getChannelPointer(ch) + audioAdvancement,
                 audioVectorOut.data() + ch * pdBlockSize,
                 pdBlockSize);
@@ -1037,7 +1064,7 @@ void PluginProcessor::processVariable(dsp::AudioBlock<float> buffer, MidiBuffer&
 
         for (int channel = 0; channel < audioBufferIn.getNumChannels(); channel++) {
             // Copy the channel data into the vector
-            juce::FloatVectorOperations::copy(
+            FloatVectorOperations::copy(
                 audioVectorIn.data() + channel * pdBlockSize,
                 audioBufferIn.getReadPointer(channel),
                 pdBlockSize);
@@ -1056,7 +1083,7 @@ void PluginProcessor::processVariable(dsp::AudioBlock<float> buffer, MidiBuffer&
 
         for (int channel = 0; channel < numChannels; channel++) {
             // Use FloatVectorOperations to copy the vector data into the audioBuffer
-            juce::FloatVectorOperations::copy(
+            FloatVectorOperations::copy(
                 audioBufferOut.getWritePointer(channel),
                 audioVectorOut.data() + channel * pdBlockSize,
                 pdBlockSize);
@@ -1169,10 +1196,9 @@ void PluginProcessor::sendParameters()
 {
     ScopedLock lock(audioLock);
     for (auto* param : enabledParameters) {
-        if (EXPECT_UNLIKELY(param->wasChanged())) {
+        if (EXPECT_UNLIKELY(param->consumeChanged())) {
             auto title = param->getTitle();
             sendFloat(title.data(), param->getUnscaledValue());
-            param->setUnchanged();
         }
     }
 }
@@ -1189,6 +1215,11 @@ void PluginProcessor::sendMidiBuffer(int const device, MidiBuffer const& buffer)
             auto message = event.getMessage();
             auto const channel = message.getChannel() + (device << 4);
 
+            if (message.getRawDataSize() == 1 && message.getRawData()[0] >= 0xf8) {
+                sendSysRealTime(device, message.getRawData()[0]);
+                continue;
+            }
+
             if (message.isNoteOn()) {
                 sendNoteOn(channel, message.getNoteNumber(), message.getVelocity());
             } else if (message.isNoteOff()) {
@@ -1204,12 +1235,8 @@ void PluginProcessor::sendMidiBuffer(int const device, MidiBuffer const& buffer)
             } else if (message.isProgramChange()) {
                 sendProgramChange(channel, message.getProgramChangeNumber());
             } else if (message.isSysEx()) {
-                for (int i = 0; i < message.getSysExDataSize(); ++i) {
-                    sendSysEx(device, message.getSysExData()[i]);
-                }
-            } else if (message.isMidiClock() || message.isMidiStart() || message.isMidiStop() || message.isMidiContinue() || message.isActiveSense() || (message.getRawDataSize() == 1 && message.getRawData()[0] == 0xff)) {
                 for (int i = 0; i < message.getRawDataSize(); ++i) {
-                    sendSysRealTime(device, message.getRawData()[i]);
+                    sendSysEx(device, message.getRawData()[i]);
                 }
             }
 
@@ -1244,24 +1271,40 @@ void PluginProcessor::getStateInformation(MemoryBlock& destData)
 {
     setThis();
 
+    struct PatchState {
+        t_binbuf* content;
+        String location;
+        int splitIndex;
+        bool pluginMode;
+        int pluginModeScale;
+        bool presentationMode;
+    };
+    SmallArray<PatchState, 16> patchesToSave;
+
+    // Don't keep Patch::Ptr copies past the lock: the last reference could then be released on this thread
+    lockAudioThread();
+    for (auto const& patch : patches) {
+        // Only top-level patches, don't save subpatches/abstractions
+        if (auto* cnv = patch->getRawPointer(); cnv && !cnv->gl_owner)
+            patchesToSave.add({ pd::Interface::getCanvasBinbuf(cnv), patch->getCurrentFile().getFullPathName(), patch->splitViewIndex, patch->openInPluginMode, patch->pluginModeScale, patch->presentationMode });
+    }
+    unlockAudioThread();
+
     // Store pure-data and parameter state
     MemoryOutputStream ostream(destData, false);
 
-    ostream.writeInt(patches.size());
+    ostream.writeInt(patchesToSave.size());
 
     auto const patchesDir = ProjectInfo::appDataDir.getChildFile("Patches");
 
     auto const patchesTree = new XmlElement("Patches");
 
     // Save path and content for patch
-    lockAudioThread();
-    for (auto const& patch : patches) {
+    for (auto const& patch : patchesToSave) {
+        auto content = pd::Interface::getBinbufText(patch.content);
+        auto patchFile = patch.location;
 
-        auto content = patch->getCanvasContent();
-        auto patchFile = patch->getCurrentFile().getFullPathName();
-        
-        if(patchFile.startsWith(patchesDir.getFullPathName()))
-        {
+        if (patchFile.startsWith(patchesDir.getFullPathName())) {
             patchFile = patchFile.replace(patchesDir.getFullPathName(), "${PATCHES_DIR}");
         }
         // Write legacy format
@@ -1272,13 +1315,13 @@ void PluginProcessor::getStateInformation(MemoryBlock& destData)
         // Write new format
         patchTree->setAttribute("Content", content);
         patchTree->setAttribute("Location", patchFile);
-        patchTree->setAttribute("SplitIndex", patch->splitViewIndex);
-        patchTree->setAttribute("PluginMode", patch->openInPluginMode);
-        patchTree->setAttribute("PluginModeScale", patch->pluginModeScale);
-    
+        patchTree->setAttribute("SplitIndex", patch.splitIndex);
+        patchTree->setAttribute("PluginMode", patch.pluginMode);
+        patchTree->setAttribute("PluginModeScale", patch.pluginModeScale);
+        patchTree->setAttribute("PresentationMode", patch.presentationMode);
+
         patchesTree->addChildElement(patchTree);
     }
-    unlockAudioThread();
 
     ostream.writeInt(getLatencySamples() - Instance::getBlockSize());
     ostream.writeInt(oversampling);
@@ -1294,14 +1337,10 @@ void PluginProcessor::getStateInformation(MemoryBlock& destData)
     xml.setAttribute("TailLength", getValue<float>(tailLength));
     xml.setAttribute("Legacy", false);
 
-    // TODO: make multi-window friendly
-    if (auto const* editor = getActiveEditor()) {
-        xml.setAttribute("Width", editor->getWidth());
-        xml.setAttribute("Height", editor->getHeight());
-    } else {
-        xml.setAttribute("Width", lastUIWidth);
-        xml.setAttribute("Height", lastUIHeight);
-    }
+    // Don't query the editor here: the host can call this from any thread, and
+    // PluginEditor::resized() already keeps these up to date for us
+    xml.setAttribute("Width", lastUIWidth.load());
+    xml.setAttribute("Height", lastUIHeight.load());
 
     xml.addChildElement(patchesTree);
 
@@ -1331,65 +1370,59 @@ void PluginProcessor::getStateInformation(MemoryBlock& destData)
 String PluginProcessor::findLostPatch(String const& patchPath) const
 {
     auto patchesDir = ProjectInfo::appDataDir.getChildFile("Patches");
-    
+
     auto trashLocation = File(patchPath.replace("${PATCHES_DIR}", patchesDir.getChildFile(".trash").getFullPathName()));
-    if(trashLocation.existsAsFile())
-    {
+    if (trashLocation.existsAsFile()) {
         return trashLocation.getFullPathName();
     }
-    
+
     SmallArray<std::pair<File, var>> libraryMetaFiles;
     SmallArray<std::pair<String, File>> candidates;
-    
-    for(auto dir : OSUtils::iterateDirectory(patchesDir, false, false))
-    {
+
+    for (auto dir : OSUtils::iterateDirectory(patchesDir, false, false)) {
         auto meta = dir.getChildFile("meta.json");
-        if(meta.existsAsFile())
-            libraryMetaFiles.add({dir, JSON::fromString(meta.loadFileAsString())});
+        if (meta.existsAsFile())
+            libraryMetaFiles.add({ dir, JSON::fromString(meta.loadFileAsString()) });
     }
-    
+
     auto path = File(patchPath);
     auto dirName = path.getParentDirectory().getFileName();
     auto hashedDirName = dirName.toLowerCase().replace(" ", "-").upToLastOccurrenceOf("-", false, false);
     auto patchName = path.getFileName();
-    
-    for(auto [dir, meta] : libraryMetaFiles)
-    {
-        if(meta["Title"].toString().toLowerCase().replace(" ", "-") == hashedDirName)
-            candidates.add({meta["Version"].toString(), dir.getChildFile(meta["Patch"].toString())});
-        
-        if(meta["Title"].toString() == dirName)
-            candidates.add({meta["Version"].toString(), dir.getChildFile(meta["Patch"].toString())});
+
+    for (auto [dir, meta] : libraryMetaFiles) {
+        if (meta["Title"].toString().toLowerCase().replace(" ", "-") == hashedDirName)
+            candidates.add({ meta["Version"].toString(), dir.getChildFile(meta["Patch"].toString()) });
+
+        if (meta["Title"].toString() == dirName)
+            candidates.add({ meta["Version"].toString(), dir.getChildFile(meta["Patch"].toString()) });
     }
-    
+
     // Last resort, find a patch with a matching name
-    for(auto [dir, meta] : libraryMetaFiles)
-    {
-        if(meta["Patch"].toString() == patchName)
-            candidates.add({meta["Version"].toString(), dir.getChildFile(meta["Patch"].toString()).getFullPathName()});
+    for (auto [dir, meta] : libraryMetaFiles) {
+        if (meta["Patch"].toString() == patchName)
+            candidates.add({ meta["Version"].toString(), dir.getChildFile(meta["Patch"].toString()).getFullPathName() });
     }
-    
-    if(candidates.size()) {
+
+    if (candidates.size()) {
         candidates.sort([](std::pair<String, File> const& versionA, std::pair<String, File> const& versionB) -> bool {
             auto versionTokensA = StringArray::fromTokens(versionA.first, ".", "");
             auto versionTokensB = StringArray::fromTokens(versionB.first, ".", "");
-            
-            for(int i = 0; i < std::max(versionTokensA.size(), versionTokensB.size()); i++)
-            {
+
+            for (int i = 0; i < std::max(versionTokensA.size(), versionTokensB.size()); i++) {
                 int v1 = i < versionTokensA.size() && versionTokensA[i].containsOnly("0123456789") ? versionTokensA[i].getIntValue() : 0;
                 int v2 = i < versionTokensB.size() && versionTokensB[i].containsOnly("0123456789") ? versionTokensB[i].getIntValue() : 0;
-                
-                if(v1 != v2)
+
+                if (v1 != v2)
                     return v1 < v2;
             }
-            
+
             return false;
         });
-        
+
         return candidates[0].second.getFullPathName();
     }
-    
-    
+
     return patchPath.replace("${PATCHES_DIR}", patchesDir.getFullPathName());
 }
 
@@ -1404,14 +1437,14 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
 
     setThis();
 
-    patches.clear();
-
+    // Close all top-level patches. Only our own: Pd's canvas list also holds its built-in template canvases
     SmallArray<pd::WeakReference> openedPatches;
-    // Close all patches
-    for (auto* cnv = pd_getcanvaslist(); cnv; cnv = cnv->gl_next) {
-        openedPatches.add(pd::WeakReference(cnv, this));
+    for (auto const& patch : patches) {
+        if (auto* cnv = patch->getRawPointer(); cnv && !cnv->gl_owner)
+            openedPatches.emplace_back(cnv, this);
     }
-    for (auto patch : openedPatches) {
+    patches.clear();
+    for (auto const& patch : openedPatches) {
         if (auto cnv = patch.get<t_glist*>()) {
             libpd_closefile(cnv.get());
         }
@@ -1427,10 +1460,10 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
 
         auto presetDir = ProjectInfo::appDataDir.getChildFile("Extra").getChildFile("Presets");
         path = path.replace("${PRESET_DIR}", presetDir.getFullPathName());
-        
+
         auto patchesDir = ProjectInfo::appDataDir.getChildFile("Patches");
         path = path.replace("${PATCHES_DIR}", patchesDir.getFullPathName());
-        
+
         // In case we try to load a DAW preset saved from Windows on any other OS
 #if !JUCE_WINDOWS
         path = path.replaceCharacter('\\', '/');
@@ -1446,12 +1479,12 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
 
     auto* xmlData = new char[xmlSize];
     istream.read(xmlData, xmlSize);
-    
+
     std::unique_ptr<XmlElement> const xmlState(getXmlFromBinary(xmlData, xmlSize));
 
     jassert(xmlState);
-    
-    auto openPatch = [this](String const& content, File const& location, bool const pluginMode = false, int const pluginModeScale = 100, int const splitIndex = 0) {
+
+    auto openPatch = [this](String const& content, File const& location, bool const pluginMode = false, int const pluginModeScale = 100, int const splitIndex = 0, bool const presentationMode = false) {
         // CHANGED IN v0.9.0:
         // We now prefer loading the patch content over the patch file, if possible
         if (content.isNotEmpty()) {
@@ -1463,9 +1496,12 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
             }
 
             auto const patchPtr = loadPatch(content);
+            if (!patchPtr)
+                return;
             patchPtr->splitViewIndex = splitIndex;
             patchPtr->openInPluginMode = pluginMode;
             patchPtr->pluginModeScale = pluginModeScale;
+            patchPtr->presentationMode = presentationMode;
             if (!locationIsValid || location.getParentDirectory() == File::getSpecialLocation(File::tempDirectory)) {
                 patchPtr->setUntitled();
             } else {
@@ -1474,9 +1510,12 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
             }
         } else {
             auto const patchPtr = loadPatch(URL(location));
+            if (!patchPtr)
+                return;
             patchPtr->splitViewIndex = splitIndex;
             patchPtr->openInPluginMode = pluginMode;
             patchPtr->pluginModeScale = pluginModeScale;
+            patchPtr->presentationMode = presentationMode;
         }
     };
 
@@ -1490,7 +1529,8 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
                 auto location = p->getStringAttribute("Location");
                 auto const pluginMode = p->getBoolAttribute("PluginMode");
                 auto const pluginModeScale = p->getIntAttribute("PluginModeScale", 100);
-                
+                auto const presentationMode = p->getBoolAttribute("PresentationMode");
+
                 int splitIndex = 0;
                 if (p->hasAttribute("SplitIndex")) {
                     splitIndex = p->getIntAttribute("SplitIndex");
@@ -1503,20 +1543,17 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
 #if !JUCE_WINDOWS
                 location = location.replaceCharacter('\\', '/');
 #endif
-                
-                if(location.contains("${PATCHES_DIR}")) {
+
+                if (location.contains("${PATCHES_DIR}")) {
                     auto newLocation = location.replace("${PATCHES_DIR}", patchesDir.getFullPathName());
-                    if(File(newLocation).existsAsFile())
-                    {
+                    if (File(newLocation).existsAsFile()) {
                         location = newLocation;
-                    }
-                    else {
+                    } else {
                         location = findLostPatch(location);
                     }
                 }
-                
-                openPatch(content, location, pluginMode, pluginModeScale, splitIndex);
-                
+
+                openPatch(content, location, pluginMode, pluginModeScale, splitIndex, presentationMode);
             }
         }
         // Otherwise, load from legacy format
@@ -1540,7 +1577,7 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
 
         if (xmlState->hasAttribute("Height") && xmlState->hasAttribute("Width")) {
             int windowWidth = xmlState->getIntAttribute("Width", 1000);
-            int windowHeight = xmlState->getIntAttribute("Height", 650);
+            int windowHeight = xmlState->getIntAttribute("Height", 660);
             lastUIWidth = windowWidth;
             lastUIHeight = windowHeight;
             if (auto* editor = dynamic_cast<PluginEditor*>(getActiveEditor())) {
@@ -1562,9 +1599,14 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
 
     delete[] xmlData;
 
+    // Apply the [param] messages the patches sent on load now
+    if (MessageManager::existsAndIsCurrentThread())
+        handleUpdateNowIfNeeded();
+
     if (auto* editor = dynamic_cast<PluginEditor*>(getActiveEditor())) {
         editor->getTabComponent().triggerAsyncUpdate();
-        editor->sidebar->updateAutomationParameters(); // After loading a state, we need to update all the parameters
+        if (auto* s = editor->getSidebarForPanel(Sidebar::ParamPanel))
+            s->updateAutomationParameters();
     }
 
     // Let host know our parameter layout (likely) changed
@@ -1574,10 +1616,9 @@ void PluginProcessor::setStateInformation(void const* data, int const sizeInByte
 pd::Patch::Ptr PluginProcessor::loadPatch(URL const& patchURL)
 {
     auto patchFile = patchURL.getLocalFile();
-    
+
 #if JUCE_IOS
-    // Create input stream to allow scoped file access
-    auto inputStream = patchURL.createInputStream(URL::InputStreamOptions(URL::ParameterHandling::inAddress));
+    OSUtils::startAccessingSecurityScopedURL(patchURL);
 #endif
 
     auto newPatch = openPatch(patchFile);
@@ -1591,8 +1632,10 @@ pd::Patch::Ptr PluginProcessor::loadPatch(URL const& patchURL)
         return nullptr;
     }
 
+    lockAudioThread();
     patches.add(newPatch);
-    auto* patch = patches.back().get();
+    unlockAudioThread();
+    auto* patch = newPatch.get();
 
     patch->setCurrentFile(URL(patchFile));
 
@@ -1610,101 +1653,139 @@ pd::Patch::Ptr PluginProcessor::loadPatch(String patchText)
     auto patch = loadPatch(URL(patchFile));
 
     // Set to unknown file when loading temp patch
-    patch->setCurrentFile(URL("file://"));
+    if (patch)
+        patch->setCurrentFile(URL("file://"));
 
     return patch;
 }
 
 void PluginProcessor::setTheme(String themeToUse, bool const force)
 {
-    auto const oldThemeTree = settingsFile->getTheme(PlugDataLook::currentTheme);
+    // Hosts may construct processors off the message thread. Apply the shared look-and-feel
+    // and the editors together; a queued editor-only update can replay an obsolete theme.
+    MessageManagerLock const messageLock;
+    if (!messageLock.lockWasGained())
+        return;
+
     auto themeTree = settingsFile->getTheme(themeToUse);
     // Check if theme name is valid
-    if (!themeTree.isValid()) {
-        themeToUse = PlugDataLook::selectedThemes[0];
+    if (!themeTree) {
+        themeToUse = "light";
         themeTree = settingsFile->getTheme(themeToUse);
+        SettingsFile::getInstance()->setProperty("theme", themeToUse);
+
+        // Nothing we can do if even the default theme is missing
+        if (!themeTree)
+            return;
     }
 
-    if (!force && oldThemeTree.isValid() && themeTree.isEquivalentTo(oldThemeTree))
+    // Only update iolet geometry if we need to. Themes get edited in place, so the old and new tree
+    // can be the same object: compare against the value we last applied instead. Use the same
+    // conversion PlugDataLook does, so we stay in sync with what actually gets drawn
+    bool const ioletSpacingEdge = themeTree->getProperty("iolet_spacing_edge").toString().getIntValue();
+    bool const ioletGeometryChanged = ioletSpacingEdge != appliedIoletSpacingEdge;
+
+    // Unless we're forced, there's nothing to do if this theme is already applied
+    if (!force && themeToUse == currentThemeName && !ioletGeometryChanged)
         return;
 
     lnf->setTheme(themeTree);
 
+    currentThemeName = themeToUse;
+    appliedIoletSpacingEdge = ioletSpacingEdge;
+
+    for (auto* editor : getEditors())
+        editor->setTheme(themeTree);
+
     updateAllEditorsLNF();
 
-    // Only update iolet geometry if we need to
-    // This is based on if the previous or current differ
-    auto const previousIoletGeom = oldThemeTree.getProperty("iolet_spacing_edge");
-    auto const currentIoletGeom = themeTree.getProperty("iolet_spacing_edge");
-    // if both previous and current have iolet property, propertyState = 0;
-    // if one does, propertyState =  1;
-    // if previous and current both don't have iolet spacing property, propertyState = 2
-    int const propertyState = previousIoletGeom.isVoid() + currentIoletGeom.isVoid();
-    if (propertyState == 1 || (propertyState == 0 ? static_cast<int>(previousIoletGeom) != static_cast<int>(currentIoletGeom) : 0)) {
+    if (ioletGeometryChanged)
         PluginEditor::updateIoletGeometryForAllObjects(this);
-    }
-
-    currentThemeName = themeToUse;
 }
 
 void PluginProcessor::runBackupLoop()
 {
-    if(ProjectInfo::isStandalone) return;
-    
+    if (ProjectInfo::isStandalone)
+        return;
+
     // Only run backup timer if GUI is visible
-    if(!getActiveEditor()) return;
-    
-    int blocksToProcess = backupRunLoopInterval / std::max(1, static_cast<int>((DEFDACBLKSIZE / AudioProcessor::getSampleRate()) * 1000.0));
-    if(blocksToProcess < 1)
-    {
-        blocksToProcess = jmax(1, blocksToProcess); // At least 1 block
-        backupRunLoopInterval *= 2; // Increase the interval so we get correct timing
+    if (!getActiveEditor()) {
+        backupLoopClock = Time::getMillisecondCounterHiRes();
+        return;
     }
-    
-    {
-        ScopedTryLock const scopedTimerLock(backupLoopLock);
-        if(scopedTimerLock.isLocked()) {
-            if(isProcessingAudio)
-            {
-                backupRunLoop.stopTimer();
-                return;
-            }
-            
-            backupRunLoop.startTimer(backupRunLoopInterval);
-        }
-        else {
-            return;
-        }
-    }
-    
+
+    ScopedTryLock const scopedTimerLock(backupLoopLock);
+    if (!scopedTimerLock.isLocked())
+        return;
+
+    if (isProcessingAudio)
+        return;
+
+    backupRunLoop.startTimer(backupRunLoopInterval);
+
+    auto const now = Time::getMillisecondCounterHiRes();
+
     setThis();
-    ScopedTryLock const scopedAudioLock(backupLoopLock);
-    if(scopedAudioLock.isLocked()) {
-        sendMessagesFromQueue();
-        sendParameters();
-        for(int i = 0; i < blocksToProcess; i++) {
-            if(isProcessingAudio) break;
-            sys_pollgui();
-            sched_tick_nodsp();
-        }
+    lockAudioThread();
+
+    // Catch Pd's clock up with the wall clock before new messages arrive, but don't burst after a long stall
+    auto const tickMs = 1000.0 * Instance::getBlockSize() / sys_getsr();
+    auto const behindMs = jlimit(0.0, 1000.0, now - backupLoopClock.load());
+    auto const ticks = static_cast<int>(behindMs / tickMs);
+    backupLoopClock = now - (behindMs - ticks * tickMs);
+    for (int i = 0; i < ticks && !isProcessingAudio; i++) {
+        sys_pollgui();
+        sched_tick_nodsp();
     }
+
+    // MIDI from devices would otherwise queue up until audio resumes
+    midiDeviceManager.dequeueMidiInput(Instance::getBlockSize(), [this](int const port, MidiBuffer const& buffer) {
+        sendMidiBuffer(port, buffer);
+    });
+
+    sendMessagesFromQueue();
+    sendParameters();
+    unlockAudioThread();
+
+    // The DAW isn't listening: don't let MIDI for it pile up until audio resumes, but remember its note-offs for processBlock
+    MidiBuffer dawMidiOutput;
+    midiDeviceManager.sendAndCollectMidiOutput(dawMidiOutput);
+    toolbarSource->process(midiDeviceManager.getInputHistory(), midiDeviceManager.getOutputHistory());
+    midiDeviceManager.clearMidiOutputBuffers(std::numeric_limits<int>::max());
+    for (auto const metadata : dawMidiOutput) {
+        auto const message = metadata.getMessage();
+        if (message.isNoteOff())
+            backupLoopNoteOffs[message.getChannel() - 1].set(message.getNoteNumber());
+        else if (message.isAllNotesOff() || message.isAllSoundOff())
+            backupLoopNoteOffs[message.getChannel() - 1].set();
+    }
+}
+
+bool PluginProcessor::toggleRecording(PluginEditor* editor)
+{
+    recorder->toggleRecording(editor);
+    toolbarSource->setRecorderTime(recorder->isRecording() ? 0.01f : 0.0f);
+    return recorder->isRecording();
 }
 
 void PluginProcessor::updateAllEditorsLNF()
 {
-    for (auto const& editor : getEditors())
-        editor->sendLookAndFeelChange();
+    for (auto* editor : getEditors()) {
+        // Standalone window decorations are above the editor in the component tree.
+        auto* root = ProjectInfo::isStandalone ? editor->getTopLevelComponent() : editor;
+        root->sendLookAndFeelChange();
+    }
 }
 
 void PluginProcessor::receiveNoteOn(int const channel, int const pitch, int const velocity)
 {
-    auto const port = (channel - 1) >> 4;
+    auto const port = channel >> 4;
     auto const deviceChannel = channel - port * 16;
 
     if (velocity == 0) {
-        midiDeviceManager.enqueueMidiOutput(port, MidiMessage::noteOff(deviceChannel, pitch, static_cast<uint8>(0)), audioAdvancement);
+        midiDeviceManager.enqueueMidiOutput(port, MidiMessage::noteOff(deviceChannel + 1, pitch, static_cast<uint8>(0)), audioAdvancement);
     } else {
-        midiDeviceManager.enqueueMidiOutput(port, MidiMessage::noteOn(deviceChannel, pitch, static_cast<uint8>(velocity)), audioAdvancement);
+        midiDeviceManager.enqueueMidiOutput(port, MidiMessage::noteOn(deviceChannel + 1, pitch, static_cast<uint8>(velocity)), audioAdvancement);
     }
 }
 
@@ -1725,7 +1806,7 @@ void PluginProcessor::receiveControlChange(int const channel, int const controll
     auto const port = channel >> 4;
     auto const deviceChannel = channel - port * 16;
 
-    midiDeviceManager.enqueueMidiOutput(port, MidiMessage::controllerEvent(deviceChannel, controller, value), audioAdvancement);
+    midiDeviceManager.enqueueMidiOutput(port, MidiMessage::controllerEvent(deviceChannel + 1, controller, value), audioAdvancement);
 }
 
 void PluginProcessor::receiveProgramChange(int const channel, int const value)
@@ -1733,7 +1814,7 @@ void PluginProcessor::receiveProgramChange(int const channel, int const value)
     auto const port = channel >> 4;
     auto const deviceChannel = channel - port * 16;
 
-    midiDeviceManager.enqueueMidiOutput(port, MidiMessage::programChange(deviceChannel, value), audioAdvancement);
+    midiDeviceManager.enqueueMidiOutput(port, MidiMessage::programChange(deviceChannel + 1, value), audioAdvancement);
 }
 
 void PluginProcessor::receivePitchBend(int const channel, int const value)
@@ -1741,7 +1822,7 @@ void PluginProcessor::receivePitchBend(int const channel, int const value)
     auto const port = channel >> 4;
     auto const deviceChannel = channel - port * 16;
 
-    midiDeviceManager.enqueueMidiOutput(port, MidiMessage::pitchWheel(deviceChannel, value + 8192), audioAdvancement);
+    midiDeviceManager.enqueueMidiOutput(port, MidiMessage::pitchWheel(deviceChannel + 1, value + 8192), audioAdvancement);
 }
 
 void PluginProcessor::receiveAftertouch(int const channel, int const value)
@@ -1749,7 +1830,7 @@ void PluginProcessor::receiveAftertouch(int const channel, int const value)
     auto const port = channel >> 4;
     auto const deviceChannel = channel - port * 16;
 
-    midiDeviceManager.enqueueMidiOutput(port, MidiMessage::channelPressureChange(deviceChannel, value), audioAdvancement);
+    midiDeviceManager.enqueueMidiOutput(port, MidiMessage::channelPressureChange(deviceChannel + 1, value), audioAdvancement);
 }
 
 void PluginProcessor::receivePolyAftertouch(int const channel, int const pitch, int const value)
@@ -1757,12 +1838,36 @@ void PluginProcessor::receivePolyAftertouch(int const channel, int const pitch, 
     auto const port = channel >> 4;
     auto const deviceChannel = channel - port * 16;
 
-    midiDeviceManager.enqueueMidiOutput(port, MidiMessage::aftertouchChange(deviceChannel, pitch, value), audioAdvancement);
+    midiDeviceManager.enqueueMidiOutput(port, MidiMessage::aftertouchChange(deviceChannel + 1, pitch, value), audioAdvancement);
 }
 
-void PluginProcessor::receiveMidiByte(int const channel, int const byte)
+void PluginProcessor::receiveMidiByte(int const port, int const byte)
 {
-    auto const port = channel >> 4;
+    // Realtime messages are a single byte, and can arrive in the middle of another message
+    if (byte >= 0xf8) {
+        midiDeviceManager.enqueueMidiOutput(port, MidiMessage(byte), audioAdvancement);
+        return;
+    }
+
+    auto getMidiMessageLength = [](uint8 statusByte) {
+        // Strip channel nibble for channel messages
+        auto const type = statusByte & 0xF0;
+        switch (type) {
+        case 0xC0: // Program Change
+        case 0xD0: // Channel Pressure
+            return 2;
+        case 0x80: // Note Off
+        case 0x90: // Note On
+        case 0xA0: // Poly Aftertouch
+        case 0xB0: // Control Change
+        case 0xE0: // Pitch Bend
+            return 3;
+        case 0xF0: // System common: only timecode, song position and song select carry data
+            return statusByte == 0xF2 ? 3 : statusByte == 0xF1 || statusByte == 0xF3 ? 2 : 1;
+        default:
+            return 3; // fallback
+        }
+    };
 
     if (midiByteIsSysex) {
         if (byte == 0xf7) {
@@ -1778,17 +1883,14 @@ void PluginProcessor::receiveMidiByte(int const channel, int const byte)
     } else if (midiByteIndex == 0 && byte == 0xf0) {
         midiByteIsSysex = true;
     } else {
-        // Handle single-byte messages
-        if (midiByteIndex == 0 && byte >= 0xf8 && byte <= 0xff) {
-            midiDeviceManager.enqueueMidiOutput(port, MidiMessage(static_cast<uint8>(byte)), audioAdvancement);
-        }
-        // Handle 3-byte messages
-        else {
-            midiByteBuffer[midiByteIndex++] = static_cast<uint8>(byte);
-            if (midiByteIndex >= 3) {
-                midiDeviceManager.enqueueMidiOutput(port, MidiMessage(midiByteBuffer, 3), audioAdvancement);
-                midiByteIndex = 0;
-            }
+        midiByteBuffer[midiByteIndex++] = static_cast<uint8>(byte);
+
+        // Determine expected length from the status byte (always first byte)
+        auto const expectedLength = getMidiMessageLength(midiByteBuffer[0]);
+
+        if (midiByteIndex >= expectedLength) {
+            midiDeviceManager.enqueueMidiOutput(port, MidiMessage(midiByteBuffer, expectedLength), audioAdvancement);
+            midiByteIndex = 0;
         }
     }
 }
@@ -1829,17 +1931,30 @@ void PluginProcessor::receiveSysMessage(SmallString const& selector, SmallArray<
         break;
     }
     case hash("dsp"): {
-        bool dsp = list[0].getFloat();
-        for (auto* editor : getEditors()) {
-            editor->statusbar->showDSPState(dsp);
+        if (list.size() >= 1) {
+            bool dsp = list[0].getFloat();
+            for (auto* editor : getEditors()) {
+                editor->audioToolbar->showDSPState(dsp);
+            }
         }
         break;
     }
     case hash("limit"): {
-        bool limit = list[0].getFloat();
-        setEnableLimiter(limit);
-        for (auto* editor : getEditors()) {
-            editor->statusbar->showLimiterState(limit);
+        if (list.size() >= 1) {
+            bool limit = list[0].getFloat();
+            setEnableLimiter(limit);
+            for (auto* editor : getEditors()) {
+                editor->audioToolbar->showLimiterState(limit);
+            }
+        }
+        break;
+    }
+    case hash("oversample"): {
+        if (list.size() >= 1) {
+            setOversampling(std::clamp<int>(list[0].getFloat(), 0, 3));
+            for (auto* editor : getEditors()) {
+                editor->audioToolbar->updateOversampling();
+            }
         }
         break;
     }
@@ -1849,23 +1964,40 @@ void PluginProcessor::receiveSysMessage(SmallString const& selector, SmallArray<
         {
             if (patches.not_empty()) {
                 float pluginModeFloatArgument = 1.0;
-                if (list.size()) {
+                if (list.size() >= 1) {
                     if (list[0].isFloat()) {
                         pluginModeFloatArgument = list[0].getFloat();
                     } else {
                         auto pluginModeThemeOrPath = list[0].toString();
                         if (pluginModeThemeOrPath.endsWith(".plugdatatheme")) {
-                            auto themeFile = patches[0]->getPatchFile().getParentDirectory().getChildFile(pluginModeThemeOrPath);
+                            File themeFile;
+
+                            if (!editors.empty()) {
+                                if (auto* currentCanvas = editors[0]->getCurrentCanvas())
+                                    themeFile = currentCanvas->patch.getPatchFile().getParentDirectory().getChildFile(pluginModeThemeOrPath);
+                            }
+
+                            if (!themeFile.existsAsFile()) {
+                                for (auto const& patch : patches) {
+                                    auto const candidate = patch->getPatchFile().getParentDirectory().getChildFile(pluginModeThemeOrPath);
+                                    if (candidate.existsAsFile()) {
+                                        themeFile = candidate;
+                                        break;
+                                    }
+                                }
+                            }
+
                             if (themeFile.existsAsFile()) {
-                                auto themeTree = ValueTree::fromXml(themeFile.loadFileAsString());
-                                if (themeTree.isValid()) {
-                                    pluginModeTheme = themeTree;
+                                auto themeJson = JSON::parse(themeFile.loadFileAsString());
+                                if (themeJson.isObject()) {
+                                    pluginModeTheme = themeJson.getDynamicObject();
+                                } else {
+                                    auto themeXml = ValueTree::fromXml(themeFile.loadFileAsString());
+                                    pluginModeTheme = SettingsFile::xmlThemeToJson(themeXml);
                                 }
                             }
                         } else {
-                            auto themesTree = SettingsFile::getInstance()->getValueTree().getChildWithName("ColourThemes");
-                            auto theme = themesTree.getChildWithProperty("theme", pluginModeThemeOrPath);
-                            if (theme.isValid()) {
+                            if (auto theme = SettingsFile::getInstance()->getTheme(pluginModeThemeOrPath)) {
                                 pluginModeTheme = theme;
                             }
                         }
@@ -1875,7 +2007,7 @@ void PluginProcessor::receiveSysMessage(SmallString const& selector, SmallArray<
                 if (!editors.empty()) {
                     auto* editor = editors[0];
                     if (auto* cnv = editor->getCurrentCanvas()) {
-                        if (pluginModeFloatArgument)
+                        if (pluginModeFloatArgument && !findPatchInPluginMode(0))
                             editor->getTabComponent().openInPluginMode(cnv->patch);
                         else if (editor->isInPluginMode())
                             editor->pluginMode->closePluginMode();
@@ -1892,6 +2024,9 @@ void PluginProcessor::receiveSysMessage(SmallString const& selector, SmallArray<
     }
     case hash("quit"):
     case hash("verifyquit"): {
+#if ENABLE_TESTING
+        break; // The helpfile fuzzer clicks [; pd quit( message boxes, which would end the test run
+#endif
         if (ProjectInfo::isStandalone) {
             bool askToSave = hash(selector) == hash("verifyquit");
             for (auto* editor : getEditors()) {
@@ -1902,14 +2037,15 @@ void PluginProcessor::receiveSysMessage(SmallString const& selector, SmallArray<
         }
         break;
     }
-    default: break;
+    default:
+        break;
     }
 }
 
 void PluginProcessor::addTextToTextEditor(uint64_t const ptr, SmallString const& text)
 {
-    MessageManager::callAsync([this, ptr, editorText = text.toString()]{
-        if(textEditorDialogs.contains(ptr)) {
+    MessageManager::callAsync([_this = juce::WeakReference<pd::Instance>(this), this, ptr, editorText = text.toString()] {
+        if (_this && textEditorDialogs.contains(ptr)) {
             Dialogs::appendTextToTextEditorDialog(textEditorDialogs[ptr].get(), editorText);
         }
     });
@@ -1917,8 +2053,8 @@ void PluginProcessor::addTextToTextEditor(uint64_t const ptr, SmallString const&
 
 void PluginProcessor::clearTextEditor(uint64_t const ptr)
 {
-    MessageManager::callAsync([this, ptr]{
-        if(textEditorDialogs.contains(ptr)) {
+    MessageManager::callAsync([_this = juce::WeakReference<pd::Instance>(this), this, ptr] {
+        if (_this && textEditorDialogs.contains(ptr)) {
             Dialogs::clearTextEditorDialog(textEditorDialogs[ptr].get());
         }
     });
@@ -1926,29 +2062,40 @@ void PluginProcessor::clearTextEditor(uint64_t const ptr)
 
 bool PluginProcessor::isTextEditorDialogShown(uint64_t const ptr)
 {
-    return textEditorDialogs.count(ptr) && textEditorDialogs[ptr]->isVisible();
+    // Closing a dialog leaves a null entry behind
+    auto const it = textEditorDialogs.find(ptr);
+    return it != textEditorDialogs.end() && it->second && it->second->isVisible();
 }
 
 void PluginProcessor::hideTextEditorDialog(uint64_t ptr)
 {
-    MessageManager::callAsync([this, ptr]() {
-        textEditorDialogs.erase(ptr);
+    MessageManager::callAsync([_this = juce::WeakReference<pd::Instance>(this), this, ptr]() {
+        if (_this)
+            textEditorDialogs.erase(ptr);
     });
 }
 
 void PluginProcessor::raiseTextEditorDialog(uint64_t const ptr)
 {
-    if(textEditorDialogs.contains(ptr))
-    {
-        textEditorDialogs[ptr]->toFront(true);
-    }
+    MessageManager::callAsync([_this = juce::WeakReference<pd::Instance>(this), this, ptr] {
+        if (!_this)
+            return;
+
+        auto const it = textEditorDialogs.find(ptr);
+        if (it != textEditorDialogs.end() && it->second) {
+            it->second->toFront(true);
+        }
+    });
 }
 
 void PluginProcessor::showTextEditorDialog(uint64_t const ptr, SmallString const& title, std::function<void(String, uint64_t)> save, std::function<void(uint64_t)> close)
 {
-    MessageManager::callAsync([this, ptr, weakRef = pd::WeakReference(reinterpret_cast<t_pd*>(ptr), this), title, save, close]() {
+    MessageManager::callAsync([_this = juce::WeakReference<pd::Instance>(this), this, ptr, weakRef = pd::WeakReference(reinterpret_cast<t_pd*>(ptr), this), title, save, close]() {
+        if (!_this)
+            return;
+
         static std::unique_ptr<Dialog> saveDialog = nullptr;
-        
+
         auto onClose = [this, save, weakRef, title, ptr, close](String const& lastText, bool const hasChanged) {
             if (!hasChanged) {
                 if (auto lock = weakRef.get<t_pd>()) {
@@ -1957,35 +2104,35 @@ void PluginProcessor::showTextEditorDialog(uint64_t const ptr, SmallString const
                 textEditorDialogs[ptr].reset(nullptr);
                 return;
             }
-            
-            Dialogs::showAskToSaveDialog(
-                                         &saveDialog, textEditorDialogs[ptr].get(), "", [this, save, close, ptr, title, weakRef, text = lastText](int const result) mutable {
-                                             if (result == 2) {
 
-                                                 if (auto lock = weakRef.get<t_pd>()) {
-                                                     save(text, ptr);
-                                                     close(ptr);
-                                                 }
-                                                 textEditorDialogs[ptr].reset(nullptr);
-                                             }
-                                             if (result == 1) {
-                                                 if (auto lock = weakRef.get<t_pd>()) {
-                                                     close(ptr);
-                                                 }
-                                                 textEditorDialogs[ptr].reset(nullptr);
-                                             }
-                                         },
-                                         15, false);
+            Dialogs::showAskToSaveDialog(
+                &saveDialog, textEditorDialogs[ptr].get(), "", [this, save, close, ptr, title, weakRef, text = lastText](int const result) mutable {
+                    if (result == 2) {
+
+                        if (auto lock = weakRef.get<t_pd>()) {
+                            save(text, ptr);
+                            close(ptr);
+                        }
+                        textEditorDialogs[ptr].reset(nullptr);
+                    }
+                    if (result == 1) {
+                        if (auto lock = weakRef.get<t_pd>()) {
+                            close(ptr);
+                        }
+                        textEditorDialogs[ptr].reset(nullptr);
+                    }
+                },
+                15, false);
         };
-        
+
         auto onSave = [save, ptr, weakRef](String const& lastText) {
             if (auto lock = weakRef.get<t_pd>()) {
                 save(lastText, ptr);
             }
         };
 
-        const auto scaleFactor = getActiveEditor() ? Component::getApproximateScaleFactorForComponent(getActiveEditor()) : 1.0f;
-        if(auto* textEditor = Dialogs::showTextEditorDialog("", title.toString(), onClose, onSave, scaleFactor)) {
+        auto const scaleFactor = getActiveEditor() ? Component::getApproximateScaleFactorForComponent(getActiveEditor()) : 1.0f;
+        if (auto* textEditor = Dialogs::showTextEditorDialog("", title.toString(), onClose, onSave, scaleFactor)) {
             textEditorDialogs[ptr].reset(textEditor);
         }
     });
@@ -1998,7 +2145,7 @@ void PluginProcessor::performLatencyCompensationChange(float const value)
         customLatencySamples = value;
 
         for (auto const& editor : getEditors()) {
-            editor->statusbar->setLatencyDisplay(customLatencySamples);
+            editor->audioToolbar->setLatencyDisplay(customLatencySamples);
         }
 
         setLatencySamples(customLatencySamples + Instance::getBlockSize());
@@ -2021,91 +2168,94 @@ void PluginProcessor::handleParameterMessage(SmallArray<pd::Atom> const& atoms)
         }
         return nullptr;
     };
-    
+
     if (atoms.size() >= 2) {
         auto const name = atoms[0].toSmallString();
         auto const selector = hash(atoms[1].toSmallString());
-        switch(selector)
-        {
-            case hash("create"): {
-                enableAudioParameter(name);
-                // Set default value with first create argument
-                if (atoms.size() >= 3 && atoms[2].isFloat()) {
-                    if(auto* param = getEnabledParameter(name))
-                    {
-                        auto defaultValue = atoms[2].getFloat();
-                        if (atoms.size() >= 5 && atoms[3].isFloat() && atoms[4].isFloat()) {
-                            param->setRange(atoms[3].getFloat(), atoms[4].getFloat());
-                            defaultValue = jmap(defaultValue, atoms[3].getFloat(), atoms[4].getFloat(), 0.0f, 1.0f);
-                        }
-                        else if(atoms.size() >= 4) { // Either not float, or not enough args
-                            logWarning("[param]: incomplete args for create message (invalid range)");
-                        }
-                            
-                        param->setDefaultValue(defaultValue);
-                        if (ProjectInfo::isStandalone) {
-                            for (auto const* editor : getEditors()) {
-                                editor->sidebar->updateAutomationParameterValue(param);
-                            }
-                        }
+        switch (selector) {
+        case hash("create"): {
+            enableAudioParameter(name);
+            // Set default value with first create argument
+            if (atoms.size() >= 3 && atoms[2].isFloat()) {
+                if (auto* param = getEnabledParameter(name)) {
+                    auto defaultValue = atoms[2].getFloat();
+                    if (atoms.size() >= 5 && atoms[3].isFloat() && atoms[4].isFloat()) {
+                        param->setRange(atoms[3].getFloat(), atoms[4].getFloat());
+                        defaultValue = jmap(defaultValue, atoms[3].getFloat(), atoms[4].getFloat(), 0.0f, 1.0f);
+                    } else if (atoms.size() >= 4) { // Either not float, or not enough args
+                        logWarning("[param]: incomplete args for create message (invalid range)");
                     }
-                }
-                break;
-            }
-            case hash("destroy"): {
-                disableAudioParameter(name);
-                break;
-            }
-            case hash("float"):
-            {
-                if (atoms.size() > 2 && atoms[2].isFloat()) {
-                    if(auto* param = getEnabledParameter(name))
-                    {
-                        float const value = atoms[2].getFloat();
-                        param->setUnscaledValueNotifyingHost(value);
 
-                        if (ProjectInfo::isStandalone) {
-                            for (auto const* editor : getEditors()) {
-                                editor->sidebar->updateAutomationParameterValue(param);
+                    param->setDefaultValue(defaultValue);
+                    if (ProjectInfo::isStandalone) {
+                        for (auto const* editor : getEditors()) {
+                            if (auto* s = editor->getSidebarForPanel(Sidebar::ParamPanel)) {
+                                s->updateAutomationParameterValue(param);
                             }
                         }
                     }
                 }
-                break;
             }
-            case hash("range"): {
-                if (atoms.size() > 3 && atoms[2].isFloat() && atoms[3].isFloat()) {
-                    if(auto* param = getEnabledParameter(name))
-                    {
-                        float const min = atoms[2].getFloat();
-                        float max = atoms[3].getFloat();
-                        max = std::max(max, min + 0.000001f);
-                        param->setRange(min, max);
+            // Publish the complete command, including re-creates of enabled parameters.
+            if (auto* param = getEnabledParameter(name)) {
+                param->notifyDAW();
+            }
+            break;
+        }
+        case hash("destroy"): {
+            disableAudioParameter(name);
+            break;
+        }
+        case hash("float"): {
+            if (atoms.size() > 2 && atoms[2].isFloat()) {
+                if (auto* param = getEnabledParameter(name)) {
+                    float const value = atoms[2].getFloat();
+                    param->setUnscaledValueNotifyingHost(value);
+
+                    if (ProjectInfo::isStandalone) {
+                        for (auto const* editor : getEditors()) {
+                            if (auto* s = editor->getSidebarForPanel(Sidebar::ParamPanel)) {
+                                s->updateAutomationParameterValue(param);
+                            }
+                        }
                     }
                 }
-                break;
             }
-            case hash("mode"): {
-                if (atoms.size() > 2 && atoms[2].isFloat()) {
-                    if(auto* param = getEnabledParameter(name))
-                    {
-                        float const mode = atoms[2].getFloat();
-                        param->setMode(static_cast<PlugDataParameter::Mode>(std::clamp<int>(mode, 1, 4)));
-                    }
+            break;
+        }
+        case hash("range"): {
+            if (atoms.size() > 3 && atoms[2].isFloat() && atoms[3].isFloat()) {
+                if (auto* param = getEnabledParameter(name)) {
+                    float const min = atoms[2].getFloat();
+                    float max = atoms[3].getFloat();
+                    max = std::max(max, min + 0.000001f);
+                    param->setRange(min, max);
+                    param->notifyDAW();
                 }
-                break;
             }
-            case hash("change"): {
-                if (atoms.size() > 2 && atoms[2].isFloat()) {
-                    if (auto* param = getEnabledParameter(name)) {
-                        int const state = atoms[2].getFloat() != 0;
-                        param->setGestureState(state);
-                    }
+            break;
+        }
+        case hash("mode"): {
+            if (atoms.size() > 2 && atoms[2].isFloat()) {
+                if (auto* param = getEnabledParameter(name)) {
+                    float const mode = atoms[2].getFloat();
+                    param->setMode(static_cast<PlugDataParameter::Mode>(std::clamp<int>(mode, 1, 4)));
                 }
-                break;
             }
-            default: break;
+            break;
+        }
+        case hash("change"): {
+            if (atoms.size() > 2 && atoms[2].isFloat()) {
+                if (auto* param = getEnabledParameter(name)) {
+                    int const state = atoms[2].getFloat() != 0;
+                    param->setGestureState(state);
+                }
             }
+            break;
+        }
+        default:
+            break;
+        }
     }
 }
 
@@ -2126,7 +2276,6 @@ void PluginProcessor::enableAudioParameter(SmallString const& name)
             param->setEnabled(true);
             param->setName(name);
             param->setIndex(numEnabled + 1);
-            param->notifyDAW();
             break;
         }
     }
@@ -2134,7 +2283,8 @@ void PluginProcessor::enableAudioParameter(SmallString const& name)
     updateEnabledParameters();
 
     for (auto const* editor : getEditors()) {
-        editor->sidebar->updateAutomationParameters();
+        if (auto* s = editor->getSidebarForPanel(Sidebar::ParamPanel))
+            s->updateAutomationParameters();
     }
 }
 
@@ -2158,7 +2308,8 @@ void PluginProcessor::disableAudioParameter(SmallString const& name)
     updateEnabledParameters();
 
     for (auto const* editor : getEditors()) {
-        editor->sidebar->updateAutomationParameters();
+        if (auto* s = editor->getSidebarForPanel(Sidebar::ParamPanel))
+            s->updateAutomationParameters();
     }
 }
 
@@ -2202,10 +2353,8 @@ void PluginProcessor::fillDataBuffer(SmallArray<pd::Atom> const& vec)
 
 void PluginProcessor::parseDataBuffer(XmlElement const& xml)
 {
-    // source : void CamomileAudioProcessor::loadInformation(XmlElement const& xml)
-
     bool loaded = false;
-    if (auto const* extra_data = xml.getChildByName(juce::StringRef("ExtraData"))) {
+    if (auto const* extra_data = xml.getChildByName(StringRef("ExtraData"))) {
         int const nlists = extra_data->getNumChildElements();
         SmallArray<pd::Atom> vec;
         for (int i = 0; i < nlists; ++i) {
@@ -2235,10 +2384,10 @@ void PluginProcessor::parseDataBuffer(XmlElement const& xml)
     }
 }
 
-void PluginProcessor::updateConsole(int const numMessages, bool const newWarning)
+void PluginProcessor::updateConsole(SmallString const& message, bool isWarning, int const numMessages, bool const newWarning)
 {
-    for (auto const* editor : getEditors()) {
-        editor->sidebar->updateConsole(numMessages, newWarning);
+    for (auto* editor : getEditors()) {
+        editor->updateConsole(message, isWarning, numMessages, newWarning);
     }
 }
 
@@ -2246,7 +2395,7 @@ SmallArray<PluginEditor*> PluginProcessor::getEditors() const
 {
     SmallArray<PluginEditor*> editors;
     if (ProjectInfo::isStandalone) {
-        editors.reserve(editors.size());
+        editors.reserve(openedEditors.size());
         for (auto* editor : openedEditors) {
             editors.add(editor);
         }
@@ -2259,7 +2408,7 @@ SmallArray<PluginEditor*> PluginProcessor::getEditors() const
     return editors;
 }
 
-void PluginProcessor::reloadAbstractions(File const changedPatch, t_glist* except)
+void PluginProcessor::reloadAbstractions(File const changedPatch, pd::WeakReference const& except)
 {
     setThis();
 
@@ -2268,13 +2417,21 @@ void PluginProcessor::reloadAbstractions(File const changedPatch, t_glist* excep
 
     isPerformingGlobalSync = true;
 
-    pd::Patch::reloadPatch(changedPatch, except);
+    if (auto patch = except.get<t_glist>())
+        pd::Patch::reloadPatch(changedPatch, patch.get());
 
     for (auto* editor : getEditors()) {
         // Synchronising can potentially delete some other canvases, so make sure we use a safepointer
         SmallArray<Component::SafePointer<Canvas>> canvases;
         for (auto* canvas : editor->getCanvases()) {
             canvases.add(canvas);
+        }
+
+        // Deal with closed patches now instead of waiting for an async callback
+        for (auto& cnv : canvases) {
+            if (cnv.getComponent() && !cnv->patch.getPointer()) {
+                editor->getTabComponent().closeTab(cnv.getComponent(), false);
+            }
         }
 
         for (auto& cnv : canvases) {

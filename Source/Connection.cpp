@@ -7,7 +7,9 @@
 #include <juce_opengl/juce_opengl.h>
 using namespace juce::gl;
 
-#include <nanovg.h>
+#include <queue>
+
+#include <nanovg_async.h>
 #include "Utility/Config.h"
 #include "Utility/NVGUtils.h"
 #include "Utility/SettingsFile.h"
@@ -19,16 +21,16 @@ using namespace juce::gl;
 #include "Object.h"
 #include "PluginProcessor.h"
 #include "PluginEditor.h" // might not need this?
+#include "CanvasViewport.h"
 #include "Pd/Patch.h"
 #include "Components/ConnectionMessageDisplay.h"
 
-
-Connection::Connection(Canvas* parent, Iolet* s, Iolet* e, t_outconnect* oc)
+Connection::Connection(Canvas* parent, Iolet* s, Iolet* e, pd::WeakReference const& oc)
     : NVGComponent(this)
-    , inlet(s->isInlet ? s : e)
-    , outlet(s->isInlet ? e : s)
-    , inobj(inlet->object)
-    , outobj(outlet->object)
+    , inlet(s->isInlet() ? s : e)
+    , outlet(s->isInlet() ? e : s)
+    , inobj(inlet->getObject())
+    , outobj(outlet->getObject())
     , cnv(parent)
     , ptr(parent->pd)
 {
@@ -38,7 +40,7 @@ Connection::Connection(Canvas* parent, Iolet* s, Iolet* e, t_outconnect* oc)
     presentationMode.referTo(parent->presentationMode);
 
     // Make sure it's not 2x the same iolet
-    if (!outlet || !inlet || outlet->isInlet == inlet->isInlet) {
+    if (!outlet || !inlet || outlet->isInlet() == inlet->isInlet()) {
         outlet = nullptr;
         inlet = nullptr;
         jassertfalse;
@@ -47,28 +49,26 @@ Connection::Connection(Canvas* parent, Iolet* s, Iolet* e, t_outconnect* oc)
 
     cableType = DataCable;
 
-    if (outlet && outlet->isSignal) {
+    if (outlet && outlet->isSignal()) {
         cableType = SignalCable;
     }
-    if (outlet && outlet->isGemState) {
+    if (outlet && outlet->isGemState()) {
         cableType = GemCable;
     }
 
-    setStrokeThickness(12.0f); // This will make sure the DrawablePath's bounds get expanded, which we use for hit detection and drawing reconnect handles
-
-    inIdx = inlet->ioletIdx;
-    outIdx = outlet->ioletIdx;
+    inIdx = inlet->getIndex();
+    outIdx = outlet->getIndex();
 
     outlet->repaint();
     inlet->repaint();
 
     // If it doesn't already exist in pd, create connection in pd
-    if (!oc) {
+    // Check whether a connection was passed at all, not whether it's still valid: Pd can delete it at any time
+    if (!oc.getRawUnchecked<void>()) {
         auto* checkedOut = pd::Interface::checkObject(outobj->getPointer());
         auto* checkedIn = pd::Interface::checkObject(inobj->getPointer());
         if (checkedOut && checkedIn) {
-            oc = parent->patch.createAndReturnConnection(checkedOut, outIdx, checkedIn, inIdx);
-            setPointer(oc);
+            setPointer(parent->patch.createAndReturnConnection(checkedOut, outIdx, checkedIn, inIdx));
         } else {
             jassertfalse;
             return;
@@ -82,13 +82,16 @@ Connection::Connection(Canvas* parent, Iolet* s, Iolet* e, t_outconnect* oc)
     outobj->addComponentListener(this);
     inobj->addComponentListener(this);
 
+    setPaintingIsUnclipped(true);
     setInterceptsMouseClicks(true, true);
 
     addMouseListener(cnv, true);
 
     cnv->connectionLayer.addAndMakeVisible(this);
 
-    setAccessible(false); // TODO: implement accessibility. We disable default, since it makes stuff slow on macOS
+    updater.addAnimator(activityStateAnimator);
+
+    setAccessible(false);
     lookAndFeelChanged();
 }
 
@@ -125,14 +128,17 @@ void Connection::changeListenerCallback(ChangeBroadcaster* source)
 
 void Connection::lookAndFeelChanged()
 {
-    handleColour = outlet->isSignal ? cnv->dataCol : cnv->sigCol;
-    shadowColour = convertColour(findColour(PlugDataColour::canvasBackgroundColourId).contrasting(0.06f).withAlpha(0.24f));
-    outlineColour = convertColour(findColour(PlugDataColour::objectOutlineColourId));
+    if (!inlet || !outlet)
+        return;
 
-    textColour = convertColour(findColour(PlugDataColour::objectSelectedOutlineColourId).contrasting());
+    auto const& colours = getThemeColours(*this);
 
-    if (connectionStyle != PlugDataLook::getConnectionStyle()) {
-        connectionStyle = PlugDataLook::getConnectionStyle();
+    handleColour = outlet->isSignal() ? nvgColour(colours.dataColour) : nvgColour(colours.signalColour);
+    shadowColour = nvgColour(colours.canvasBackgroundColour.contrasting(0.06f).withAlpha(0.24f));
+    outlineColour = nvgColour(colours.objectOutlineColour);
+
+    if (connectionStyle != getPlugDataLook(*this).getConnectionStyle()) {
+        connectionStyle = getPlugDataLook(*this).getConnectionStyle();
         cachedPath.clear();
     }
 
@@ -142,24 +148,25 @@ void Connection::lookAndFeelChanged()
 
 NVGcolor Connection::getConnectionColour() const
 {
-    if (isSelected() || isHovering) {
-        if (outlet->isSignal) {
-            return isHovering ? cnv->sigColBrighter : cnv->sigCol;
-        }
-        if (outlet->isGemState) {
-            return isHovering ? cnv->gemColBrigher : cnv->gemCol;
-        }
+    auto const& colours = getThemeColours(*this);
 
-        return isHovering ? cnv->dataColBrighter : cnv->dataCol;
+    Colour c = colours.connectionColour;
+    if ((isSelected() || isHovering) && outlet) {
+        if (outlet->isSignal()) {
+            c = colours.signalColour;
+        } else if (outlet->isGemState()) {
+            c = colours.gemColour;
+        } else {
+            c = colours.dataColour;
+        }
     }
-    return cnv->baseCol;
+    return nvgColour(isHovering ? c.brighter() : c);
 }
 
 void Connection::render(NVGcontext* nvg)
 {
     auto connectionColour = getConnectionColour();
-    nvgSave(nvg);
-    nvgTranslate(nvg, getX(), getY());
+    nanovg::nvgTranslate(nvg, getX(), getY());
 
     bool isSignalCable = cableType == SignalCable && connectionStyle != PlugDataLook::ConnectionStyleVanilla;
     auto dashColor = shadowColour;
@@ -179,23 +186,23 @@ void Connection::render(NVGcontext* nvg)
         pathFromOrigin.applyTransform(AffineTransform::translation(-getX(), -getY()));
         auto startPoint = pathFromOrigin.getPointAlongPath(0.0);
 
-        nvgBeginPath(nvg);
-        nvgFillColor(nvg, shadowColour);
-        nvgCircle(nvg, startPoint.x, startPoint.y, cableThickness * 0.5f); // cableThickness is diameter, while circle is radius
-        nvgFill(nvg);
+        nanovg::nvgBeginPath(nvg);
+        nanovg::nvgFillColor(nvg, shadowColour);
+        nanovg::nvgCircle(nvg, startPoint.x, startPoint.y, cableThickness * 0.5f); // cableThickness is diameter, while circle is radius
+        nanovg::nvgFill(nvg);
 
-        nvgBeginPath(nvg);
-        nvgFillColor(nvg, connectionColour);
-        nvgCircle(nvg, startPoint.x, startPoint.y, cableThickness * 0.25f);
-        nvgFill(nvg);
+        nanovg::nvgBeginPath(nvg);
+        nanovg::nvgFillColor(nvg, connectionColour);
+        nanovg::nvgCircle(nvg, startPoint.x, startPoint.y, cableThickness * 0.25f);
+        nanovg::nvgFill(nvg);
         return;
     }
 
     float dashSize = isSignalCable ? numSignalChannels <= 1 ? 2.5f : 1.5f : 0.0f;
-    auto useGradientLook = PlugDataLook::getUseGradientConnectionLook() && !(isSelected() || isHovering);
+    auto useGradientLook = getPlugDataLook(*this).getUseGradientConnectionLook() && !(isSelected() || isHovering);
     auto showActivity = cableType == DataCable && cnv->shouldShowConnectionActivity();
-    nvgStrokePaint(nvg, nvgDoubleStroke(nvg, connectionColour, shadowColour, dashColor, dashSize, useGradientLook, showActivity, offset));
-    nvgStrokeWidth(nvg, cableThickness);
+    nanovg::nvgStrokePaint(nvg, nanovg::nvgDoubleStroke(nvg, connectionColour, shadowColour, dashColor, dashSize, useGradientLook, showActivity, offset));
+    nanovg::nvgStrokeWidth(nvg, cableThickness);
 
     bool cacheHit = cachedPath.stroke();
     if (!cacheHit) {
@@ -203,25 +210,20 @@ void Connection::render(NVGcontext* nvg)
         pathFromOrigin.applyTransform(AffineTransform::translation(-getX(), -getY()));
 
         setJUCEPath(nvg, pathFromOrigin);
-        nvgStroke(nvg);
+        nanovg::nvgStroke(nvg);
         cachedPath.save(nvg);
     }
-
-    nvgRestore(nvg);
 
     if (isSelected() && isHovering) {
         auto expandedStartHandle = isInStartReconnectHandle ? startReconnectHandle.expanded(3.0f) : startReconnectHandle;
         auto expandedEndHandle = isInEndReconnectHandle ? endReconnectHandle.expanded(3.0f) : endReconnectHandle;
 
-        nvgFillColor(nvg, handleColour);
+        nanovg::nvgFillColor(nvg, handleColour);
 
-        nvgBeginPath(nvg);
-        nvgCircle(nvg, expandedStartHandle.getCentreX(), expandedStartHandle.getCentreY(), expandedStartHandle.getWidth() / 2);
-        nvgFill(nvg);
-
-        nvgBeginPath(nvg);
-        nvgCircle(nvg, expandedEndHandle.getCentreX(), expandedEndHandle.getCentreY(), expandedEndHandle.getWidth() / 2);
-        nvgFill(nvg);
+        nanovg::nvgBeginPath(nvg);
+        nanovg::nvgCircle(nvg, expandedStartHandle.getCentreX() - getX(), expandedStartHandle.getCentreY() - getY(), expandedStartHandle.getWidth() / 2);
+        nanovg::nvgCircle(nvg, expandedEndHandle.getCentreX() - getX(), expandedEndHandle.getCentreY() - getY(), expandedEndHandle.getWidth() / 2);
+        nanovg::nvgFill(nvg);
     }
 
     // draw direction arrow if activated in overlay menu
@@ -239,28 +241,26 @@ void Connection::render(NVGcontext* nvg)
     constexpr float arrowWidth = 8.0f;
     constexpr float arrowLength = 12.0f;
 
-    auto renderArrow = [this, nvg, connectionColour](Path const& path, float const connectionLength) {
+    auto renderArrow = [nvg, connectionColour](Path const& path, float const connectionLength) {
         // get the center point of the connection path
         auto const arrowCenter = connectionLength * 0.5f;
         auto const arrowBase = path.getPointAlongPath(arrowCenter - arrowLength * 0.5f);
         auto const arrowTip = path.getPointAlongPath(arrowCenter + arrowLength * 0.5f);
 
         Line<float> const arrowLine(arrowBase, arrowTip);
-        auto const point_a = cnv->getLocalPoint(this, arrowTip);
-        auto const point_b = cnv->getLocalPoint(this, arrowLine.getPointAlongLine(0.0f, -(arrowWidth * 0.5f)));
-        auto const point_c = cnv->getLocalPoint(this, arrowLine.getPointAlongLine(0.0f, arrowWidth * 0.5f));
+        auto const point_a = arrowTip;
+        auto const point_b = arrowLine.getPointAlongLine(0.0f, -(arrowWidth * 0.5f));
+        auto const point_c = arrowLine.getPointAlongLine(0.0f, arrowWidth * 0.5f);
 
         // draw the arrow
-        nvgBeginPath(nvg);
-        nvgStrokeColor(nvg, outlineColour);
-        nvgFillColor(nvg, connectionColour);
-        nvgMoveTo(nvg, point_a.x, point_a.y);
-        nvgLineTo(nvg, point_b.x, point_b.y);
-        nvgLineTo(nvg, point_c.x, point_c.y);
-        nvgClosePath(nvg);
-        nvgStrokeWidth(nvg, 1.0f);
-        nvgFill(nvg);
-        nvgStroke(nvg);
+        nanovg::nvgBeginPath(nvg);
+        nanovg::nvgFillColor(nvg, connectionColour);
+        nanovg::nvgMoveTo(nvg, point_a.x, point_a.y);
+        nanovg::nvgLineTo(nvg, point_b.x, point_b.y);
+        nanovg::nvgLineTo(nvg, point_c.x, point_c.y);
+        nanovg::nvgClosePath(nvg);
+        nanovg::nvgStrokeWidth(nvg, 1.0f);
+        nanovg::nvgFill(nvg);
     };
 
     if (cnv->shouldShowConnectionDirection()) {
@@ -294,21 +294,19 @@ void Connection::renderConnectionOrder(NVGcontext* nvg) const
         connectionPath.applyTransform(AffineTransform::translation(-getX(), -getY()));
         auto const pos = cnv->getLocalPoint(this, connectionPath.getPointAlongPath(jmax(pathLength - 8.5f * 3, 9.5f)));
         // circle background
-        nvgBeginPath(nvg);
-        nvgStrokeColor(nvg, outlineColour);
-        nvgFillColor(nvg, getConnectionColour());
+        nanovg::nvgBeginPath(nvg);
+        nanovg::nvgStrokeColor(nvg, outlineColour);
+        nanovg::nvgFillColor(nvg, getConnectionColour());
         constexpr auto radius = 7.0f;
         constexpr auto diameter = radius * 2.0f;
         auto const circleTopLeft = pos - Point<float>(radius, radius);
-        nvgRoundedRect(nvg, circleTopLeft.getX(), circleTopLeft.getY(), diameter, diameter, radius);
-        nvgStrokeWidth(nvg, 1.0f);
-        nvgFill(nvg);
-        nvgStroke(nvg);
+        nanovg::nvgRoundedRect(nvg, circleTopLeft.getX(), circleTopLeft.getY(), diameter, diameter, radius);
+        nanovg::nvgStrokeWidth(nvg, 1.0f);
+        nanovg::nvgFill(nvg);
+        nanovg::nvgStroke(nvg);
+
         // connection index number
-        nvgFillColor(nvg, textColour);
-        nvgFontSize(nvg, 9.0f);
-        nvgTextAlign(nvg, NVG_ALIGN_MIDDLE | NVG_ALIGN_CENTER);
-        nvgText(nvg, pos.getX(), pos.getY(), String(getMultiConnectNumber()).toUTF8(), nullptr);
+        Fonts::drawText(cnv->editor->getNanoLLGC(), String(getMultiConnectNumber()), Rectangle<float>(radius, radius).withCentre(pos.toFloat()), Fonts::getDefaultFont().withHeight(9), getThemeColours(*this).objectSelectedOutlineColour.contrasting(), Justification::centred);
     }
 }
 
@@ -373,14 +371,20 @@ void Connection::popPathState()
     updatePath();
 }
 
+// Only call this with the pd lock held
 void Connection::setPointer(t_outconnect* newPtr)
 {
-    auto const originalPointer = ptr.getRawUnchecked<t_outconnect>();
-    if (originalPointer != newPtr) {
-        ptr = pd::WeakReference(newPtr, cnv->pd);
+    setPointer(pd::WeakReference(newPtr, cnv->pd));
+}
+
+void Connection::setPointer(pd::WeakReference const& newPtr)
+{
+    auto* const newPointer = newPtr.getRawUnchecked<t_outconnect>();
+    if (ptr.getRawUnchecked<t_outconnect>() != newPointer) {
+        ptr = newPtr;
 
         cnv->pd->unregisterMessageListener(this);
-        cnv->pd->registerMessageListener(newPtr, this);
+        cnv->pd->registerMessageListener(newPointer, this);
     }
 }
 
@@ -441,7 +445,7 @@ bool Connection::intersects(Rectangle<float> const toCheck, int const accuracy) 
 
         // Skip points to reduce accuracy a bit for better performance
         // We can only skip points if there are many points!
-        if (!PlugDataLook::getUseStraightConnections()) {
+        if (!getPlugDataLook(*this).getUseStraightConnections()) {
             for (int n = 0; n < accuracy; n++) {
                 auto const next = i.next();
                 if (!next)
@@ -536,29 +540,6 @@ void Connection::mouseMove(MouseEvent const& e)
     }
 }
 
-void Connection::timerCallback(int const ID)
-{
-    switch (ID) {
-    case StopAnimation:
-        stopTimer(Animation);
-        stopTimer(StopAnimation);
-        break;
-    case Animation:
-        animate();
-        break;
-    default:
-        break;
-    }
-}
-
-void Connection::animate()
-{
-    offset += 0.1f;
-    if (offset >= 1.0f)
-        offset = 0.0f;
-    repaint();
-}
-
 StringArray Connection::getMessageFormated() const
 {
     auto const& args = lastValue;
@@ -574,30 +555,14 @@ StringArray Connection::getMessageFormated() const
         formatedMessage.add("symbol:");
         formatedMessage.add(args[0].toString());
     } else if (name == "list") {
-        if (numArgs >= 15) {
-            formatedMessage.add("list (14+):");
-        } else {
-            formatedMessage.add("list (" + String(numArgs) + "):");
-        }
-        for (int arg = 0; arg < numArgs; arg++) {
-            if (args[arg].isFloat()) {
-                formatedMessage.add(String(args[arg].getFloat()));
-            } else if (args[arg].isSymbol()) {
-                formatedMessage.add(args[arg].toString());
-            }
-        }
-        if (numArgs >= 15) {
-            formatedMessage.add("...");
-        }
+        formatedMessage.add("list (" + String(numArgs) + "):");
+        
+        for (int arg = 0; arg < numArgs; arg++)
+            formatedMessage.add(args[arg].toString());
     } else {
         formatedMessage.add(name);
-        for (int arg = 0; arg < numArgs; arg++) {
-            if (args[arg].isFloat()) {
-                formatedMessage.add(String(args[arg].getFloat()));
-            } else if (args[arg].isSymbol()) {
-                formatedMessage.add(args[arg].toString());
-            }
-        }
+        for (int arg = 0; arg < numArgs; arg++)
+            formatedMessage.add(args[arg].toString());
     }
     return formatedMessage;
 }
@@ -639,10 +604,38 @@ void Connection::mouseDown(MouseEvent const& e)
     if (!e.mods.isCommandDown() && !e.mods.isShiftDown() && !e.mods.isPopupMenu()) {
         cnv->deselectAll();
     }
-    
+
     wasSelected = selectedFlag;
     cnv->setSelected(this, true);
     repaint();
+
+    static auto getClosestCornerIdx = [](PathPlan const& plan, Point<float> const position) {
+        int closestIdx = -1;
+        auto closestDistance = 8.0f;
+
+        for (int n = 1; n < static_cast<int>(plan.size()) - 1; n++) {
+            auto const distance = plan[n].getDistanceFrom(position);
+            if (distance < closestDistance) {
+                closestDistance = distance;
+                closestIdx = n;
+            }
+        }
+
+        return closestIdx;
+    };
+
+    // Double-clicking adds a corner, or removes the one under the mouse
+    auto const position = cnv->getLocalPoint(this, e.position);
+    auto const isOnReconnectHandle = startReconnectHandle.contains(position) || endReconnectHandle.contains(position);
+
+    if (e.getNumberOfClicks() == 2 && e.mods.isLeftButtonDown() && !e.mods.isAnyModifierKeyDown() && !isOnReconnectHandle) {
+        if (auto const cornerIdx = getClosestCornerIdx(currentPlan, position); cornerIdx >= 0) {
+            removeCorner(cornerIdx);
+        } else {
+            addCorner(position);
+        }
+        return;
+    }
 
     if (currentPlan.size() <= 2)
         return;
@@ -739,6 +732,10 @@ int Connection::getClosestLineIdx(Point<float> const& position, PathPlan const& 
         auto line = Line<float>(plan[n - 1], plan[n]);
         Point<float> nearest;
 
+        // Zero-length segments have no direction to drag in
+        if (line.getLength() < 1.0f)
+            continue;
+
         if (line.getDistanceFromPoint(cnv->getLocalPoint(this, position), nearest) < 3) {
             return n;
         }
@@ -747,12 +744,249 @@ int Connection::getClosestLineIdx(Point<float> const& position, PathPlan const& 
     return -1;
 }
 
-void Connection::pathChanged()
+int Connection::getNumCorners() const
 {
-    strokePath.clear();
-    strokeType.createStrokedPath(strokePath, path, AffineTransform(), 1.0f);
-    setBoundsToEnclose(getDrawableBounds());
+    int numCorners = 0;
+    auto lastDirection = ZeroLength;
+
+    for (int n = 0; n < static_cast<int>(currentPlan.size()) - 1; n++) {
+        auto const delta = currentPlan[n + 1] - currentPlan[n];
+
+        // Sub-pixel segments don't count as a corner
+        if (delta.getDistanceFromOrigin() < 1.0f)
+            continue;
+
+        auto const direction = std::abs(delta.y) > std::abs(delta.x) ? Vertical : Horizontal;
+        if (lastDirection != ZeroLength && direction != lastDirection)
+            numCorners++;
+
+        lastDirection = direction;
+    }
+
+    return numCorners;
+}
+
+// Direction of the segment between point idx and idx + 1
+Connection::SegmentDirection Connection::getSegmentDirection(int const idx) const
+{
+    auto const delta = currentPlan[idx + 1] - currentPlan[idx];
+
+    if (delta.getDistanceFromOrigin() < 0.01f)
+        return ZeroLength;
+
+    return std::abs(delta.y) > std::abs(delta.x) ? Vertical : Horizontal;
+}
+
+// Removes points that would make the path go diagonal when it gets dragged or an object moves,
+// without changing the shape of the path
+void Connection::sanitisePlan()
+{
+    for (int n = 1; n < static_cast<int>(currentPlan.size()) - 1;) {
+        auto const lastIdx = static_cast<int>(currentPlan.size()) - 1;
+        auto const before = currentPlan[n - 1];
+        auto const point = currentPlan[n];
+        auto const after = currentPlan[n + 1];
+
+        auto const isOnTopOfBefore = getSegmentDirection(n - 1) == ZeroLength;
+        auto const isOnTopOfAfter = getSegmentDirection(n) == ZeroLength;
+
+        // A zero-length segment can only turn into a corner if the segments around it run the same way.
+        // At the iolets, updatePath() snaps it vertically, so the segment next to it has to be horizontal
+        bool isUnusable;
+        if (isOnTopOfBefore && isOnTopOfAfter) {
+            isUnusable = true;
+        } else if (isOnTopOfBefore) {
+            isUnusable = n == 1 ? getSegmentDirection(n) != Horizontal : getSegmentDirection(n - 2) != getSegmentDirection(n);
+        } else if (isOnTopOfAfter) {
+            isUnusable = n == lastIdx - 1 ? getSegmentDirection(n - 1) != Horizontal : getSegmentDirection(n + 1) != getSegmentDirection(n - 1);
+        } else {
+            isUnusable = (approximatelyEqual(before.x, point.x) && approximatelyEqual(point.x, after.x))
+                || (approximatelyEqual(before.y, point.y) && approximatelyEqual(point.y, after.y));
+        }
+
+        if (isUnusable) {
+            // Line up the remaining points exactly, so no segment ends up slightly off-axis
+            if (isOnTopOfBefore) {
+                currentPlan[n - 1] = point;
+                if (isOnTopOfAfter)
+                    currentPlan[n + 1] = point;
+            } else if (isOnTopOfAfter) {
+                currentPlan[n + 1] = point;
+            } else if (approximatelyEqual(before.x, point.x)) {
+                currentPlan[n + 1].x = before.x;
+            } else {
+                currentPlan[n + 1].y = before.y;
+            }
+
+            currentPlan.remove_at(n);
+            n = std::max(1, n - 1);
+        } else {
+            n++;
+        }
+    }
+}
+
+void Connection::addCorner(Point<float> const& position)
+{
+    if (!inlet || !outlet)
+        return;
+
+    if (!segmented) {
+        auto const pstart = getStartPoint();
+        auto const pend = getEndPoint();
+
+        auto plan = PathPlan();
+        plan.add(pstart);
+
+        // Run the middle segment through the clicked position, in the direction the connection mostly goes
+        if (std::abs(pend.y - pstart.y) >= std::abs(pend.x - pstart.x)) {
+            plan.emplace_back(position.x, pstart.y);
+            plan.emplace_back(position.x, pend.y);
+        } else {
+            plan.emplace_back(pstart.x, position.y);
+            plan.emplace_back(pend.x, position.y);
+        }
+
+        plan.add(pend);
+
+        currentPlan = plan;
+        segmented = true;
+    } else {
+        static auto getClosestSegmentIdx = [](PathPlan const& plan, Point<float> const position) {
+            int closestIdx = -1;
+            auto closestDistance = std::numeric_limits<float>::max();
+
+            for (int n = 0; n < static_cast<int>(plan.size()) - 1; n++) {
+                Point<float> nearest;
+                auto const distance = Line<float>(plan[n], plan[n + 1]).getDistanceFromPoint(position, nearest);
+                if (distance < closestDistance) {
+                    closestDistance = distance;
+                    closestIdx = n;
+                }
+            }
+
+            return closestIdx;
+        };
+
+        auto const segmentIdx = getClosestSegmentIdx(currentPlan, position);
+        if (segmentIdx < 0)
+            return;
+
+        auto const direction = getSegmentDirection(segmentIdx);
+
+        // Insert the corner twice, the zero-length segment in between becomes the new step
+        Point<float> corner;
+        Line<float>(currentPlan[segmentIdx], currentPlan[segmentIdx + 1]).getDistanceFromPoint(position, corner);
+        currentPlan.insert(segmentIdx + 1, corner);
+        currentPlan.insert(segmentIdx + 1, corner);
+
+        // Move one half of the segment halfway towards its neighbour to make the step visible.
+        // The half that's attached to an iolet can't move
+        auto const lastIdx = static_cast<int>(currentPlan.size()) - 1;
+        int startIdx = -1, endIdx = 0, beforeIdx = 0, afterIdx = 0;
+
+        if (segmentIdx + 3 < lastIdx) {
+            // The half after the corner
+            startIdx = segmentIdx + 2;
+            endIdx = segmentIdx + 3;
+            beforeIdx = segmentIdx + 1;
+            afterIdx = segmentIdx + 4;
+        } else if (segmentIdx > 0) {
+            // The half before the corner
+            startIdx = segmentIdx;
+            endIdx = segmentIdx + 1;
+            beforeIdx = segmentIdx - 1;
+            afterIdx = segmentIdx + 2;
+        }
+
+        if (startIdx >= 0) {
+            if (direction == Vertical) {
+                auto const halfway = (currentPlan[beforeIdx].x + currentPlan[afterIdx].x) * 0.5f;
+                currentPlan[startIdx].x = halfway;
+                currentPlan[endIdx].x = halfway;
+            } else {
+                auto const halfway = (currentPlan[beforeIdx].y + currentPlan[afterIdx].y) * 0.5f;
+                currentPlan[startIdx].y = halfway;
+                currentPlan[endIdx].y = halfway;
+            }
+        }
+    }
+
+    sanitisePlan();
+    updatePath();
     repaint();
+    pushPathState();
+}
+
+void Connection::removeCorner(int const cornerIdx)
+{
+    if (cornerIdx < 1 || cornerIdx >= static_cast<int>(currentPlan.size()) - 1)
+        return;
+
+    // Removing the last corner would leave a diagonal, so go back to a curve
+    if (getNumCorners() <= 1) {
+        setSegmented(false);
+        return;
+    }
+
+    // Points on top of each other form a single corner
+    int first = cornerIdx, last = cornerIdx;
+    while (first > 1 && currentPlan[first - 1].getDistanceFrom(currentPlan[cornerIdx]) < 1.0f)
+        first--;
+    while (last < static_cast<int>(currentPlan.size()) - 2 && currentPlan[last + 1].getDistanceFrom(currentPlan[cornerIdx]) < 1.0f)
+        last++;
+
+    currentPlan.remove_range(first, last + 1);
+
+    // Line up the two points that are now connected. A point can only move along its other segment,
+    // otherwise the rest of the path breaks
+    auto const prevIdx = first - 1;
+    auto const nextIdx = first;
+    auto const lastIdx = static_cast<int>(currentPlan.size()) - 1;
+
+    if (!approximatelyEqual(currentPlan[prevIdx].x, currentPlan[nextIdx].x) && !approximatelyEqual(currentPlan[prevIdx].y, currentPlan[nextIdx].y)) {
+        if (nextIdx < lastIdx) {
+            if (approximatelyEqual(currentPlan[nextIdx].x, currentPlan[nextIdx + 1].x)) {
+                currentPlan[nextIdx].y = currentPlan[prevIdx].y;
+            } else {
+                currentPlan[nextIdx].x = currentPlan[prevIdx].x;
+            }
+        } else if (prevIdx > 0) {
+            if (approximatelyEqual(currentPlan[prevIdx].x, currentPlan[prevIdx - 1].x)) {
+                currentPlan[prevIdx].y = currentPlan[nextIdx].y;
+            } else {
+                currentPlan[prevIdx].x = currentPlan[nextIdx].x;
+            }
+        }
+    }
+
+    sanitisePlan();
+
+    if (getNumCorners() == 0) {
+        setSegmented(false);
+        return;
+    }
+
+    updatePath();
+    repaint();
+    pushPathState();
+}
+
+void Connection::setPath(Path const& newPath)
+{
+    path = newPath;
+    updateBounds();
+}
+
+void Connection::updateBounds()
+{
+    // Resize the component to enclose the path, expanded by the stroke thickness.
+    // The extra margin is used for hit detection and drawing the reconnect handles.
+    if (path.isEmpty()) {
+        setBounds({});
+        return;
+    }
+    setBounds(path.getBounds().expanded(6.0f).getSmallestIntegerContainer());
 }
 
 float Connection::getPathWidth() const
@@ -777,7 +1011,7 @@ void Connection::reconnect(Iolet const* target)
     SmallArray<Connection*> connections = { this };
 
     if (Desktop::getInstance().getMainMouseSource().getCurrentModifiers().isShiftDown()) {
-        for (auto* c : otherIolet->object->getConnections()) {
+        for (auto* c : otherIolet->getObject()->getConnections()) {
             if (c == this || !c->isSelected())
                 continue;
 
@@ -796,7 +1030,7 @@ void Connection::reconnect(Iolet const* target)
         }
 
         // Create new connection
-        cnv->connectionsBeingCreated.add(target->isInlet ? c->inlet : c->outlet, cnv);
+        cnv->connectionsBeingCreated.add(target->isInlet() ? c->inlet : c->outlet, cnv);
 
         c->setVisible(false);
 
@@ -882,8 +1116,8 @@ Point<float> Connection::getStartPoint() const
 {
     auto const outletBounds = outlet->getCanvasBounds().toFloat();
 
-    if (PlugDataLook::isFixedIoletPosition()) {
-        return {outletBounds.getX() + PlugDataLook::ioletSize * 0.5f, outletBounds.getCentreY()};
+    if (getPlugDataLook(*this).isFixedIoletPosition()) {
+        return { outletBounds.getX() + getPlugDataLook(*this).getIoletSize() * 0.5f, outletBounds.getCentreY() };
     }
     return outletBounds.getCentre();
 }
@@ -891,17 +1125,17 @@ Point<float> Connection::getStartPoint() const
 Point<float> Connection::getEndPoint() const
 {
     auto const inletBounds = inlet->getCanvasBounds().toFloat();
-    if (PlugDataLook::isFixedIoletPosition()) {
-        return Point<float>(inletBounds.getX() + PlugDataLook::ioletSize * 0.5f, inletBounds.getCentreY());
+    if (getPlugDataLook(*this).isFixedIoletPosition()) {
+        return Point<float>(inletBounds.getX() + getPlugDataLook(*this).getIoletSize() * 0.5f, inletBounds.getCentreY());
     }
     return inletBounds.getCentre();
 }
 
-Path Connection::getNonSegmentedPath(Point<float> const start, Point<float> const end)
+Path Connection::getNonSegmentedPath(Point<float> const start, Point<float> const end, bool const useStraightConnections)
 {
     Path connectionPath;
     connectionPath.startNewSubPath(start);
-    if (!PlugDataLook::getUseStraightConnections()) {
+    if (!useStraightConnections) {
         float const width = std::max(start.x, end.x) - std::min(start.x, end.x);
         float const height = std::max(start.y, end.y) - std::min(start.y, end.y);
 
@@ -986,7 +1220,7 @@ int Connection::getNumSignalChannels() const
     }
 
     if (outlet) {
-        return outlet->isSignal ? 1 : 0;
+        return outlet->isSignal() ? 1 : 0;
     }
 
     return 0;
@@ -1008,7 +1242,7 @@ void Connection::updatePath()
     Path toDraw;
 
     if (!segmented) {
-        toDraw = getNonSegmentedPath(pstart, pend);
+        toDraw = getNonSegmentedPath(pstart, pend, getPlugDataLook(*this).getUseStraightConnections());
         currentPlan.clear();
     } else {
         if (currentPlan.empty()) {
@@ -1037,7 +1271,7 @@ void Connection::updatePath()
         connectionPath.lineTo(pend);
         // If theme is straight connections, make the rounded as small as the path width
         // Otherwise the path generation will draw the path on-top of the curve (as path flattening happens from centre out)
-        toDraw = connectionPath.createPathWithRoundedCorners(PlugDataLook::getUseStraightConnections() ? getPathWidth() : 8.0f);
+        toDraw = connectionPath.createPathWithRoundedCorners(getPlugDataLook(*this).getUseStraightConnections() ? getPathWidth() : 8.0f);
     }
 
     if (getPath() == toDraw) {
@@ -1080,211 +1314,331 @@ void Connection::applyBestPath()
     repaint();
 }
 
+// Finds the cheapest rectangular route around the obstacles. A route only has to bend next to an
+// obstacle, so we only need to search a grid of lanes that run along their edges
+PathPlan Connection::findRoute(Point<float> const start, Point<float> const end, SmallArray<Rectangle<float>> const& obstacles) const
+{
+    // Sorts and deduplicates the lanes, and adds one through the middle of every corridor: routes
+    // there look tidier than routes that squeeze past an object
+    static auto prepareRouteLanes = [](SmallArray<float>& lanes, float const firstEnd, float const secondEnd, float const gridOrigin, float const gridSize) {
+        // The start and end lanes have to stay exact, or the cable won't line up with its iolets
+        for (auto& lane : lanes) {
+            if (std::abs(lane - firstEnd) < 0.5f)
+                lane = firstEnd;
+            else if (std::abs(lane - secondEnd) < 0.5f)
+                lane = secondEnd;
+        }
+
+        std::ranges::sort(lanes);
+
+        SmallArray<float> result;
+        for (auto const lane : lanes) {
+            if (result.empty() || lane - result.back() > 0.01f)
+                result.add(lane);
+        }
+
+        auto const numLanes = static_cast<int>(result.size());
+        for (int n = 1; n < numLanes; n++) {
+            if (result[n] - result[n - 1] < routeClearance * 4.0f)
+                continue;
+
+            auto middle = (result[n - 1] + result[n]) * 0.5f;
+
+            // Snap to the canvas grid, if that still keeps clear of both sides
+            if (gridSize > 0.0f) {
+                auto const snapped = gridOrigin + std::round((middle - gridOrigin) / gridSize) * gridSize;
+                if (snapped - result[n - 1] > routeClearance && result[n] - snapped > routeClearance)
+                    middle = snapped;
+            }
+
+            result.add(middle);
+        }
+
+        std::ranges::sort(result);
+        lanes = result;
+    };
+
+    static auto findLaneIndex = [](SmallArray<float> const& lanes, float const coordinate) {
+        for (int n = 0; n < static_cast<int>(lanes.size()); n++) {
+            if (approximatelyEqual(lanes[n], coordinate))
+                return n;
+        }
+
+        return -1;
+    };
+
+    auto columns = SmallArray<float> { start.x, end.x };
+    auto rows = SmallArray<float> { start.y, end.y };
+
+    for (auto const& obstacle : obstacles) {
+        columns.add(obstacle.getX() - routeClearance);
+        columns.add(obstacle.getRight() + routeClearance);
+        rows.add(obstacle.getY() - routeClearance);
+        rows.add(obstacle.getBottom() + routeClearance);
+    }
+
+    auto const* settings = SettingsFile::getInstance();
+    auto const snapToGrid = settings->getProperty<int>("grid_enabled") && settings->getProperty<int>("grid_type") & 1;
+    auto const gridSize = snapToGrid ? static_cast<float>(cnv->objectGrid.gridSize) : 0.0f;
+
+    prepareRouteLanes(columns, start.x, end.x, cnv->canvasOrigin.x, gridSize);
+    prepareRouteLanes(rows, start.y, end.y, cnv->canvasOrigin.y, gridSize);
+
+    auto const numColumns = static_cast<int>(columns.size());
+    auto const numRows = static_cast<int>(rows.size());
+    auto const startColumn = findLaneIndex(columns, start.x);
+    auto const startRow = findLaneIndex(rows, start.y);
+    auto const endColumn = findLaneIndex(columns, end.x);
+    auto const endRow = findLaneIndex(rows, end.y);
+
+    if (numColumns * numRows > routeMaxGridPoints || startColumn < 0 || startRow < 0 || endColumn < 0 || endRow < 0)
+        return {};
+
+    // Mark which grid segments run into an obstacle. Obstacles grow by a bit less than the lanes are
+    // offset from them, so the lanes alongside an obstacle stay free
+    auto blockedHorizontally = HeapArray<uint8_t>(numRows * numColumns, 0);
+    auto blockedVertically = HeapArray<uint8_t>(numRows * numColumns, 0);
+
+    for (auto const& obstacle : obstacles) {
+        auto const blocked = obstacle.expanded(routeClearance - 1.0f);
+
+        for (int row = 0; row < numRows; row++) {
+            if (rows[row] <= blocked.getY() || rows[row] >= blocked.getBottom())
+                continue;
+
+            for (int column = 0; column + 1 < numColumns; column++) {
+                if (columns[column] < blocked.getRight() && columns[column + 1] > blocked.getX())
+                    blockedHorizontally[row * numColumns + column] = true;
+            }
+        }
+
+        for (int column = 0; column < numColumns; column++) {
+            if (columns[column] <= blocked.getX() || columns[column] >= blocked.getRight())
+                continue;
+
+            for (int row = 0; row + 1 < numRows; row++) {
+                if (rows[row] < blocked.getBottom() && rows[row + 1] > blocked.getY())
+                    blockedVertically[row * numColumns + column] = true;
+            }
+        }
+    }
+
+    // Lanes close to an object cost extra, and so do lanes far from the middle of the route, so that
+    // cables cross over halfway
+    auto const middle = (start + end) * 0.5f;
+
+    auto laneCost = [&obstacles](float const lane, float const middleOfRoute, bool const isColumn) {
+        auto nearestObject = routePreferredClearance;
+
+        for (auto const& obstacle : obstacles) {
+            auto const distance = isColumn ? std::min(std::abs(lane - obstacle.getX()), std::abs(lane - obstacle.getRight()))
+                                           : std::min(std::abs(lane - obstacle.getY()), std::abs(lane - obstacle.getBottom()));
+            nearestObject = std::min(nearestObject, distance);
+        }
+
+        return routePreferredClearance - nearestObject + std::min(std::abs(lane - middleOfRoute) * 0.05f, 5.0f);
+    };
+
+    SmallArray<float> columnCost, rowCost;
+    for (auto const column : columns)
+        columnCost.add(laneCost(column, middle.x, true));
+    for (auto const row : rows)
+        rowCost.add(laneCost(row, middle.y, false));
+
+    // Dijkstra, with the direction we arrived from as part of the state, so corners can cost extra
+    constexpr int arrivedHorizontally = 0, arrivedVertically = 1;
+
+    auto stateFor = [numColumns](int const column, int const row, int const direction) {
+        return (row * numColumns + column) * 2 + direction;
+    };
+
+    auto costs = HeapArray<float>(numColumns * numRows * 2, std::numeric_limits<float>::max());
+    auto cameFrom = HeapArray<int>(numColumns * numRows * 2, -1);
+
+    // The cable leaves the outlet going down
+    auto const firstState = stateFor(startColumn, startRow, arrivedVertically);
+    costs[firstState] = 0.0f;
+
+    std::priority_queue<std::pair<float, int>, std::vector<std::pair<float, int>>, std::greater<>> queue;
+    queue.emplace(0.0f, firstState);
+
+    auto bestCost = std::numeric_limits<float>::max();
+    auto bestState = -1;
+
+    while (!queue.empty()) {
+        auto const [cost, state] = queue.top();
+        queue.pop();
+
+        if (cost > bestCost)
+            break;
+
+        if (cost > costs[state])
+            continue;
+
+        auto const direction = state % 2;
+        auto const column = state / 2 % numColumns;
+        auto const row = state / 2 / numColumns;
+
+        if (column == endColumn && row == endRow) {
+            // Arriving sideways costs another corner, the cable enters the inlet from above
+            auto const total = cost + (direction == arrivedVertically ? 0.0f : routeBendPenalty + columnCost[endColumn]);
+            if (total < bestCost) {
+                bestCost = total;
+                bestState = state;
+            }
+            continue;
+        }
+
+        auto step = [&](int const nextColumn, int const nextRow, int const nextDirection, bool const isBlocked) {
+            if (isBlocked)
+                return;
+
+            auto const nextState = stateFor(nextColumn, nextRow, nextDirection);
+            auto const length = nextDirection == arrivedVertically ? std::abs(rows[nextRow] - rows[row]) : std::abs(columns[nextColumn] - columns[column]);
+            auto const corner = nextDirection == direction ? 0.0f : routeBendPenalty + (nextDirection == arrivedVertically ? columnCost[column] : rowCost[row]);
+            auto const nextCost = cost + length + corner;
+
+            if (nextCost < costs[nextState]) {
+                costs[nextState] = nextCost;
+                cameFrom[nextState] = state;
+                queue.emplace(nextCost, nextState);
+            }
+        };
+
+        if (column > 0)
+            step(column - 1, row, arrivedHorizontally, blockedHorizontally[row * numColumns + column - 1]);
+        if (column + 1 < numColumns)
+            step(column + 1, row, arrivedHorizontally, blockedHorizontally[row * numColumns + column]);
+        if (row > 0)
+            step(column, row - 1, arrivedVertically, blockedVertically[(row - 1) * numColumns + column]);
+        if (row + 1 < numRows)
+            step(column, row + 1, arrivedVertically, blockedVertically[row * numColumns + column]);
+    }
+
+    if (bestState < 0)
+        return {};
+
+    PathPlan route;
+    for (auto state = bestState; state >= 0; state = cameFrom[state]) {
+        auto const column = state / 2 % numColumns;
+        auto const row = state / 2 / numColumns;
+        route.emplace_back(columns[column], rows[row]);
+    }
+
+    std::ranges::reverse(route);
+    return route;
+}
+
+// Fallback for when there's no way around: whichever L or Z shape runs into the fewest objects
+PathPlan Connection::findSimpleRoute(Point<float> const start, Point<float> const end, SmallArray<Rectangle<float>> const& obstacles)
+{
+    static auto routeIntersectsObstacle = [](Line<float> const segment, SmallArray<Rectangle<float>> const& obstacles) {
+        for (auto const& obstacle : obstacles) {
+            if (obstacle.expanded(routeClearance - 1.0f).intersects(segment))
+                return true;
+        }
+
+        return false;
+    };
+
+    auto const middle = (start + end) * 0.5f;
+
+    auto const candidates = SmallArray<PathPlan> {
+        PathPlan { start, { start.x, middle.y }, { end.x, middle.y }, end },
+        PathPlan { start, { middle.x, start.y }, { middle.x, end.y }, end },
+        PathPlan { start, { start.x, end.y }, end },
+        PathPlan { start, { end.x, start.y }, end }
+    };
+
+    PathPlan bestRoute;
+    auto bestCost = std::numeric_limits<float>::max();
+
+    for (auto const& candidate : candidates) {
+        auto cost = 0.0f;
+
+        for (int n = 1; n < static_cast<int>(candidate.size()); n++) {
+            auto const segment = Line<float>(candidate[n - 1], candidate[n]);
+            cost += segment.getLength() + (n > 1 ? routeBendPenalty : 0.0f);
+
+            if (routeIntersectsObstacle(segment, obstacles))
+                cost += routeBlockedPenalty;
+        }
+
+        if (cost < bestCost) {
+            bestCost = cost;
+            bestRoute = candidate;
+        }
+    }
+
+    return bestRoute;
+}
+
 void Connection::findPath()
 {
+    // The connected objects count as obstacles too, so a cable that runs backwards goes around them.
+    // Objects that contain the start or end of the route are skipped, there'd be no way out of those
+    static auto getRouteObstacles = [](PooledPtrArray<Object>& objects, Rectangle<float> const searchBounds, Point<float> const start, Point<float> const end) {
+        SmallArray<Rectangle<float>> obstacles;
+
+        for (auto const* object : objects) {
+            auto const bounds = object->getBounds().toFloat().reduced(Object::margin);
+
+            if (!bounds.intersects(searchBounds))
+                continue;
+
+            auto const withClearance = bounds.expanded(routeClearance);
+            if (withClearance.contains(start) || withClearance.contains(end))
+                continue;
+
+            obstacles.add(bounds);
+        }
+
+        // Only keep the closest objects, so the search stays fast in busy patches
+        if (obstacles.size() > routeMaxObstacles) {
+            auto const centre = searchBounds.getCentre();
+            std::ranges::sort(obstacles, [centre](auto const& lhs, auto const& rhs) {
+                return lhs.getCentre().getDistanceSquaredFrom(centre) < rhs.getCentre().getDistanceSquaredFrom(centre);
+            });
+            obstacles.resize(routeMaxObstacles);
+        }
+
+        return obstacles;
+    };
+
     if (!outlet || !inlet)
         return;
 
-    auto pstart = getStartPoint();
-    auto pend = getEndPoint();
+    auto const pstart = getStartPoint();
+    auto const pend = getEndPoint();
 
-    auto pathStack = PathPlan();
-    auto bestPath = PathPlan();
+    // Leave the outlet and enter the inlet with a short straight segment, if there's room for it
+    auto const verticalDistance = pend.y - pstart.y;
+    auto const stubLength = verticalDistance > 0.0f ? std::min(routeStubLength, verticalDistance * 0.4f) : routeStubLength;
 
-    pathStack.reserve(8);
+    auto const start = pstart.translated(0.0f, stubLength);
+    auto const end = pend.translated(0.0f, -stubLength);
 
-    auto numFound = 0;
+    auto const obstacles = getRouteObstacles(cnv->objects, Rectangle<float>(start, end).expanded(routeDetourMargin), start, end);
 
-    auto const distance = pstart.getDistanceFrom(pend);
-    auto const distanceX = std::abs(pstart.x - pend.x);
-    auto const distanceY = std::abs(pstart.y - pend.y);
+    auto route = findRoute(start, end, obstacles);
+    if (route.size() < 2)
+        route = findSimpleRoute(start, end, obstacles);
 
-    int const maxXResolution = std::clamp<int>(distanceX / 10, 6, 14);
-    int const maxYResolution = std::clamp<int>(distanceY / 10, 6, 14);
+    currentPlan.clear();
+    currentPlan.add(pstart);
+    for (auto const& point : route)
+        currentPlan.add(point);
+    currentPlan.add(pend);
 
-    int resolutionX = 6;
-    int resolutionY = 6;
+    sanitisePlan();
 
-    auto obstacles = SmallArray<Rectangle<float>>();
-    auto const searchBounds = Rectangle<float>(pstart, pend);
-
-    for (auto const* object : cnv->objects) {
-        if (object->getBounds().toFloat().intersects(searchBounds)) {
-            obstacles.add(object->getBounds().toFloat());
-        }
+    // A straight cable needs a corner to bend on when the objects move apart
+    if (getNumCorners() == 0) {
+        auto const middleY = (pstart.y + pend.y) * 0.5f;
+        currentPlan = PathPlan { pstart, { pstart.x, middleY }, { pend.x, middleY }, pend };
     }
-
-    // Look for paths at an increasing resolution
-    while (!numFound && resolutionX < maxXResolution && distance > 40) {
-
-        // Find paths on a resolution*resolution lattice ObjectGrid
-        float incrementX = std::max<float>(1, distanceX / resolutionX);
-        float incrementY = std::max<float>(1, distanceY / resolutionY);
-
-        numFound = findLatticePaths(bestPath, pathStack, pend, pstart, { incrementX, incrementY });
-
-        if (resolutionX < maxXResolution)
-            resolutionX++;
-        if (resolutionY < maxXResolution)
-            resolutionY++;
-
-        if (resolutionX > maxXResolution || resolutionY > maxYResolution)
-            break;
-
-        pathStack.clear();
-    }
-
-    PathPlan simplifiedPath;
-
-    if (!bestPath.empty()) {
-        simplifiedPath.add(bestPath.front());
-
-        bool direction = approximatelyEqual(bestPath[0].x, bestPath[1].x);
-
-        if (!direction)
-            simplifiedPath.add(bestPath.front());
-
-        for (int n = 1; n < bestPath.size(); n++) {
-            if ((bestPath[n].x != bestPath[n - 1].x && direction) || (bestPath[n].y != bestPath[n - 1].y && !direction)) {
-                simplifiedPath.add(bestPath[n - 1]);
-                direction = !direction;
-            }
-        }
-
-        simplifiedPath.add(bestPath.back());
-
-        if (!direction)
-            simplifiedPath.add(bestPath.back());
-    } else {
-        if (pend.y < pstart.y) {
-            int const xHalfDistance = (pstart.x - pend.x) / 2;
-
-            simplifiedPath.add(pend); // double to make it draggable
-            simplifiedPath.add(pend);
-            simplifiedPath.emplace_back(pend.x + xHalfDistance, pend.y);
-            simplifiedPath.emplace_back(pend.x + xHalfDistance, pstart.y);
-            simplifiedPath.add(pstart);
-            simplifiedPath.add(pstart);
-        } else {
-            int const yHalfDistance = (pstart.y - pend.y) / 2;
-            simplifiedPath.add(pend);
-            simplifiedPath.emplace_back(pend.x, pend.y + yHalfDistance);
-            simplifiedPath.emplace_back(pstart.x, pend.y + yHalfDistance);
-            simplifiedPath.add(pstart);
-        }
-    }
-    std::ranges::reverse(simplifiedPath);
-
-    currentPlan = simplifiedPath;
 
     pushPathState();
-}
-
-int Connection::findLatticePaths(PathPlan& bestPath, PathPlan& pathStack, Point<float> pend, Point<float> pstart, Point<float> increment)
-{
-    auto obstacles = SmallArray<Object*>();
-    auto const searchBounds = Rectangle<float>(pend, pstart);
-
-    for (auto* object : cnv->objects) {
-        if (object->getBounds().toFloat().intersects(searchBounds)) {
-            obstacles.add(object);
-        }
-    }
-
-    // Stop after we've found a path
-    if (!bestPath.empty())
-        return 0;
-
-    // Add point to path
-    pathStack.add(pend);
-
-    // Check if it intersects any object
-    if (pathStack.size() > 1 && straightLineIntersectsObject(Line<float>(pathStack.back(), *(pathStack.end() - 2)), obstacles)) {
-        return 0;
-    }
-
-    bool const endVertically = pathStack[0].y > pstart.y;
-
-    // Check if we've reached the destination
-    if (std::abs(pend.x - pstart.x) < increment.x * 0.5 && std::abs(pend.y - pstart.y) < increment.y * 0.5) {
-        bestPath = pathStack;
-        return 1;
-    }
-
-    // Count the number of found paths
-    int count = 0;
-
-    // Get current stack to revert to after each trial
-    auto pathCopy = pathStack;
-
-    auto followLine = [this, &count, &pathCopy, &bestPath, &pathStack, &increment](Point<float> currentOutlet, Point<float> const currentInlet, bool const isX) {
-        auto& coord1 = isX ? currentOutlet.x : currentOutlet.y;
-        auto const& coord2 = isX ? currentInlet.x : currentInlet.y;
-        auto const& incr = isX ? increment.x : increment.y;
-
-        if (std::abs(coord1 - coord2) >= incr) {
-            coord1 > coord2 ? coord1 -= incr : coord1 += incr;
-            count += findLatticePaths(bestPath, pathStack, currentOutlet, currentInlet, increment);
-            pathStack = pathCopy;
-        }
-    };
-
-    // If we're halfway on the axis, change preferred direction by inverting search order
-    // This will make it do a staircase effect
-    if (endVertically) {
-        if (std::abs(pend.y - pstart.y) >= std::abs(pathStack[0].y - pstart.y) * 0.5) {
-            followLine(pend, pstart, false);
-            followLine(pend, pstart, true);
-        } else {
-            followLine(pend, pstart, true);
-            followLine(pend, pstart, false);
-        }
-    } else {
-        if (std::abs(pend.x - pstart.x) >= std::abs(pathStack[0].x - pstart.x) * 0.5) {
-            followLine(pend, pstart, true);
-            followLine(pend, pstart, false);
-        } else {
-            followLine(pend, pstart, false);
-            followLine(pend, pstart, true);
-        }
-    }
-
-    return count;
-}
-
-bool Connection::straightLineIntersectsObject(Line<float> const toCheck, SmallArray<Object*>& objects) const
-{
-
-    for (auto const& object : objects) {
-        auto bounds = object->getBounds().expanded(1);
-
-        if (object == outobj || object == inobj || !bounds.intersects(getBounds()))
-            continue;
-
-        auto intersectV = [](Line<float> first, Line<float> second) {
-            if (first.getStartY() > first.getEndY()) {
-                first = { first.getEnd(), first.getStart() };
-            }
-
-            return first.getStartX() > second.getStartX() && first.getStartX() < second.getEndX() && second.getStartY() > first.getStartY() && second.getStartY() < first.getEndY();
-        };
-
-        auto intersectH = [](Line<float> first, Line<float> second) {
-            if (first.getStartX() > first.getEndX()) {
-                first = { first.getEnd(), first.getStart() };
-            }
-
-            return first.getStartY() > second.getStartY() && first.getStartY() < second.getEndY() && second.getStartX() > first.getStartX() && second.getStartX() < first.getEndX();
-        };
-
-        bool const intersectsV = toCheck.isVertical() && (intersectV(toCheck, Line<float>(bounds.getTopLeft().toFloat(), bounds.getTopRight().toFloat())) || intersectV(toCheck, Line<float>(bounds.getBottomRight().toFloat(), bounds.getBottomLeft().toFloat())));
-
-        bool const intersectsH = toCheck.isHorizontal() && (intersectH(toCheck, Line<float>(bounds.getTopRight().toFloat(), bounds.getBottomRight().toFloat())) || intersectH(toCheck, Line<float>(bounds.getTopLeft().toFloat(), bounds.getBottomLeft().toFloat())));
-        if (intersectsV || intersectsH) {
-            return true;
-        }
-    }
-    return false;
 }
 
 void ConnectionPathUpdater::timerCallback()
@@ -1331,11 +1685,8 @@ void ConnectionPathUpdater::timerCallback()
             if (!found)
                 continue;
 
-            if (auto oc = connection->ptr.get<t_outconnect>()) {
-                t_symbol* oldPathState = outconnect_get_path_data(oc.get());
-                auto* newConnection = connection->cnv->patch.setConnctionPath(outObj, outIdx, inObj, inIdx, oldPathState, newPathState);
-                connection->setPointer(newConnection);
-            }
+            if (auto oc = connection->ptr.get<t_outconnect>())
+                connection->cnv->patch.setConnctionPath(oc.get(), outObj, outIdx, inObj, inIdx, newPathState);
         }
     }
 
@@ -1345,11 +1696,7 @@ void ConnectionPathUpdater::timerCallback()
 void Connection::receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& atoms)
 {
     if (cnv->shouldShowConnectionActivity()) {
-        startTimer(StopAnimation, 1000 / 8.0f);
-        if (!isTimerRunning(Animation)) {
-            startTimer(Animation, 1000 / 60.0f);
-            animate();
-        }
+        activityStateAnimator.start();
     }
 
     outobj->triggerOverlayActiveState();

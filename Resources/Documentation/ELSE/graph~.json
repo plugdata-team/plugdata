@@ -1,0 +1,111 @@
+{
+  "title": [
+    "graph~"
+  ],
+  "description": "signal graph",
+  "origin": "ELSE",
+  "categories": [
+    "Analysis",
+    "Signal Math"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "incoming signal to graph"
+        },
+        {
+          "type": "bang",
+          "description": "plot signal (on external mode)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "input signal comes out here"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "-size <float>",
+      "description": "buffer size in samples (minimum 64) (default 441)"
+    },
+    {
+      "name": "-skip <float>",
+      "description": "buffer skip (default 10)"
+    },
+    {
+      "name": "-bgcolor <float, float, float>",
+      "description": "background color in RGB (default 223 223 223)"
+    },
+    {
+      "name": "-fgcolor <float, float, float>",
+      "description": "foreground color in RGB (default 0 0 0)"
+    },
+    {
+      "name": "-width <float>",
+      "description": "set signal width (default 1)"
+    },
+    {
+      "name": "-range <float, float>",
+      "description": "set lower and upper graph range (default -1 1)"
+    },
+    {
+      "name": "-dim <float, float>",
+      "description": "set horizontal/vertical dimensions (default 200 140)"
+    },
+    {
+      "name": "-ext",
+      "description": "set to external bang source"
+    }
+  ],
+  "methods": [
+    {
+      "type": "size <float>",
+      "description": "buffer size in samples"
+    },
+    {
+      "type": "skip <float>",
+      "description": "number of buffers to skip"
+    },
+    {
+      "type": "bgcolor <float, float, float>",
+      "description": "background color in RGB"
+    },
+    {
+      "type": "fgcolor <float, float, float>",
+      "description": "foreground color in RGB"
+    },
+    {
+      "type": "width <float>",
+      "description": "set signal width"
+    },
+    {
+      "type": "range <float, float>",
+      "description": "set min/max range"
+    },
+    {
+      "type": "dim <float, float>",
+      "description": "set horizontal/vertical dimensions"
+    },
+    {
+      "type": "ext <float>",
+      "description": "nonzero sets to external bang source"
+    },
+    {
+      "type": "clear",
+      "description": "clear graph plot"
+    }
+  ],
+  "body": "[graph~] is a very simple but convenient abstraction for visualizing audio signals."
+}

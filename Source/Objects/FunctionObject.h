@@ -18,29 +18,41 @@ class FunctionObject final : public ObjectBase {
     Value sendSymbol = SynchronousValue();
     Value receiveSymbol = SynchronousValue();
     Value sizeProperty = SynchronousValue();
+    Value useTheme = SynchronousValue();
+    Value transparent = SynchronousValue();
+    Value loadbang = SynchronousValue();
 
     SmallArray<Point<float>> points;
 
 public:
-    FunctionObject(pd::WeakReference ptr, Object* object)
+    FunctionObject(pd::WeakReference const& ptr, Object* object)
         : ObjectBase(ptr, object)
     {
         objectParameters.addParamSize(&sizeProperty);
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
         objectParameters.addParamColourFG(&primaryColour);
+        objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
         objectParameters.addParamColourBG(&secondaryColour);
         objectParameters.addParamRange("Range", cGeneral, &range, { 0.0f, 1.0f });
         objectParameters.addParamReceiveSymbol(&receiveSymbol);
         objectParameters.addParamSendSymbol(&sendSymbol);
         objectParameters.addParamBool("Initialise", cGeneral, &initialise, { "No", "Yes" }, 0);
+        objectParameters.addParamBool("Loadbang", cGeneral, &loadbang, { "No", "Yes" }, 1);
+        objectParameters.disableWhen(&primaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &transparent);
     }
 
     void update() override
     {
         if (auto function = ptr.get<t_fake_function>()) {
-            secondaryColour = colourFromHexArray(function->x_bgcolor).toString();
-            primaryColour = colourFromHexArray(function->x_fgcolor).toString();
+            secondaryColour = colourToVar(colourFromHexArray(function->x_bgcolor));
+            primaryColour = colourToVar(colourFromHexArray(function->x_fgcolor));
             sizeProperty = VarArray { var(function->x_width), var(function->x_height) };
-            initialise = function->x_init;
+            initialise = function->x_savestate;
+            loadbang = function->x_lb;
+            useTheme = function->x_theme;
+            transparent = function->x_transparent;
 
             VarArray const arr = { function->x_min, function->x_max };
             range = var(arr);
@@ -76,7 +88,7 @@ public:
             return { x, y, w + 1, h + 1 };
         }
 
-        return {};
+        return { };
     }
 
     void updateSizeProperty() override
@@ -102,48 +114,53 @@ public:
 
     void render(NVGcontext* nvg) override
     {
+        auto const& colours = getThemeColours();
+
         bool const selected = object->isSelected() && !cnv->isGraph;
         bool const editing = cnv->locked == var(true) || cnv->presentationMode == var(true) || ModifierKeys::getCurrentModifiers().isCtrlDown();
 
         auto const b = getLocalBounds().toFloat();
-        auto const backgroundColour = convertColour(Colour::fromString(secondaryColour.toString()));
+        bool const theme = getValue<bool>(useTheme);
+        auto const backgroundColour = getValue<bool>(transparent) ? nanovg::nvgRGBA(0, 0, 0, 0) : nvgColour(theme ? colours.guiObjectBackgroundColour : getValue<Colour>(secondaryColour));
+        auto const foregroundColour = nvgColour(theme ? colours.commentTextColour : getValue<Colour>(primaryColour));
+        auto const selectedOutlineColour = nvgColour(colours.objectSelectedOutlineColour);
+        auto const outlineColour = nvgColour(colours.objectOutlineColour);
 
-        auto const foregroundColour = convertColour(Colour::fromString(primaryColour.toString()));
-        auto const selectedOutlineColour = convertColour(cnv->editor->getLookAndFeel().findColour(PlugDataColour::objectSelectedOutlineColourId));
-        auto const outlineColour = convertColour(cnv->editor->getLookAndFeel().findColour(PlugDataColour::objectOutlineColourId));
+        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), backgroundColour, selected ? selectedOutlineColour : outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
 
-        nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), backgroundColour, selected ? selectedOutlineColour : outlineColour, Corners::objectCornerRadius);
-
-        nvgStrokeColor(nvg, foregroundColour);
+        nanovg::nvgStrokeColor(nvg, foregroundColour);
 
         auto realPoints = getRealPoints();
+        if (realPoints.empty())
+            return;
+
         auto lastPoint = realPoints[0];
         for (int i = 1; i < realPoints.size(); i++) {
             auto newPoint = realPoints[i];
-            nvgBeginPath(nvg);
-            nvgMoveTo(nvg, lastPoint.getX(), lastPoint.getY());
-            nvgLineTo(nvg, newPoint.getX(), newPoint.getY());
-            nvgStroke(nvg);
+            nanovg::nvgBeginPath(nvg);
+            nanovg::nvgMoveTo(nvg, lastPoint.getX(), lastPoint.getY());
+            nanovg::nvgLineTo(nvg, newPoint.getX(), newPoint.getY());
+            nanovg::nvgStroke(nvg);
             lastPoint = newPoint;
         }
 
         for (int i = 0; i < realPoints.size(); i++) {
             auto point = realPoints[i];
             // Make sure line isn't visible through the hole
-            nvgBeginPath(nvg);
-            nvgFillColor(nvg, backgroundColour);
-            nvgCircle(nvg, point.getX(), point.getY(), 2.5f);
-            nvgFill(nvg);
+            nanovg::nvgBeginPath(nvg);
+            nanovg::nvgFillColor(nvg, backgroundColour);
+            nanovg::nvgCircle(nvg, point.getX(), point.getY(), 2.5f);
+            nanovg::nvgFill(nvg);
 
-            nvgFillColor(nvg, foregroundColour);
-            nvgStrokeColor(nvg, hoverIdx == i && editing ? outlineColour : foregroundColour);
-            nvgBeginPath(nvg);
-            nvgCircle(nvg, point.getX(), point.getY(), 2.5f);
+            nanovg::nvgFillColor(nvg, foregroundColour);
+            nanovg::nvgStrokeColor(nvg, hoverIdx == i && editing ? outlineColour : foregroundColour);
+            nanovg::nvgBeginPath(nvg);
+            nanovg::nvgCircle(nvg, point.getX(), point.getY(), 2.5f);
             if (selectedIdx == i) {
-                nvgFill(nvg);
+                nanovg::nvgFill(nvg);
             }
-            nvgStrokeWidth(nvg, 1.5f);
-            nvgStroke(nvg);
+            nanovg::nvgStrokeWidth(nvg, 1.5f);
+            nanovg::nvgStroke(nvg);
         }
     }
 
@@ -169,7 +186,7 @@ public:
     bool keyPressed(KeyPress const& key) override
     {
 
-        if (getValue<bool>(cnv->locked) && key.getKeyCode() == KeyPress::deleteKey && selectedIdx >= 0) {
+        if (getValue<bool>(cnv->locked) && (key.getKeyCode() == KeyPress::deleteKey || key.getKeyCode() == KeyPress::backspaceKey) && selectedIdx >= 0) {
             removePoint(selectedIdx);
             selectedIdx = -1;
             return true;
@@ -232,8 +249,12 @@ public:
             }
         }
 
-        float newX = jmap(static_cast<float>(e.x), 3.0f, getWidth() - 3.0f, 0.0f, 1.0f);
-        float newY = jmap(static_cast<float>(e.y), 3.0f, getHeight() - 3.0f, 1.0f, 0.0f);
+        // Empty if Pd deleted the object before its first update; function.c holds at most MAX_SIZE + 1 points
+        if (points.empty() || points.size() >= 1025)
+            return;
+
+        float const newX = jlimit(points.front().x, points.back().x, jmap(static_cast<float>(e.x), 3.0f, getWidth() - 3.0f, 0.0f, 1.0f));
+        float const newY = jlimit(0.0f, 1.0f, jmap(static_cast<float>(e.y), 3.0f, getHeight() - 3.0f, 1.0f, 0.0f));
 
         dragIdx = points.add_sorted(&compareElements, { newX, newY });
 
@@ -273,15 +294,12 @@ public:
     }
     void setRange(Range<float> const& newRange)
     {
-        auto const& arr = *range.getValue().getArray();
-        arr[0] = newRange.getStart();
-        arr[1] = newRange.getEnd();
-
         if (auto function = ptr.get<t_fake_function>()) {
             if (newRange.getStart() <= function->x_min_point)
                 function->x_min = newRange.getStart();
             if (newRange.getEnd() >= function->x_max_point)
                 function->x_max = newRange.getEnd();
+            setParameterExcludingListener(range, VarArray { function->x_min, function->x_max });
         }
     }
 
@@ -296,12 +314,15 @@ public:
     void setInit(bool const init)
     {
         if (auto function = ptr.get<t_fake_function>()) {
-            function->x_init = static_cast<int>(init);
+            function->x_savestate = static_cast<int>(init);
         }
     }
 
     void mouseDrag(MouseEvent const& e) override
     {
+        if (dragIdx < 0)
+            return;
+
         bool changed = false;
 
         // For first and last point, only adjust y position
@@ -335,6 +356,9 @@ public:
 
     void mouseUp(MouseEvent const& e) override
     {
+        if (points.empty())
+            return;
+
         points.sort(compareElements);
 
         if (auto function = ptr.get<t_fake_function>()) {
@@ -382,7 +406,8 @@ public:
             }
 
             outlet_list(function->x_obj.ob_outlet, gensym("list"), ac - 2, at.data());
-            if (function->x_send != gensym("") && function->x_send->s_thing)
+            // The outlet may have deleted the function
+            if (function.get() && function->x_send != gensym("") && function->x_send->s_thing)
                 pd_list(function->x_send->s_thing, gensym("list"), ac - 2, at.data());
         }
     }
@@ -403,20 +428,30 @@ public:
 
                 object->updateBounds();
             } else if (v.refersToSameSourceAs(primaryColour)) {
-                colourToHexArray(Colour::fromString(primaryColour.toString()), function->x_fgcolor);
+                colourToHexArray(getValue<Colour>(primaryColour), function->x_fgcolor);
+                function->x_theme = 0;
+                setParameterExcludingListener(useTheme, false);
                 repaint();
             } else if (v.refersToSameSourceAs(secondaryColour)) {
-                colourToHexArray(Colour::fromString(secondaryColour.toString()), function->x_bgcolor);
+                colourToHexArray(getValue<Colour>(secondaryColour), function->x_bgcolor);
+                function->x_theme = 0;
+                setParameterExcludingListener(useTheme, false);
                 repaint();
+            } else if (v.refersToSameSourceAs(useTheme)) {
+                function->x_theme = getValue<bool>(useTheme);
+                repaint();
+            } else if (v.refersToSameSourceAs(transparent)) {
+                function->x_transparent = getValue<bool>(transparent);
+                repaint();
+            } else if (v.refersToSameSourceAs(loadbang)) {
+                function->x_lb = getValue<bool>(loadbang);
             } else if (v.refersToSameSourceAs(sendSymbol)) {
                 auto const symbol = sendSymbol.toString();
-                if (auto obj = ptr.get<void>())
-                    pd->sendDirectMessage(obj.get(), "send", { pd->generateSymbol(symbol) });
+                sendMessage("send", { pd->generateSymbol(symbol) });
+
             } else if (v.refersToSameSourceAs(receiveSymbol)) {
                 auto const symbol = receiveSymbol.toString();
-                if (auto obj = ptr.get<void>())
-                    pd->sendDirectMessage(obj.get(), "receive", { pd->generateSymbol(symbol) });
-
+                sendMessage("receive", { pd->generateSymbol(symbol) });
             } else if (v.refersToSameSourceAs(range)) {
                 setRange(getRange());
                 getPointsFromFunction(function.get());
@@ -447,13 +482,13 @@ public:
     {
         switch (symbol) {
         case hash("send"): {
-            if (atoms.size() > 0)
+            if (atoms.size() > 0 && atoms[0].isSymbol())
                 setParameterExcludingListener(sendSymbol, atoms[0].toString());
             object->updateIolets();
             break;
         }
         case hash("receive"): {
-            if (atoms.size() > 0)
+            if (atoms.size() > 0 && atoms[0].isSymbol())
                 setParameterExcludingListener(receiveSymbol, atoms[0].toString());
             object->updateIolets();
             break;
@@ -474,10 +509,15 @@ public:
             break;
         }
         case hash("init"):
+        case hash("savestate"):
+        case hash("resize"):
         case hash("fgcolor"):
         case hash("bgcolor"):
+        case hash("colors"):
+        case hash("theme"):
+        case hash("transparent"):
         case hash("set"): {
-            update();
+            updateProperties();
             break;
         }
         default:

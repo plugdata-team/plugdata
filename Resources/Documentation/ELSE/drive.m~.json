@@ -1,0 +1,45 @@
+{
+  "title": [
+    "drive.m~"
+  ],
+  "description": "drive effect module",
+  "origin": "MERDA",
+  "categories": [
+    "Effects"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "audio in"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "gain"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "audio out"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[drive.m~] is a MERDA module wrapper around [drive~] in its default mode, a drive distortion effect, with a CV input for the gain."
+}

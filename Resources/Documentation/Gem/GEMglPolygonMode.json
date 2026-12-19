@@ -1,0 +1,65 @@
+{
+  "title": [
+    "GEMglPolygonMode"
+  ],
+  "description": "select a polygon rasterization mode",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "polygons that mode applies to"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "how polygons will be rasterized"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float/symbol",
+      "description": "polygons that mode applies to",
+      "default": "0"
+    },
+    {
+      "type": "float/symbol",
+      "description": "how polygons will be rasterized",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglPolygonMode] calls glPolygonMode() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. Its creation arguments also take GL constants by name; its inlets only take their values. See glPolygonMode in the OpenGL reference."
+}

@@ -1,0 +1,97 @@
+{
+  "title": [
+    "hradio",
+    "hdl",
+    "radiobutton",
+    "radiobut",
+    "rdb"
+  ],
+  "description": "horizontal radio buttons",
+  "origin": "vanilla",
+  "categories": [
+    "UI"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "set and output number"
+        },
+        {
+          "type": "bang",
+          "description": "output the current value"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "selected cell number"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "set <float>",
+      "description": "set value without output"
+    },
+    {
+      "type": "size <float>",
+      "description": "sets the GUI size"
+    },
+    {
+      "type": "orientation <float>",
+      "description": "nonzero sets to vertical, zero sets to horizontal"
+    },
+    {
+      "type": "number <float>",
+      "description": "sets number of cells"
+    },
+    {
+      "type": "init <float>",
+      "description": "nonzero sets to init mode"
+    },
+    {
+      "type": "label <symbol>",
+      "description": "sets label symbol"
+    },
+    {
+      "type": "label_font <float, float>",
+      "description": "sets font type <0: DejaVu Sans Mono, 1: Helvetica, 2: Times> and font size"
+    },
+    {
+      "type": "label_pos <float, float>",
+      "description": "sets label position"
+    },
+    {
+      "type": "color <list>",
+      "description": "first element sets background color and third sets font color (either floats or symbols in hexadecimal format)"
+    },
+    {
+      "type": "send <symbol>",
+      "description": "sets send symbol"
+    },
+    {
+      "type": "receive <symbol>",
+      "description": "sets receive symbol"
+    },
+    {
+      "type": "pos <float, float>",
+      "description": "sets position in the patch canvas"
+    },
+    {
+      "type": "delta <float, float>",
+      "description": "changes the position by a x/y delta in pixels"
+    }
+  ],
+  "body": "[hradio] is a horizontal radio button GUI: clicking one of its cells outputs that cell's number. Incoming floats set the value and are passed through, 'set' sets it without output, and a bang outputs it. Right click for properties such as the number of cells, size and colors."
+}

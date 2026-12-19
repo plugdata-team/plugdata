@@ -1,0 +1,93 @@
+{
+  "title": [
+    "rec"
+  ],
+  "description": "multi-track message recorder",
+  "origin": "ELSE",
+  "categories": [
+    "Data Management"
+  ],
+  "inlets": [
+    {
+      "messages": [],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "any message to be recorded in that inlet/track"
+        }
+      ],
+      "repeat": true
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "recorded messages from the corresponding inlet/track"
+        }
+      ],
+      "repeat": true
+    },
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "bang when reaching the end of the recording"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "number of tracks, max 64",
+      "default": "1"
+    },
+    {
+      "type": "symbol",
+      "description": ".txt file to open",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "rec",
+      "description": "records in all tracks"
+    },
+    {
+      "type": "play",
+      "description": "plays all tracks"
+    },
+    {
+      "type": "stop",
+      "description": "stops (rec/play) all tracks"
+    },
+    {
+      "type": "speed <float>",
+      "description": "sets playback speed in %"
+    },
+    {
+      "type": "mute <list>",
+      "description": "mutes all tracks or tracks from the given list"
+    },
+    {
+      "type": "unmute <list>",
+      "description": "unmutes all tracks or tracks from the given list"
+    },
+    {
+      "type": "open <symbol>",
+      "description": "opens a text file, no symbol opens a dialog box"
+    },
+    {
+      "type": "save <symbol>",
+      "description": "saves to a text file, no symbol opens a dialog box"
+    }
+  ],
+  "body": "[rec] is a multi-track message recorder. Each track has its own inlet and outlet, and plays back the messages it recorded with their original timing."
+}

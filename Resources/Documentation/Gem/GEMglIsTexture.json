@@ -1,0 +1,60 @@
+{
+  "title": [
+    "GEMglIsTexture"
+  ],
+  "description": "determine if a name corresponds to a texture",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "value that may be the name of a texture"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "1 if the ID is a texture, 0 if not"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "value that may be the name of a texture",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglIsTexture] calls glIsTexture() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glIsTexture in the OpenGL reference."
+}

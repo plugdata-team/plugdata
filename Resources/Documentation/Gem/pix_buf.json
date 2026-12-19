@@ -1,0 +1,52 @@
+{
+  "title": [
+    "pix_buf",
+    "pix_separator"
+  ],
+  "description": "buffer a pix",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        },
+        {
+          "type": "bang",
+          "description": "output the image and make the following [pix_] objects process it"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "nonzero makes it force processing on every frame (see auto)",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "auto <float>",
+      "description": "force image-processing in subsequent objects each render-cycle"
+    }
+  ],
+  "body": ""
+}

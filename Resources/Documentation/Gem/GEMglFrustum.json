@@ -1,0 +1,121 @@
+{
+  "title": [
+    "GEMglFrustum"
+  ],
+  "description": "multiply the current matrix by a perspective matrix",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "left vertical clipping plane"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "right vertical clipping plane"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "bottom horizontal clipping plane"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "top horizontal clipping plane"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "distance to the near depth clipping plane (positive)"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "distance to the far depth clipping plane (positive)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "left vertical clipping plane",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "right vertical clipping plane",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "bottom horizontal clipping plane",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "top horizontal clipping plane",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "distance to the near depth clipping plane (positive)",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "distance to the far depth clipping plane (positive)",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglFrustum] calls glFrustum() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glFrustum in the OpenGL reference."
+}

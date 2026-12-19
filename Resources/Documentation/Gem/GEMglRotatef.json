@@ -1,0 +1,93 @@
+{
+  "title": [
+    "GEMglRotatef"
+  ],
+  "description": "multiply the current matrix by a rotation matrix",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "angle of rotation, in degrees"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "x coordinate of the rotation axis"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "y coordinate of the rotation axis"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "z coordinate of the rotation axis"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "angle of rotation, in degrees",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "x coordinate of the rotation axis",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "y coordinate of the rotation axis",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "z coordinate of the rotation axis",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglRotatef] calls glRotatef() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glRotate in the OpenGL reference."
+}

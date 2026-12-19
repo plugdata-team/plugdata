@@ -1,0 +1,45 @@
+{
+  "title": [
+    "listbox"
+  ],
+  "description": "list box",
+  "origin": "vanilla",
+  "categories": [
+    "UI"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "set and output list"
+        },
+        {
+          "type": "bang",
+          "description": "output list"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "list box value"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "set <list>",
+      "description": "set list without output"
+    }
+  ],
+  "body": "[listbox] is a list box: it shows and outputs a list of numbers and symbols. You can type a new list, or click and drag one of its numbers to change it. 'set' changes the contents without output, and a bang outputs them."
+}

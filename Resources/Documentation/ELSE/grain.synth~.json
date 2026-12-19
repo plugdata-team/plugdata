@@ -1,0 +1,153 @@
+{
+  "title": [
+    "grain.synth~"
+  ],
+  "description": "granular synthesis",
+  "origin": "ELSE",
+  "categories": [
+    "Effects",
+    "Buffers"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "plays <dur> of pitched clouds"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "density (number of grains)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "left channel output"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "right channel output"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "-n <float>",
+      "description": ""
+    },
+    {
+      "name": "-t <symbol>",
+      "description": "table name"
+    },
+    {
+      "name": "-dur <float>",
+      "description": ""
+    },
+    {
+      "name": "-size <float, float>",
+      "description": ""
+    },
+    {
+      "name": "-pitch <float, float>",
+      "description": ""
+    },
+    {
+      "name": "-pan <float, float>",
+      "description": ""
+    },
+    {
+      "name": "-amps <float, float>",
+      "description": ""
+    },
+    {
+      "name": "-autotune <float>",
+      "description": ""
+    },
+    {
+      "name": "-scale <list>",
+      "description": ""
+    },
+    {
+      "name": "-base <float>",
+      "description": ""
+    },
+    {
+      "name": "-env <anything>",
+      "description": ""
+    },
+    {
+      "name": "-sync",
+      "description": ""
+    }
+  ],
+  "methods": [
+    {
+      "type": "n <float>",
+      "description": "number of grains in event cloud (default 16, min 1, max 256)"
+    },
+    {
+      "type": "set <symbol>",
+      "description": "sets table name with waveform"
+    },
+    {
+      "type": "sync <float>",
+      "description": "nonzero sets to synchronous mode (default 0)"
+    },
+    {
+      "type": "dur <float>",
+      "description": "sets cloud event duration in ms (default 500)"
+    },
+    {
+      "type": "size <float, float>",
+      "description": "sets min/max grain sizes in ms (default 50 to 450)"
+    },
+    {
+      "type": "pitch <float, float>",
+      "description": "sets min/max pitch values in MIDI (default 30 to 90)"
+    },
+    {
+      "type": "pan <float, float>",
+      "description": "sets left and right pan boundaries (default -1 to 1)"
+    },
+    {
+      "type": "amp <float, float>",
+      "description": "min/max amplitude values (default 0.1 to 1)"
+    },
+    {
+      "type": "env <anything>",
+      "description": "envelope type (sin, hann, tri, gauss) or function list"
+    },
+    {
+      "type": "autotune <float>",
+      "description": "nonzero autotunes to a given scale (default 0)"
+    },
+    {
+      "type": "scale <list>",
+      "description": "scale to autotune to in cents (default equal temperament)"
+    },
+    {
+      "type": "base <float>",
+      "description": "sets scale's base MIDI pitch (default 60)"
+    }
+  ],
+  "body": "[grain.synth~] is a waveform based granular synthesizer that generates clouds of pitched grains."
+}

@@ -1,0 +1,156 @@
+{
+  "title": [
+    "grain.live~"
+  ],
+  "description": "live granulator",
+  "origin": "ELSE",
+  "categories": [
+    "Effects"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "signal input to be granulated"
+        },
+        {
+          "type": "bang",
+          "description": "plays an event of cloud grains"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "number of grains in the event (default 16, min 1, max 256)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "left channel output"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "right channel output"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "-n <float>",
+      "description": "(number of grains)"
+    },
+    {
+      "name": "-dur <float>",
+      "description": ""
+    },
+    {
+      "name": "-size <float, float>",
+      "description": ""
+    },
+    {
+      "name": "-picth <float, float>",
+      "description": ""
+    },
+    {
+      "name": "-autotune <float>",
+      "description": ""
+    },
+    {
+      "name": "-pan <float, float>",
+      "description": ""
+    },
+    {
+      "name": "-amps <float, float>",
+      "description": ""
+    },
+    {
+      "name": "-scale <list>",
+      "description": ""
+    },
+    {
+      "name": "-base <float>",
+      "description": ""
+    },
+    {
+      "name": "-rev <float>",
+      "description": ""
+    },
+    {
+      "name": "-env <anything>",
+      "description": ""
+    },
+    {
+      "name": "-length <float>",
+      "description": "delay length in ms (default 5000)"
+    },
+    {
+      "name": "-sync",
+      "description": ""
+    }
+  ],
+  "methods": [
+    {
+      "type": "dur <float>",
+      "description": "sets cloud event duration in ms (default 500)"
+    },
+    {
+      "type": "sync <float>",
+      "description": "nonzero sets to synchronous mode (default 0)"
+    },
+    {
+      "type": "size <float, float>",
+      "description": "sets min/max grain sizes in ms (default 50 to 450)"
+    },
+    {
+      "type": "transp <float, float>",
+      "description": "sets min/max transposition in cents (default -1200 to 1200)"
+    },
+    {
+      "type": "pan <float, float>",
+      "description": "sets left/right pan boundaries (default -1 to 1)"
+    },
+    {
+      "type": "pos <float, float>",
+      "description": "sets min/max position in delay line (default 0 to 1)"
+    },
+    {
+      "type": "amp <float, float>",
+      "description": "sets min/max amplitude values (default 0.1 to 1)"
+    },
+    {
+      "type": "rev <float>",
+      "description": "sets probability in % of grain being reversed (default 0)"
+    },
+    {
+      "type": "env <anything>",
+      "description": "envelope type (sin, hann, tri, gauss) or function list"
+    },
+    {
+      "type": "autotune <float>",
+      "description": "nonzero autotunes to a given scale (default 0)"
+    },
+    {
+      "type": "scale <list>",
+      "description": "scale to autotune to in cents (default equal temperament)"
+    }
+  ],
+  "body": "[grain.live~] is a live input granulator that generates clouds of grains."
+}

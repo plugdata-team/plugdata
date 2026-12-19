@@ -1,0 +1,77 @@
+{
+  "title": [
+    "pad"
+  ],
+  "description": "mouse pad",
+  "origin": "ELSE",
+  "categories": [
+    "UI"
+  ],
+  "inlets": [
+    {
+      "messages": [],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "list of coordinates (x, y)"
+        },
+        {
+          "type": "click <float>",
+          "description": "report mouse button press <1> and release <0>"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "-dim <float, float>",
+      "description": "set horizontal and vertical dimensions (default 127 127)"
+    },
+    {
+      "name": "-color <float, float, float>",
+      "description": "sets color in RGB"
+    },
+    {
+      "name": "-transparent",
+      "description": "makes the background transparent"
+    },
+    {
+      "name": "-theme",
+      "description": "uses Pd's theme colors"
+    }
+  ],
+  "methods": [
+    {
+      "type": "dim <float, float>",
+      "description": "set dimension (horizontal and vertical)"
+    },
+    {
+      "type": "width <float>",
+      "description": "set width"
+    },
+    {
+      "type": "height <float>",
+      "description": "set height"
+    },
+    {
+      "type": "color <anything>",
+      "description": "sets color as RGB list or symbol"
+    },
+    {
+      "type": "transparent <float>",
+      "description": "nonzero sets to transparent background"
+    },
+    {
+      "type": "theme <float>",
+      "description": "nonzero uses Pd's theme colors"
+    }
+  ],
+  "body": "[pad] is a GUI object that reports mouse coordinates over its area and click status. If you click and drag, you can get values outside the GUI area."
+}

@@ -1,0 +1,36 @@
+{
+  "title": [
+    "dbtorms"
+  ],
+  "description": "dB to linear RMS amplitude",
+  "origin": "vanilla",
+  "categories": [
+    "Converters"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "incoming value to be converted"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "converted value"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[dbtorms] converts dB to linear (\"RMS\") amplitude. dB in Pd are dBFS with an offset of 100, so 100 dB corresponds to an RMS of 1. Zero dB, which should correspond to an RMS of 1e-05, is rounded down to zero instead, as are values below 0. [rmstodb] does the reverse."
+}

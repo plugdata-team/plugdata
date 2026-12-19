@@ -1,0 +1,55 @@
+{
+  "title": [
+    "pix_biquad"
+  ],
+  "description": "time-based IIR filter",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        },
+        {
+          "type": "list",
+          "description": "filter coefficients: fb0 fb1 fb2 ff1 ff2 ff3"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "list",
+      "description": "filter coefficients: fb0 fb1 fb2 ff1 ff2 ff3",
+      "default": "1 0 0 1 0 0"
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "set",
+      "description": "overwrites the filter-buffers with the next incoming image"
+    },
+    {
+      "type": "mode <float>",
+      "description": "filter mode, 0 or 1"
+    }
+  ],
+  "body": ""
+}

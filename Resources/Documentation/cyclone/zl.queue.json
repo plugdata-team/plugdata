@@ -1,0 +1,71 @@
+{
+  "title": [
+    "zl.queue"
+  ],
+  "description": "first in, first out element storage",
+  "origin": "cyclone",
+  "categories": [
+    "Data Management"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "outputs the oldest stored element"
+        },
+        {
+          "type": "anything",
+          "description": "elements to store"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "the oldest stored element"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "number of stored elements"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "@zlmaxsize <float>",
+      "description": "maximum list size, 1 to 32767 (default 256)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "mode <symbol>",
+      "description": "changes the mode, as in [zl]"
+    },
+    {
+      "type": "zlclear",
+      "description": "clears the mode's arguments and the data received in both inlets"
+    },
+    {
+      "type": "zlmaxsize <float>",
+      "description": "sets the maximum list size, 1 to 32767"
+    }
+  ],
+  "body": "[zl.queue] stores elements first in, first out: each incoming list adds its elements, and each bang outputs the oldest one. The right outlet sends the number of stored elements."
+}

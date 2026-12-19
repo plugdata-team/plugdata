@@ -3,9 +3,20 @@
 #include "Dialogs/Dialogs.h"
 #include "Components/BouncingViewport.h"
 
-class Autosave final : public Timer
-    , public AsyncUpdater
+class Autosave final : public MultiTimer
     , public Value::Listener {
+
+    enum {
+        SaveTimer,
+        CollectTimer
+    };
+
+    // What the audio thread hands over for a dirty patch. Turning it into text and storing it happens on the message thread
+    struct SavedPatch {
+        t_binbuf* content;
+        t_symbol* dir;
+        t_symbol* name;
+    };
 
     static inline auto const autoSaveFile = ProjectInfo::appDataDir.getChildFile(".autosave");
     static inline auto autoSaveTree = ValueTree("Autosave");
@@ -13,7 +24,9 @@ class Autosave final : public Timer
     Value autosaveEnabled;
 
     PluginProcessor* pd;
-    moodycamel::ReaderWriterQueue<std::pair<String, String>> autoSaveQueue;
+    String const tempDirectory = File::getSpecialLocation(File::tempDirectory).getFullPathName().replace("\\", "/");
+    moodycamel::ReaderWriterQueue<SavedPatch> autoSaveQueue = moodycamel::ReaderWriterQueue<SavedPatch>(64);
+    std::atomic<bool> savePending = false;
 
 public:
     explicit Autosave(PluginProcessor* procesor)
@@ -35,6 +48,14 @@ public:
         autosaveInterval.referTo(SettingsFile::getInstance()->getPropertyAsValue("autosave_interval"));
         autosaveInterval.addListener(this);
         updateAutosaveInterval();
+    }
+
+    ~Autosave() override
+    {
+        pd->setThis();
+        SavedPatch saved;
+        while (autoSaveQueue.try_dequeue(saved))
+            binbuf_free(saved.content);
     }
 
     // Call this whenever we load a file
@@ -72,7 +93,7 @@ private:
     void updateAutosaveInterval()
     {
         auto const interval = jlimit(1, 60, getValue<int>(autosaveInterval));
-        startTimer(1000 * 60 * interval);
+        startTimer(SaveTimer, 1000 * 60 * interval);
     }
 
     void valueChanged(Value& v) override
@@ -82,58 +103,68 @@ private:
         }
     }
 
-    void timerCallback() override
+    void timerCallback(int const timerID) override
     {
+        if (timerID == CollectTimer) {
+            collect();
+            return;
+        }
+
         if (!getValue<bool>(autosaveEnabled))
             return;
 
-        auto patches = pd->patches;
-        // Hold patches in lambda capture so refcount can't become 0 (?)
-        pd->enqueueFunctionAsync([_this = WeakReference(this), patches] {
+        savePending = true;
+        pd->enqueueFunctionAsync([_this = WeakReference(this)] {
             if (_this) {
-                _this->pd->lockAudioThread();
                 _this->save();
-                _this->pd->unlockAudioThread();
             }
         });
+
+        // The audio thread can't wake us up without posting a message, so we look for its result ourselves
+        startTimer(CollectTimer, 100);
     }
 
+    // Runs on the audio thread: only do what needs the patch here, and don't allocate for the hand-off
     void save()
     {
         for (auto const& patch : pd->patches) {
-            auto const* patchPtr = patch->getPointer().get();
-            if (!patchPtr || !patchPtr->gl_dirty)
+            auto* cnv = patch->getRawPointer();
+
+            // Only dirty top-level patches
+            if (!cnv || cnv->gl_owner || !cnv->gl_dirty || patch->openInPluginMode)
                 continue;
 
-            // Check if patch is a root canvas
-            for (auto const* x = pd_getcanvaslist(); x; x = x->gl_next) {
-                if (x == patchPtr) {
+            auto* dir = canvas_getdir(cnv);
+            if (isInternalPatch(dir->s_name))
+                continue;
 
-                    auto patchFile = patch->getPatchFile();
-
-                    // Simple way to filter out plugdata default patches which we don't want to save.
-                    if (!isInternalPatch(patchFile) && !patch->openInPluginMode) {
-                        autoSaveQueue.enqueue({ patchFile.getFullPathName(), patch->getCanvasContent() });
-                    }
-
-                    triggerAsyncUpdate();
-                    break;
-                }
-            }
+            auto* content = pd::Interface::getCanvasBinbuf(cnv);
+            if (!autoSaveQueue.try_enqueue(SavedPatch { content, dir, cnv->gl_name }))
+                binbuf_free(content);
         }
+
+        savePending = false;
     }
 
-    static bool isInternalPatch(File const& patch)
+    // Simple way to filter out plugdata default patches which we don't want to save.
+    bool isInternalPatch(char const* dir) const
     {
-        auto const pathName = patch.getFullPathName().replace("\\", "/");
-        return pathName.contains("Documents/plugdata/Abstractions") || pathName.contains("Documents/plugdata/Documentation") || pathName.contains("Documents/plugdata/Extra") || patch.getParentDirectory() == File::getSpecialLocation(File::tempDirectory);
+        return std::strstr(dir, "Documents/plugdata/Abstractions") || std::strstr(dir, "Documents/plugdata/Documentation") || std::strstr(dir, "Documents/plugdata/Extra") || tempDirectory.equalsIgnoreCase(dir);
     }
 
-    void handleAsyncUpdate() override
+    void collect()
     {
-        std::pair<String, String> pathAndContent;
-        while (autoSaveQueue.try_dequeue(pathAndContent)) {
-            auto& [path, content] = pathAndContent;
+        // Read this before emptying the queue, otherwise we could stop while the last patches are still on their way
+        bool const finished = !savePending;
+
+        pd->setThis();
+
+        bool changed = false;
+        SavedPatch saved;
+        while (autoSaveQueue.try_dequeue(saved)) {
+            auto const path = File(String::fromUTF8(saved.dir->s_name)).getChildFile(String::fromUTF8(saved.name->s_name)).getFullPathName();
+            auto const content = pd::Interface::getBinbufText(saved.content);
+            changed = true;
 
             // Make sure we get current time in the correct format used by the OS for file modification time
             auto tempFile = File::createTempFile("temp_time_test");
@@ -172,9 +203,14 @@ private:
             }
         }
 
-        autoSaveFile.replaceWithText("");
-        FileOutputStream ostream(autoSaveFile);
-        autoSaveTree.writeToStream(ostream);
+        if (changed) {
+            autoSaveFile.replaceWithText("");
+            FileOutputStream ostream(autoSaveFile);
+            autoSaveTree.writeToStream(ostream);
+        }
+
+        if (finished)
+            stopTimer(CollectTimer);
     }
 
     friend class AutosaveHistoryComponent;
@@ -183,7 +219,7 @@ private:
 
 class AutosaveHistoryComponent final : public Component {
     class AutoSaveHistory final : public Component {
-        public:
+    public:
         AutoSaveHistory(PluginEditor* editor, ValueTree autoSaveTree)
         {
             patchPath = autoSaveTree.getProperty("Path").toString();
@@ -191,7 +227,7 @@ class AutosaveHistoryComponent final : public Component {
 
             addAndMakeVisible(openPatch);
 
-            auto const backgroundColour = findColour(PlugDataColour::panelForegroundColourId);
+            auto const backgroundColour = getThemeColours(*this).panelForegroundColour;
             openPatch.setColour(TextButton::buttonColourId, backgroundColour.contrasting(0.05f));
             openPatch.setColour(TextButton::buttonOnColourId, backgroundColour.contrasting(0.1f));
             openPatch.setColour(ComboBox::outlineColourId, Colours::transparentBlack);
@@ -213,30 +249,30 @@ class AutosaveHistoryComponent final : public Component {
 
         void resized() override
         {
-            openPatch.setBounds(getLocalBounds().removeFromRight(140).reduced(24, 20).translated(0, 4));
+            openPatch.setBounds(getLocalBounds().removeFromRight(140).reduced(24, 20).translated(0, -1));
         }
 
         void paint(Graphics& g) override
         {
-            auto bounds = getLocalBounds().reduced(16, 3).withTrimmedTop(8);
+            auto const& colours = getThemeColours(*this);
 
-            Path shadowPath;
-            shadowPath.addRoundedRectangle(bounds.reduced(3).toFloat(), Corners::largeCornerRadius);
-            StackShadow::renderDropShadow(hash("autosave"), g, shadowPath, Colour(0, 0, 0).withAlpha(0.4f), 7, { 0, 1 });
+            // Leaves 8px below the card for its shadow
+            auto bounds = getLocalBounds().reduced(16, 0).withTrimmedTop(6).withTrimmedBottom(8);
+            StackShadow::drawShadowForRect(g, bounds, Corners::defaultCornerRadius, StackShadow::Card);
 
-            g.setColour(findColour(PlugDataColour::panelForegroundColourId));
+            g.setColour(colours.panelForegroundColour);
             g.fillRoundedRectangle(bounds.toFloat(), Corners::defaultCornerRadius);
 
-            g.setColour(findColour(PlugDataColour::toolbarOutlineColourId));
+            g.setColour(colours.toolbarOutlineColour);
             g.drawRoundedRectangle(bounds.toFloat(), Corners::defaultCornerRadius, 1.0f);
 
-            Fonts::drawIcon(g, Icons::File, bounds.removeFromLeft(32).withTrimmedLeft(10), findColour(PlugDataColour::panelTextColourId), 20);
+            Fonts::drawIcon(g, Icons::File, bounds.removeFromLeft(32).withTrimmedLeft(10), colours.panelTextColour, 20);
 
             auto const patchName = patchPath.fromLastOccurrenceOf("/", false, false);
-            Fonts::drawStyledText(g, patchName, bounds.removeFromTop(24).withTrimmedLeft(14), findColour(PlugDataColour::panelTextColourId), Semibold, 15);
+            Fonts::drawStyledText(g, patchName, bounds.removeFromTop(24).withTrimmedLeft(14), colours.panelTextColour, Semibold, 15);
 
             g.setFont(Fonts::getDefaultFont().withHeight(14.0f));
-            g.setColour(findColour(PlugDataColour::panelTextColourId));
+            g.setColour(colours.panelTextColour);
             g.drawText(patchPath, bounds.removeFromTop(24).withTrimmedLeft(14), Justification::centredLeft);
         }
 
@@ -286,26 +322,28 @@ public:
 private:
     void paint(Graphics& g) override
     {
+        auto const& colours = getThemeColours(*this);
+
         auto bounds = getLocalBounds();
         auto const titlebarBounds = bounds.removeFromTop(40).toFloat();
 
         Path toolbarPath;
         toolbarPath.addRoundedRectangle(titlebarBounds.getX(), titlebarBounds.getY(), titlebarBounds.getWidth(), titlebarBounds.getHeight(), Corners::windowCornerRadius, Corners::windowCornerRadius, true, true, false, false);
 
-        g.setColour(findColour(PlugDataColour::toolbarBackgroundColourId));
+        g.setColour(colours.toolbarBackgroundColour);
         g.fillPath(toolbarPath);
 
         Path backgroundPath;
         backgroundPath.addRoundedRectangle(bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), Corners::windowCornerRadius, Corners::windowCornerRadius, false, false, true, true);
-        g.setColour(findColour(PlugDataColour::panelBackgroundColourId));
+        g.setColour(colours.panelBackgroundColour);
         g.fillPath(backgroundPath);
 
-        Fonts::drawStyledText(g, "Autosave History", titlebarBounds, findColour(PlugDataColour::panelTextColourId), Semibold, 15, Justification::centred);
+        Fonts::drawStyledText(g, "Autosave History", titlebarBounds, colours.panelTextColour, Semibold, 15, Justification::centred);
     }
 
     void paintOverChildren(Graphics& g) override
     {
-        g.setColour(findColour(PlugDataColour::toolbarOutlineColourId));
+        g.setColour(getThemeColours(*this).toolbarOutlineColour);
         g.drawLine(0, 40, getWidth(), 40);
     }
 

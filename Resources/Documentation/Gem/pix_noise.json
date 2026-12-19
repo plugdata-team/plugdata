@@ -1,0 +1,88 @@
+{
+  "title": [
+    "pix_noise"
+  ],
+  "description": "generate a noise image",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        },
+        {
+          "type": "float",
+          "description": "nonzero turns processing on (default 1)"
+        },
+        {
+          "type": "bang",
+          "description": "generate a new noise image"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "width of the image",
+      "default": ""
+    },
+    {
+      "type": "float",
+      "description": "height of the image",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "auto <float>",
+      "description": "nonzero generates a new image every frame"
+    },
+    {
+      "type": "set <list>",
+      "description": "change size of the image"
+    },
+    {
+      "type": "seed <float>",
+      "description": "change the seed of the random function"
+    },
+    {
+      "type": "debug",
+      "description": "print the state of the random generator"
+    },
+    {
+      "type": "rgba",
+      "description": "generate RGBA noise"
+    },
+    {
+      "type": "rgb",
+      "description": "generate RGB noise (opaque)"
+    },
+    {
+      "type": "grey",
+      "description": "generate greyscale noise"
+    },
+    {
+      "type": "gray",
+      "description": "same as 'grey'"
+    }
+  ],
+  "body": ""
+}

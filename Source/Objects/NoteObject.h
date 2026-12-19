@@ -6,16 +6,18 @@
 #pragma once
 #include "Utility/Fonts.h"
 
-class NoteObject final : public ObjectBase, public AsyncUpdater {
+extern "C" {
+void note_initialize(t_fake_note* x);
+}
 
-    Colour textColour;
-    BorderSize<int> border { 1, 7, 1, 2 };
-
+class NoteObject final : public ObjectBase
+    , public AsyncUpdater {
     String currentNoteText;
     TextEditor noteEditor;
 
     Value primaryColour = SynchronousValue();
     Value secondaryColour = SynchronousValue();
+    Value useTheme = SynchronousValue();
     Value font = SynchronousValue();
     Value fontSize = SynchronousValue();
     Value bold = SynchronousValue();
@@ -27,28 +29,31 @@ class NoteObject final : public ObjectBase, public AsyncUpdater {
     Value receiveSymbol = SynchronousValue();
     Value width = SynchronousValue();
 
-    bool locked;
-    bool wasSelectedOnMouseDown = false;
-    bool needsRepaint = false;
+    bool locked : 1;
+    bool wasSelectedOnMouseDown : 1 = false;
+    bool needsRepaint : 1 = false;
 
 public:
-    NoteObject(pd::WeakReference obj, Object* object)
+    NoteObject(pd::WeakReference const& obj, Object* object)
         : ObjectBase(obj, object)
     {
+        auto const& colours = getThemeColours();
+
         locked = getValue<bool>(object->locked);
 
-        if (auto note = ptr.get<t_pd>()) {
-            auto* patch = cnv->patch.getRawPointer();
-
-            (*note.get())->c_wb->w_visfn(note.cast<t_gobj>(), patch, 1);
+        if (auto note = ptr.get<t_fake_note>()) {
+            if (!note->x_init)
+                note_initialize(note.get());
         }
 
         addAndMakeVisible(noteEditor);
 
+        setViewportIgnoreDragFlag(false);
+
         noteEditor.getProperties().set("NoBackground", true);
         noteEditor.getProperties().set("NoOutline", true);
-        noteEditor.setColour(TextEditor::textColourId, cnv->editor->getLookAndFeel().findColour(PlugDataColour::canvasTextColourId));
-        noteEditor.setColour(ScrollBar::thumbColourId, cnv->editor->getLookAndFeel().findColour(PlugDataColour::scrollbarThumbColourId));
+        noteEditor.setColour(TextEditor::textColourId, colours.canvasTextColour);
+        noteEditor.setColour(ScrollBar::thumbColourId, colours.scrollbarThumbColour);
 
         noteEditor.setAlwaysOnTop(true);
         noteEditor.setMultiLine(true);
@@ -56,7 +61,6 @@ public:
         noteEditor.setScrollbarsShown(false);
         noteEditor.setScrollToShowCursor(true);
 
-        noteEditor.setBorder(border);
         noteEditor.addMouseListener(this, true);
         noteEditor.setReadOnly(true);
 
@@ -81,6 +85,9 @@ public:
             if (auto note = ptr.get<t_fake_note>()) {
                 binbuf_clear(note->x_binbuf);
                 binbuf_restore(note->x_binbuf, atoms.size(), atoms.data());
+                if (note->x_buf)
+                    freebytes(note->x_buf, note->x_bufsize);
+
                 binbuf_gettext(note->x_binbuf, &note->x_buf, &note->x_bufsize);
             }
 
@@ -89,7 +96,9 @@ public:
         };
 
         objectParameters.addParamInt("Width", cDimensions, &width, var(), true, 1);
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
         objectParameters.addParamColour("Text", cAppearance, &primaryColour, PlugDataColour::canvasTextColourId);
+        objectParameters.addParamBool("Fill background", cAppearance, &fillBackground, { "No", "Yes" }, 0);
         objectParameters.addParamColourBG(&secondaryColour);
         objectParameters.addParamFont("Font", cAppearance, &font, "Inter");
         objectParameters.addParamInt("Font size", cAppearance, &fontSize, 14, true, 1);
@@ -97,7 +106,9 @@ public:
         objectParameters.addParamBool("Bold", cAppearance, &bold, { "No", "Yes" }, 0);
         objectParameters.addParamBool("Italic", cAppearance, &italic, { "No", "Yes" }, 0);
         objectParameters.addParamBool("Underline", cAppearance, &underline, { "No", "Yes" }, 0);
-        objectParameters.addParamBool("Fill background", cAppearance, &fillBackground, { "No", "Yes" }, 0);
+        objectParameters.enableWhen(&secondaryColour, &fillBackground);
+        objectParameters.disableWhen(&primaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &useTheme);
         objectParameters.addParamCombo("Justification", cAppearance, &justification, { "Left", "Centered", "Right" }, 1);
         objectParameters.addParamReceiveSymbol(&receiveSymbol);
     }
@@ -119,45 +130,40 @@ public:
 
     void render(NVGcontext* nvg) override
     {
+        auto const& colours = getThemeColours();
+
         if (getValue<bool>(fillBackground) || getValue<bool>(outline)) {
-            auto const fillColour = getValue<bool>(fillBackground) ? convertColour(Colour::fromString(secondaryColour.toString())) : nvgRGBA(0, 0, 0, 0);
-            auto outlineColour = nvgRGBA(0, 0, 0, 0);
+            auto const backgroundColour = getValue<bool>(useTheme) ? colours.canvasBackgroundColour : getValue<Colour>(secondaryColour);
+            auto const fillColour = getValue<bool>(fillBackground) ? nvgColour(backgroundColour) : nanovg::nvgRGBA(0, 0, 0, 0);
+            auto outlineColour = nanovg::nvgRGBA(0, 0, 0, 0);
             if (getValue<bool>(outline)) {
                 bool const selected = object->isSelected() && !cnv->isGraph;
-                outlineColour = convertColour(cnv->editor->getLookAndFeel().findColour(selected ? PlugDataColour::objectSelectedOutlineColourId : PlugDataColour::objectOutlineColourId));
+                outlineColour = nvgColour(selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
             }
-            nvgDrawRoundedRect(nvg, 0, 0, getWidth(), getHeight(), fillColour, outlineColour, Corners::objectCornerRadius);
+            nanovg::nvgDrawRoundedRect(nvg, 0, 0, getWidth(), getHeight(), fillColour, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
         }
 
-        auto const scale = getImageScale();
-        if (needsRepaint || isEditorShown() || imageRenderer.needsUpdate(roundToInt(getWidth() * scale), roundToInt(getHeight() * scale))) {
-            imageRenderer.renderJUCEComponent(nvg, noteEditor, scale);
-            needsRepaint = false;
-        } else {
-            NVGScopedState state(nvg);
-            nvgScale(nvg, 1.0f / scale, 1.0f / scale);
-            auto w = roundToInt(scale * static_cast<float>(noteEditor.getWidth()));
-            auto h = roundToInt(scale * static_cast<float>(noteEditor.getHeight()));
-            imageRenderer.render(nvg, { 0, 0, w, h }, true);
-        }
+        cnv->editor->getNanoLLGC()->renderComponent(noteEditor);
     }
 
     void paint(Graphics& g) override { }
 
     void update() override
     {
-        if (auto note = ptr.get<t_fake_note>()) {
-            textColour = Colour(note->x_red, note->x_green, note->x_blue);
+        auto const fontState = [this] { return VarArray { font.getValue(), fontSize.getValue(), bold.getValue(), italic.getValue(), underline.getValue() }; };
+        auto const oldFontState = fontState();
 
+        if (auto note = ptr.get<t_fake_note>()) {
             currentNoteText = getNote();
-            primaryColour = Colour(note->x_red, note->x_green, note->x_blue).toString();
-            secondaryColour = Colour(note->x_bg[0], note->x_bg[1], note->x_bg[2]).toString();
+            primaryColour = colourToVar(Colour(note->x_red, note->x_green, note->x_blue));
+            secondaryColour = colourToVar(Colour(note->x_bg[0], note->x_bg[1], note->x_bg[2]));
+            useTheme = note->x_theme;
             fontSize = note->x_fontsize;
 
             bold = note->x_bold;
             italic = note->x_italic;
             underline = note->x_underline;
-            fillBackground = note->x_bg_flag;
+            fillBackground = !note->x_transparent;
             justification = note->x_textjust + 1;
             outline = note->x_outline;
             width = note->x_max_pixwidth;
@@ -171,34 +177,63 @@ public:
             auto const receiveSym = String::fromUTF8(note->x_rcv_raw->s_name);
             receiveSymbol = receiveSym == "empty" ? "" : note->x_rcv_raw->s_name;
         }
-        
-        updateFont();
-        
+
+        updateJustification();
+        if (fontState() != oldFontState)
+            updateFont();
+
         triggerAsyncUpdate();
     }
-    
+
     void handleAsyncUpdate() override
     {
         auto const newFont = getFont();
-        
+
         noteEditor.setIndents(0, 2);
         noteEditor.setFont(newFont);
         noteEditor.setText(currentNoteText);
-        noteEditor.applyColourToAllText(Colour::fromString(primaryColour.toString()));
+        noteEditor.applyColourToAllText(getTextColour());
         noteEditor.repaint();
-        
-        auto const justificationType = getValue<int>(justification);
-        if (justificationType == 1) {
-            noteEditor.setJustification(Justification::topLeft);
-        } else if (justificationType == 2) {
-            noteEditor.setJustification(Justification::centredTop);
-        } else if (justificationType == 3) {
-            noteEditor.setJustification(Justification::topRight);
-        }
-        
-        getLookAndFeel().setColour(Label::textWhenEditingColourId, cnv->editor->getLookAndFeel().findColour(Label::textWhenEditingColourId));
-        getLookAndFeel().setColour(Label::textColourId, cnv->editor->getLookAndFeel().findColour(Label::textColourId));
+
         needsRepaint = true;
+    }
+
+    Colour getTextColour() const
+    {
+        return getValue<bool>(useTheme) ? getThemeColours().canvasTextColour : getValue<Colour>(primaryColour);
+    }
+
+    void setUseTheme(bool const theme)
+    {
+        if (auto note = ptr.get<t_fake_note>())
+            note->x_theme = theme;
+        setParameterExcludingListener(useTheme, theme);
+        noteEditor.applyColourToAllText(getTextColour());
+        needsRepaint = true;
+        repaint();
+    }
+
+    void lookAndFeelChanged() override
+    {
+        noteEditor.applyColourToAllText(getTextColour());
+    }
+
+    void updateJustification()
+    {
+        switch (getValue<int>(justification)) {
+        case 2:
+            noteEditor.setJustification(Justification::centredTop);
+            noteEditor.setBorder({ 1, 3, 1, 7 });
+            break;
+        case 3:
+            noteEditor.setJustification(Justification::topRight);
+            noteEditor.setBorder({ 1, 0, 1, 9 });
+            break;
+        default:
+            noteEditor.setJustification(Justification::topLeft);
+            noteEditor.setBorder({ 1, 7, 1, 0 });
+            break;
+        }
     }
 
     void updateSizeProperty() override
@@ -237,7 +272,7 @@ public:
 
     void resized() override
     {
-        noteEditor.setBounds(getLocalBounds());
+        noteEditor.setBounds(getLocalBounds().withTrimmedRight(-6));
     }
 
     void mouseEnter(MouseEvent const& e) override
@@ -252,11 +287,6 @@ public:
         repaint();
     }
 
-    bool hideInGraph() override
-    {
-        return false;
-    }
-
     bool canReceiveMouseEvent(int x, int y) override
     {
         return !locked;
@@ -267,17 +297,27 @@ public:
         return !noteEditor.isReadOnly();
     }
 
+    int getTextHeightForWidth(int const width)
+    {
+        auto const editorBounds = noteEditor.getBounds();
+        noteEditor.setBounds(editorBounds.getX(), editorBounds.getY(), width + 6, 1);
+        auto const textHeight = noteEditor.getTextHeight();
+        noteEditor.setBounds(editorBounds);
+
+        return textHeight;
+    }
+
     Rectangle<int> getPdBounds() override
     {
-        auto const height = noteEditor.getTextHeight();
+        auto const stringWidth = CachedFontStringWidth::get()->calculateStringWidth(getFont(), getNote()) + 12;
 
         if (auto note = ptr.get<t_fake_note>()) {
-            int width = note->x_resized ? note->x_max_pixwidth : CachedFontStringWidth::get()->calculateStringWidth(getFont(), getNote()) + 12;
+            int const width = note->x_resized ? note->x_max_pixwidth : stringWidth;
 
-            return { note->x_obj.te_xpix, note->x_obj.te_ypix, width, height + 4 };
+            return { note->x_obj.te_xpix, note->x_obj.te_ypix, width, getTextHeightForWidth(width) + 2 };
         }
 
-        return {};
+        return { };
     }
 
     std::unique_ptr<ComponentBoundsConstrainer> createConstrainer() override
@@ -308,12 +348,12 @@ public:
                 bool isStretchingBottom,
                 bool isStretchingRight) override
             {
-                auto* note = reinterpret_cast<t_fake_note*>(object->getPointer());
-                note->x_resized = 1;
-                note->x_max_pixwidth = bounds.getWidth() - Object::doubleMargin;
+                if (auto note = noteObject->ptr.get<t_fake_note>()) {
+                    note->x_resized = 1;
+                    note->x_max_pixwidth = bounds.getWidth() - Object::doubleMargin;
+                }
 
-                // Set editor size first, so getTextHeight will return a correct result
-                noteObject->noteEditor.setSize(note->x_max_pixwidth, noteObject->noteEditor.getHeight());
+                // getPdBounds() measures the text at the new width for us
                 bounds = object->gui->getPdBounds().expanded(Object::margin) + object->cnv->canvasOrigin;
             }
         };
@@ -339,7 +379,7 @@ public:
             return String::fromUTF8(note->x_buf, note->x_bufsize).trim().replace("\\ ", " ").replace("\\,", ",").replace("\\;", ";");
         }
 
-        return {};
+        return { };
     }
 
     void propertyChanged(Value& v) override
@@ -357,17 +397,15 @@ public:
 
             object->updateBounds();
         } else if (v.refersToSameSourceAs(primaryColour)) {
-            auto const colour = Colour::fromString(primaryColour.toString());
-            noteEditor.applyColourToAllText(colour);
             if (auto note = ptr.get<t_fake_note>())
-                colourToHexArray(colour, &note->x_red);
-            needsRepaint = true;
-            repaint();
+                colourToHexArray(getValue<Colour>(primaryColour), &note->x_red);
+            setUseTheme(false); // like ELSE's colour messages, picking a colour switches the theme off
         } else if (v.refersToSameSourceAs(secondaryColour)) {
             if (auto note = ptr.get<t_fake_note>())
-                colourToHexArray(Colour::fromString(secondaryColour.toString()), note->x_bg);
-            needsRepaint = true;
-            repaint();
+                colourToHexArray(getValue<Colour>(secondaryColour), note->x_bg);
+            setUseTheme(false);
+        } else if (v.refersToSameSourceAs(useTheme)) {
+            setUseTheme(getValue<bool>(useTheme));
         } else if (v.refersToSameSourceAs(fontSize)) {
             if (auto note = ptr.get<t_fake_note>())
                 note->x_fontsize = getValue<int>(fontSize);
@@ -392,25 +430,16 @@ public:
             updateFont();
         } else if (v.refersToSameSourceAs(fillBackground)) {
             if (auto note = ptr.get<t_fake_note>())
-                note->x_bg_flag = getValue<int>(fillBackground);
+                note->x_transparent = !getValue<int>(fillBackground);
             needsRepaint = true;
             repaint();
         } else if (v.refersToSameSourceAs(receiveSymbol)) {
             auto const receive = receiveSymbol.toString();
-            if (auto note = ptr.get<t_fake_note>()) {
-                pd->sendDirectMessage(note.get(), "receive", { pd->generateSymbol(receive) });
-            }
+            sendMessage("receive", { pd->generateSymbol(receive) });
         } else if (v.refersToSameSourceAs(justification)) {
-            auto const justificationType = getValue<int>(justification);
             if (auto note = ptr.get<t_fake_note>())
-                note->x_textjust = justificationType - 1;
-            if (justificationType == 1) {
-                noteEditor.setJustification(Justification::topLeft);
-            } else if (justificationType == 2) {
-                noteEditor.setJustification(Justification::centredTop);
-            } else if (justificationType == 3) {
-                noteEditor.setJustification(Justification::topRight);
-            }
+                note->x_textjust = getValue<int>(justification) - 1;
+            updateJustification();
             updateFont();
         } else if (v.refersToSameSourceAs(outline)) {
             if (auto note = ptr.get<t_fake_note>()) {
@@ -437,12 +466,12 @@ public:
         auto const typefaceName = font.toString();
 
         if (typefaceName.isEmpty() || typefaceName == "Inter") {
-            return Fonts::getVariableFont().withStyle(style).withHeight(fontHeight);
+            return Fonts::getDefaultFont().withStyle(style).withHeight(fontHeight);
         }
 
         // Check if a system typeface exists, before we start searching for a font file
         // We do this because it's the most common case, and finding font files is slow
-        auto typeface = Font(typefaceName, static_cast<float>(fontHeight), style);
+        auto typeface = Font(FontOptions(typefaceName, static_cast<float>(fontHeight), style));
         if (typeface.getTypefacePtr() != nullptr) {
             return typeface;
         }
@@ -470,7 +499,7 @@ public:
         switch (symbol) {
         case hash("font"): {
             if (auto note = ptr.get<t_fake_note>()) {
-                font = String::fromUTF8(note->x_fontname->s_name);
+                setParameterExcludingListener(font, String::fromUTF8(note->x_fontname->s_name));
             }
 
             updateFont();
@@ -478,28 +507,28 @@ public:
         }
         case hash("italic"): {
             if (auto note = ptr.get<t_fake_note>()) {
-                italic = note->x_italic;
+                setParameterExcludingListener(italic, note->x_italic);
             }
             updateFont();
             break;
         }
         case hash("size"): {
             if (auto note = ptr.get<t_fake_note>()) {
-                fontSize = note->x_fontsize;
+                setParameterExcludingListener(fontSize, note->x_fontsize);
             }
             updateFont();
             break;
         }
         case hash("underline"): {
             if (auto note = ptr.get<t_fake_note>()) {
-                underline = note->x_underline;
+                setParameterExcludingListener(underline, note->x_underline);
             }
             updateFont();
             break;
         }
         case hash("bold"): {
             if (auto note = ptr.get<t_fake_note>()) {
-                bold = note->x_bold;
+                setParameterExcludingListener(bold, note->x_bold);
             }
             updateFont();
             break;
@@ -512,22 +541,30 @@ public:
             needsRepaint = true;
             break;
         }
-        case hash("color"): {
+        case hash("colors"):
+        case hash("bgcolor"):
             if (auto note = ptr.get<t_fake_note>()) {
-                primaryColour = Colour(note->x_red, note->x_green, note->x_blue).toString();
+                setParameterExcludingListener(secondaryColour, colourToVar(Colour(note->x_bg[0], note->x_bg[1], note->x_bg[2])));
+                setParameterExcludingListener(fillBackground, !note->x_transparent);
             }
-            break;
-        }
-        case hash("bgcolor"): {
+            [[fallthrough]];
+        case hash("textcolor"):
+        case hash("color"):
+        case hash("theme"): {
             if (auto note = ptr.get<t_fake_note>()) {
-                secondaryColour = Colour(note->x_bg[0], note->x_bg[1], note->x_bg[2]).toString();
+                setParameterExcludingListener(primaryColour, colourToVar(Colour(note->x_red, note->x_green, note->x_blue)));
+                setParameterExcludingListener(useTheme, note->x_theme);
             }
+            noteEditor.applyColourToAllText(getTextColour());
+            repaint();
             break;
         }
         case hash("just"): {
             if (auto note = ptr.get<t_fake_note>()) {
-                justification = note->x_textjust;
+                setParameterExcludingListener(justification, note->x_textjust + 1);
             }
+            updateJustification();
+            updateFont();
             break;
         }
         case hash("width"): {
@@ -536,18 +573,20 @@ public:
         }
         case hash("outline"): {
             if (auto note = ptr.get<t_fake_note>()) {
-                outline = note->x_outline;
+                setParameterExcludingListener(outline, note->x_outline);
             }
             repaint();
+            break;
         }
         case hash("receive"): {
-            if (atoms.size() >= 1)
+            if (atoms.size() >= 1 && atoms[0].isSymbol())
                 setParameterExcludingListener(receiveSymbol, atoms[0].toString());
             break;
         }
-        case hash("bg"): {
-            if (atoms.size() > 0 && atoms[0].isFloat())
-                fillBackground = atoms[0].getFloat();
+        case hash("transparent"): {
+            if (auto note = ptr.get<t_fake_note>())
+                setParameterExcludingListener(fillBackground, !note->x_transparent);
+            repaint();
             break;
         }
         default:

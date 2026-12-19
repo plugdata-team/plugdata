@@ -6,13 +6,10 @@
 
 #pragma once
 
-#include <nanovg.h>
+#include <nanovg_async.h>
 #ifdef NANOVG_GL_IMPLEMENTATION
 #    include <juce_opengl/juce_opengl.h>
 using namespace juce::gl;
-#    undef NANOVG_GL_IMPLEMENTATION
-#    include <nanovg_gl_utils.h>
-#    define NANOVG_GL_IMPLEMENTATION 1
 #endif
 
 #include "ObjectGrid.h"          // move to impl
@@ -45,6 +42,7 @@ class TabComponent;
 class BorderResizer;
 class CanvasSearchHighlight;
 class ObjectsResizer;
+class CanvasViewport;
 
 struct ObjectDragState {
     bool wasDragDuplicated : 1 = false;
@@ -93,8 +91,8 @@ public:
     void focusGained(FocusChangeType cause) override;
     void focusLost(FocusChangeType cause) override;
 
-    void updateFramebuffers(NVGcontext* nvg) override;
     void performRender(NVGcontext* nvg, Rectangle<int> invalidRegion);
+    void renderResizeHandles(NVGcontext* nvg, NVGcolor colour, Rectangle<float> bounds);
 
     void resized() override;
 
@@ -123,6 +121,8 @@ public:
     bool keyPressed(KeyPress const& key) override;
     void valueChanged(Value& v) override;
 
+    void updateGraphBounds();
+
     void tabChanged();
 
     void hideAllActiveEditors();
@@ -130,7 +130,7 @@ public:
     void copySelection();
     void removeSelection();
     void removeSelectedConnections();
-    void dragAndDropPaste(String const& patchString, Point<int> mousePos, int patchWidth, int patchHeight, String const& name = String());
+    void dragAndDropPaste(String const& patchString, Point<int> mousePos, int patchWidth, int patchHeight);
     void pasteSelection();
     void duplicateSelection();
 
@@ -141,8 +141,10 @@ public:
     void tidySelection();
 
     void cancelConnectionCreation();
+    bool shiftConnect(Iolet* target);
 
     void alignObjects(Align alignment);
+    void arrangeObjects(SmallArray<Object*> const& selection, Arrange arrangement);
 
     void undo();
     void redo();
@@ -181,7 +183,7 @@ public:
 
     void receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& atoms) override;
 
-    void activateCanvasSearchHighlight(Object* obj);
+    void activateCanvasSearchHighlight(Point<float> viewPos, Object* obj);
     void removeCanvasSearchHighlight();
 
     template<typename T>
@@ -196,7 +198,7 @@ public:
         return result;
     }
 
-    std::unique_ptr<Viewport> viewport = nullptr;
+    std::unique_ptr<CanvasViewport> viewport;
 
     bool connectingWithDrag : 1 = false;
     bool connectionCancelled : 1 = false;
@@ -235,22 +237,22 @@ public:
     bool altDown : 1 = false;
     bool shiftDown : 1 = false;
 
-    Rectangle<int> currentRenderArea;
-
     Value isGraphChild = SynchronousValue(var(false));
     Value hideNameAndArgs = SynchronousValue(var(false));
     Value xRange = SynchronousValue();
     Value yRange = SynchronousValue();
     Value patchWidth = SynchronousValue();
     Value patchHeight = SynchronousValue();
+    Value graphPosition = SynchronousValue();
+    Value graphSize = SynchronousValue();
 
     Value zoomScale;
 
     ObjectGrid objectGrid = ObjectGrid(this);
+    Point<int> arrowMoveOffset;
+    Rectangle<int> arrowMoveBounds;
 
     int lastObjectGridSize = -1;
-
-    NVGImage dotsLargeImage;
 
     Point<int> const canvasOrigin;
 
@@ -272,54 +274,15 @@ public:
     Component objectLayer;
     Component connectionLayer;
 
-    NVGImage resizeHandleImage;
     NVGImage presentationShadowImage;
-
-    NVGcolor canvasBackgroundCol;
-    Colour canvasBackgroundColJuce;
-    NVGcolor canvasMarkingsCol;
-    Colour canvasMarkingsColJuce;
-
-    Colour canvasTextColJuce;
-    NVGcolor presentationBackgroundCol;
-    NVGcolor presentationWindowOutlineCol;
-
-    NVGcolor lassoCol;
-    NVGcolor lassoOutlineCol;
-
-    // objectOutlineColourId
-    NVGcolor objectOutlineCol;
-    NVGcolor outlineCol;
-
-    NVGcolor graphAreaCol;
-
-    NVGcolor commentTextCol;
-
-    // guiObjectInternalOutlineColour
-    Colour guiObjectInternalOutlineColJuce;
-    NVGcolor guiObjectInternalOutlineCol;
-    NVGcolor guiObjectBackgroundCol;
-    Colour guiObjectBackgroundColJuce;
-
-    NVGcolor textObjectBackgroundCol;
-    NVGcolor transparentObjectBackgroundCol;
-
-    // objectSelectedOutlineColourId
-    NVGcolor selectedOutlineCol;
-    NVGcolor indexTextCol;
-    NVGcolor ioletLockedCol;
-
-    NVGcolor baseCol;
-    NVGcolor dataCol;
-    NVGcolor sigCol;
-    NVGcolor gemCol;
-
-    NVGcolor dataColBrighter;
-    NVGcolor sigColBrighter;
-    NVGcolor gemColBrigher;
-    NVGcolor baseColBrigher;
+    NVGImage resizeHandleImage;
+    NVGFramebuffer dotsLargeImage;
 
 private:
+    void updateCanvasDots(NVGcontext* nvg);
+
+    pd::Patch::Ptr getPatchToSave() const;
+
     void changeListenerCallback(ChangeBroadcaster* c) override;
 
     SelectedItemSet<WeakReference<Component>> previousSelectedComponents;
@@ -328,11 +291,8 @@ private:
 
     void parentHierarchyChanged() override;
 
-    GlobalMouseListener globalMouseListener;
-
     bool dimensionsAreBeingEdited = false;
 
-    int lastMouseX, lastMouseY;
     LassoComponent<WeakReference<Component>> lasso;
 
     RateReducer canvasRateReducer = RateReducer(90);

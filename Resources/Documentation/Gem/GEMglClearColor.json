@@ -1,0 +1,93 @@
+{
+  "title": [
+    "GEMglClearColor"
+  ],
+  "description": "specify clear values for the color buffers",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "red value used to clear the color buffers"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "green value used to clear the color buffers"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "blue value used to clear the color buffers"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "alpha value used to clear the color buffers"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "red value used to clear the color buffers",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "green value used to clear the color buffers",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "blue value used to clear the color buffers",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "alpha value used to clear the color buffers",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglClearColor] calls glClearColor() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glClearColor in the OpenGL reference."
+}

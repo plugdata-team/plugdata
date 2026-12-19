@@ -7,7 +7,7 @@
 #pragma once
 
 class HeavyCompatibleObjects {
-    static inline StringArray const heavyObjects = {
+    static inline StackArray<SmallString, 173> const heavyObjects = {
         "!=",
         "%",
         "&",
@@ -28,7 +28,6 @@ class HeavyCompatibleObjects {
         "abs",
         "atan",
         "atan2",
-        "array",
         "b",
         "bang",
         "bendin",
@@ -61,6 +60,7 @@ class HeavyCompatibleObjects {
         "inlet",
         "int",
         "line",
+        "list",
         "loadbang",
         "log",
         "makenote",
@@ -176,6 +176,7 @@ class HeavyCompatibleObjects {
         "tabread4~",
         "tabread~",
         "tabwrite~",
+        "threshold~",
         "throw~",
         "vcf~",
         "vd~",
@@ -185,7 +186,7 @@ class HeavyCompatibleObjects {
     // Heavylib abstractions:
     // These won't be used for the compatibility testing (it will recognise any abstractions as a canvas)
     // These are only for the suggestions
-    static inline StringArray const heavyAbstractions = {
+    static inline StackArray<SmallString, 30> const heavyAbstractions = {
         "hv.comb~",
         "hv.compressor~",
         "hv.compressor2~",
@@ -195,6 +196,7 @@ class HeavyCompatibleObjects {
         "hv.eq~",
         "hv.exp~",
         "hv.filter.gain~",
+        "hv.filter.sig~",
         "hv.filter~",
         "hv.flanger~",
         "hv.flanger2~",
@@ -217,15 +219,50 @@ class HeavyCompatibleObjects {
         "hv.vline~"
     };
 
-    static inline StringArray const elseObjects = {
-        "knob"
+    static inline StackArray<SmallString, 32> const cycloneObjects = {
+        "acosh~",
+        "acos~",
+        "asinh~",
+        "asin~",
+        "atan2~",
+        "atanh~",
+        "atan~",
+        "bitand~",
+        "bitor~",
+        "bitnot~",
+        "bitsafe~",
+        "bitxor~",
+        "cartopol~",
+        "cosh~",
+        "cosx~",
+        "equals~",
+        "==~",
+        "greaterthaneq~",
+        ">=~",
+        "greaterthan~",
+        ">~",
+        "lessthaneq~",
+        "<=~",
+        "lessthan~",
+        "<~",
+        "notequals~",
+        "!=~",
+        "poltocar~",
+        "sinh~",
+        "sinx~",
+        "tanh~",
+        "tanx~",
     };
 
-    static inline StringArray const elseAbstractions = {
+    static inline StackArray<SmallString, 2> const otherObjects = {
+        "pdnam~",
+        "knob" // from ELSE library
+    };
+
+    static inline StackArray<SmallString, 7> const elseAbstractions = {
         "above",
         "add",
         "avg",
-        "car2pol",
         "nop~",
         "sysrt.in",
         "sysrt.out",
@@ -235,7 +272,7 @@ class HeavyCompatibleObjects {
         // "sendmidi",
     };
 
-    static inline StringArray const pdAbstractions = {
+    static inline StackArray<SmallString, 5> const pdAbstractions = {
         "complex-mod~",
         "hilbert~",
         "rev1~",
@@ -243,34 +280,34 @@ class HeavyCompatibleObjects {
         "rev3~",
     };
 
-    static inline StringArray const extra = {
+    static inline StackArray<SmallString, 6> const extra = {
         "comment",
         "floatbox",
         "symbolbox",
         "msg",
         "message",
         "invalid",
-        "text",
     };
 
-    static StringArray initialiseCompatibleObjects()
+    static HeapArray<SmallString> initialiseCompatibleObjects()
     {
-        StringArray allObjects;
-        allObjects.addArray(heavyObjects);
-        allObjects.addArray(heavyAbstractions);
-        allObjects.addArray(elseObjects);
-        allObjects.addArray(elseAbstractions);
-        allObjects.addArray(pdAbstractions);
-        allObjects.addArray(extra);
+        HeapArray<SmallString> allObjects;
+        allObjects.add_array(heavyObjects);
+        allObjects.add_array(heavyAbstractions);
+        allObjects.add_array(cycloneObjects);
+        allObjects.add_array(otherObjects);
+        allObjects.add_array(elseAbstractions);
+        allObjects.add_array(pdAbstractions);
+        allObjects.add_array(extra);
 
         return allObjects;
     }
 
-    static inline StringArray allCompatibleObjects = initialiseCompatibleObjects();
+    static inline HeapArray<SmallString> allCompatibleObjects = initialiseCompatibleObjects();
 
 public:
-    static bool isCompatible(String const& type)
+    static bool isCompatible(SmallString const& type)
     {
-        return allCompatibleObjects.contains(type.upToFirstOccurrenceOf(" ", false, false));
+        return allCompatibleObjects.contains(type.upToFirstOccurrenceOf(" "));
     }
 };

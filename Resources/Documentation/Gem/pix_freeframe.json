@@ -1,0 +1,64 @@
+{
+  "title": [
+    "pix_freeframe"
+  ],
+  "description": "run a FreeFrame effect",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        },
+        {
+          "type": "anything",
+          "description": "<name> <value>: set a parameter by name"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "value of parameter $nth, of the type the plugin expects"
+        }
+      ],
+      "repeat": true
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "the plugin to load",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "open",
+      "description": "load another plugin"
+    },
+    {
+      "type": "load <symbol>",
+      "description": "load another plugin"
+    }
+  ],
+  "body": ""
+}

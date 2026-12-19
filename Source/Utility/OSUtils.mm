@@ -15,32 +15,57 @@
 #include <raw_keyboard_input/raw_keyboard_input.mm>
 
 
-@interface NSView (FrameViewMethodSwizzling)
-- (NSPoint)FrameView__closeButtonOrigin;
-- (CGFloat)FrameView__titlebarHeight;
-@end
+static char insetTitlebarKey;
+static IMP originalCloseButtonOrigin = nullptr;
+static IMP originalTitlebarHeight = nullptr;
 
-@implementation NSView (FrameViewMethodSwizzling)
+static bool usesInsetTitlebar(NSView* frameView)
+{
+    NSWindow* window = frameView.window;
+    if (!window || (window.styleMask & NSWindowStyleMaskFullScreen) || window.level == NSPopUpMenuWindowLevel)
+        return false;
 
-- (NSPoint)FrameView__closeButtonOrigin {
-    auto* win = static_cast<NSWindow*>(self.window);
-    auto isFullscreen = win.styleMask & NSWindowStyleMaskFullScreen;
-    auto isPopup = win.level == NSPopUpMenuWindowLevel;
-    auto isInset = win.titleVisibility == NSWindowTitleVisible;
-    if(isPopup || isFullscreen || isInset)
-        return [self FrameView__closeButtonOrigin];
-    return {15, self.bounds.size.height - 28};
+    return [objc_getAssociatedObject(window, &insetTitlebarKey) boolValue];
 }
-- (CGFloat)FrameView__titlebarHeight {
-    auto* win = static_cast<NSWindow*>(self.window);
-    auto isFullscreen = win.styleMask & NSWindowStyleMaskFullScreen;
-    auto isPopup = win.level == NSPopUpMenuWindowLevel;
-    auto isInset = win.titleVisibility == NSWindowTitleVisible;
-    if(isPopup || isFullscreen || isInset)
-        return [self FrameView__titlebarHeight];
-    return 34;
+
+static NSPoint insetCloseButtonOrigin(NSView* frameView, SEL selector)
+{
+    if (usesInsetTitlebar(frameView))
+        return { 15, frameView.bounds.size.height - 26 };
+
+    return reinterpret_cast<NSPoint (*)(id, SEL)>(originalCloseButtonOrigin)(frameView, selector);
 }
-@end
+
+static CGFloat insetTitlebarHeight(NSView* frameView, SEL selector)
+{
+    if (usesInsetTitlebar(frameView))
+        return 34;
+
+    return reinterpret_cast<CGFloat (*)(id, SEL)>(originalTitlebarHeight)(frameView, selector);
+}
+
+// These are private AppKit methods: if one is gone or its signature changed, keep the native layout
+static IMP replaceFrameViewMethod(Class frameViewClass, SEL selector, char const* expectedReturnType, IMP replacement)
+{
+    Method method = class_getInstanceMethod(frameViewClass, selector);
+    if (!method || method_getNumberOfArguments(method) != 2)
+        return nullptr;
+
+    char* returnType = method_copyReturnType(method);
+    bool const matches = strcmp(returnType, expectedReturnType) == 0;
+    free(returnType);
+
+    return matches ? method_setImplementation(method, replacement) : nullptr;
+}
+
+// Installed once and never swapped back; the per-window flag decides which windows get the inset layout
+static void installInsetTitlebarOverrides(Class frameViewClass)
+{
+    if (!originalCloseButtonOrigin)
+        originalCloseButtonOrigin = replaceFrameViewMethod(frameViewClass, @selector(_closeButtonOrigin), @encode(NSPoint), reinterpret_cast<IMP>(insetCloseButtonOrigin));
+    if (!originalTitlebarHeight)
+        originalTitlebarHeight = replaceFrameViewMethod(frameViewClass, @selector(_titlebarHeight), @encode(CGFloat), reinterpret_cast<IMP>(insetTitlebarHeight));
+}
 
 int getStyleMask(bool nativeTitlebar) {
     
@@ -57,8 +82,8 @@ int getStyleMask(bool nativeTitlebar) {
     return style;
 }
 
-void OSUtils::setWindowMovable(void* nativeHandle, bool canMove) {
-    auto* view = static_cast<NSView*>(nativeHandle);
+void OSUtils::setWindowMovable(juce::ComponentPeer* peer, bool canMove) {
+    auto* view = static_cast<NSView*>(peer->getNativeHandle());
     
     if(!view) return;
     
@@ -69,54 +94,19 @@ void OSUtils::setWindowMovable(void* nativeHandle, bool canMove) {
     }
 }
 
-void OSUtils::enableInsetTitlebarButtons(void* nativeHandle, bool enable) {
-    auto* view = static_cast<NSView*>(nativeHandle);
-    if(!view) return;
-    
-    NSWindow* window = view.window;
-    if(!window) return;
-    
-    // Swaps out the implementation of one Obj-c instance method with another
-    auto swizzleMethods = [](Class aClass, SEL orgMethod, SEL posedMethod) {
-        @try {
-            Method original = nil;
-            Method posed = nil;
+@interface NSWindow (Private)
+- (void)_tileTitlebarAndRedisplay:(BOOL)redisplay;
+@end
 
-            original = class_getInstanceMethod(aClass, orgMethod);
-            posed = class_getInstanceMethod(aClass, posedMethod);
-            
-            if (!original || !posed) return;
+void OSUtils::enableInsetTitlebarButtons(juce::ComponentPeer* peer, bool enable) {
+    NSWindow* window = static_cast<NSView*>(peer->getNativeHandle()).window;
 
-            method_exchangeImplementations(original, posed);
-        } @catch (NSException * _exn) {
-        }
-    };
-    
-    Class frameViewClass = [[[window contentView] superview] class];
-    if(frameViewClass != nil) {
-        auto oldOriginMethod = enable ? @selector(_closeButtonOrigin) : @selector(FrameView__closeButtonOrigin);
-        auto newOriginMethod = enable ? @selector(FrameView__closeButtonOrigin) : @selector(_closeButtonOrigin);
-        
-        static IMP our_closeButtonOrigin = class_getMethodImplementation([NSView class], newOriginMethod);
-        IMP _closeButtonOrigin = class_getMethodImplementation(frameViewClass, oldOriginMethod);
-        if (_closeButtonOrigin && _closeButtonOrigin != our_closeButtonOrigin) {
-            swizzleMethods(frameViewClass,
-                           oldOriginMethod,
-                           newOriginMethod);
-        }
-        
-        auto oldTitlebarHeightMethod = enable ? @selector(_titlebarHeight) : @selector(FrameView__titlebarHeight);
-        auto newTitlebarHeightMethod = enable ? @selector(FrameView__titlebarHeight) : @selector(_titlebarHeight);
-        
-        static IMP our_titlebarHeight = class_getMethodImplementation([NSView class], newTitlebarHeightMethod);
-        IMP _titlebarHeight = class_getMethodImplementation([view class], oldTitlebarHeightMethod);
-        if (_titlebarHeight && _titlebarHeight != our_titlebarHeight) {
-            swizzleMethods(frameViewClass,
-                           oldTitlebarHeightMethod,
-                           newTitlebarHeightMethod);
-        }
-    }
-    
+    // Changing the style mask would break fullscreen: call this again once it has ended
+    if (!window || (window.styleMask & NSWindowStyleMaskFullScreen))
+        return;
+
+    objc_setAssociatedObject(window, &insetTitlebarKey, @(enable), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
     if(enable) {
         window.titlebarAppearsTransparent = true;
         window.titleVisibility = NSWindowTitleHidden;
@@ -130,19 +120,48 @@ void OSUtils::enableInsetTitlebarButtons(void* nativeHandle, bool enable) {
     
     // Non-opaque window with a dropshadow has a negative impact on rendering performance
     window.opaque = TRUE;
+
+    // Fixes shadow rendering bug by ensuring there is always something visible to draw a shadow behind
+    window.backgroundColor = [NSColor windowBackgroundColor];
     
+    // Only after the styleMask change: JUCE creates the window borderless, without these methods
     NSView* frameView = window.contentView.superview;
+    installInsetTitlebarOverrides([frameView class]);
+
     if ([frameView respondsToSelector:@selector(_tileTitlebarAndRedisplay:)]) {
-      [frameView _tileTitlebarAndRedisplay:NO];
+      [(id)frameView _tileTitlebarAndRedisplay:NO];
     }
     
     [window update];
 }
 
-void OSUtils::hideTitlebarButtons(void* view, bool hideMinimiseButton, bool hideMaximiseButton, bool hideCloseButton)
+static char fullScreenObserverKey;
+
+void OSUtils::onFullScreenChange(juce::ComponentPeer* peer, std::function<void()> callback)
 {
-    auto* nsView = (NSView*)view;
-    NSWindow* nsWindow = [nsView window];
+    NSWindow* window = static_cast<NSView*>(peer->getNativeHandle()).window;
+    if (!window || objc_getAssociatedObject(window, &fullScreenObserverKey))
+        return;
+
+    objc_setAssociatedObject(window, &fullScreenObserverKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+    // Runs after JUCE's own windowDidExitFullScreen:, which resets the style mask
+    auto* center = [NSNotificationCenter defaultCenter];
+    void (^notify)(NSNotification*) = ^(NSNotification*) { callback(); };
+    id didEnter = [center addObserverForName:NSWindowDidEnterFullScreenNotification object:window queue:nil usingBlock:notify];
+    id didExit = [center addObserverForName:NSWindowDidExitFullScreenNotification object:window queue:nil usingBlock:notify];
+    __block id willClose = [center addObserverForName:NSWindowWillCloseNotification object:window queue:nil usingBlock:^(NSNotification*) {
+        for (id observer in @[didEnter, didExit, willClose])
+            [center removeObserver:observer];
+    }];
+}
+
+void OSUtils::hideTitlebarButtons(juce::ComponentPeer* peer, bool hideMinimiseButton, bool hideMaximiseButton, bool hideCloseButton)
+{
+    auto* view = static_cast<NSView*>(peer->getNativeHandle());
+    if(!view) return;
+    
+    NSWindow* nsWindow = [view window];
     NSButton *minimizeButton = [nsWindow standardWindowButton:NSWindowMiniaturizeButton];
     NSButton *maximizeButton = [nsWindow standardWindowButton:NSWindowZoomButton];
     NSButton *closeButton = [nsWindow standardWindowButton:NSWindowCloseButton];
@@ -168,52 +187,25 @@ OSUtils::KeyboardLayout OSUtils::getKeyboardLayout()
     return QWERTY;
 }
 
-@interface ScrollEventObserver : NSObject
-- (instancetype)initWithScrollingFlag:(bool*)scrollingFlag;
-@end
-
-@implementation ScrollEventObserver {
-    bool* isScrollingFlag;
-}
-
-- (instancetype)initWithScrollingFlag:(bool*)scrollingFlag {
-    self = [super init];
-    if (self) {
-        isScrollingFlag = scrollingFlag;
-    }
-    return self;
-}
-
-
-- (void)scrollEventOccurred:(NSEvent*)event {
-    if (event.phase == NSEventPhaseBegan) {
-        *isScrollingFlag = true;
-    } else if (event.phase == NSEventPhaseEnded || event.phase == NSEventPhaseCancelled) {
-        *isScrollingFlag = false;
-    }
-}
-
-@end
-
-
+// ObjC class names are shared by the whole process, so plugdata's binaries (standalone, VST3, AU...)
+// can't declare classes statically: hosts may load several of them at once.
 OSUtils::ScrollTracker::ScrollTracker()
 {
-    // Create the ScrollEventObserver instance
-    observer = [[ScrollEventObserver alloc] initWithScrollingFlag:&scrolling];
-    
-    NSEventMask scrollEventMask = NSEventMaskScrollWheel;
-            [NSEvent addLocalMonitorForEventsMatchingMask:scrollEventMask handler:^NSEvent* (NSEvent* event) {
-                [(ScrollEventObserver*)observer scrollEventOccurred:event];
-                return event;
-            }];
+    bool* gesturingFlag = &gesturing;
+    observer = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel | NSEventMaskMagnify | NSEventMaskLeftMouseDown handler:^NSEvent* (NSEvent* event) {
+        // A click also ends the gesture, in case its end event went to another window
+        if (event.type == NSEventTypeLeftMouseDown || event.phase == NSEventPhaseEnded || event.phase == NSEventPhaseCancelled) {
+            *gesturingFlag = false;
+        } else if (event.phase == NSEventPhaseBegan) {
+            *gesturingFlag = true;
+        }
+        return event;
+    }];
 }
 
 OSUtils::ScrollTracker::~ScrollTracker()
 {
-    // Remove the observer when no longer needed
-    auto* ob = static_cast<ScrollEventObserver*>(observer);
-    [[NSNotificationCenter defaultCenter] removeObserver:ob];
-    [ob dealloc];
+    [NSEvent removeMonitor:static_cast<id>(observer)];
 }
 
 float OSUtils::MTLGetPixelScale(void* view) {
@@ -233,16 +225,55 @@ float OSUtils::MTLGetPixelScale(void* view) {
         return scale;
 }
 
+static NSView* passThroughHitTest(id, SEL, NSPoint)
+{
+    return nil;
+}
+
+// An NSView that lets mouse events through, registered under a random name (see ScrollTracker)
+static Class getPassThroughViewClass()
+{
+    static Class viewClass = [] {
+        auto const name = "plugdata_MTLView_" + juce::String::toHexString(juce::Random().nextInt64());
+        Class cls = objc_allocateClassPair([NSView class], name.toRawUTF8(), 0);
+        auto* hitTest = class_getInstanceMethod([NSView class], @selector(hitTest:));
+        class_addMethod(cls, @selector(hitTest:), (IMP)passThroughHitTest, method_getTypeEncoding(hitTest));
+        objc_registerClassPair(cls);
+        return cls;
+    }();
+    return viewClass;
+}
+
 void* OSUtils::MTLCreateView(void* parent, int x, int y, int width, int height)
 {
-    // Create child view
-    NSView *childView = [[NSView alloc] initWithFrame:NSMakeRect(x, y, width, height)];
+    NSView *childView = [[getPassThroughViewClass() alloc] initWithFrame:NSMakeRect(x, y, width, height)];
+
+    CAMetalLayer* metalLayer = [CAMetalLayer new];
+    metalLayer.device = MTLCreateSystemDefaultDevice();
+    metalLayer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+    metalLayer.framebufferOnly = NO;
+    metalLayer.presentsWithTransaction = NO;
+    if (@available(macOS 10.13, *)) {
+        metalLayer.displaySyncEnabled = YES;
+    }
+    childView.layer = metalLayer;
+    childView.wantsLayer = YES;
+
     auto* parentView = reinterpret_cast<NSView*>(parent);
-    
-    // Add child view as a subview of parent view
     [parentView addSubview:childView];
-    
+
+    // Now that the view is in a window, match the layer's point<->pixel scale to
+    // the backing scale so the drawable is presented at the correct on-screen size.
+    CGFloat const scale = childView.window ? childView.window.backingScaleFactor : 2.0;
+    metalLayer.contentsScale = scale;
+    metalLayer.drawableSize = CGSizeMake(width * scale, height * scale);
+
     return childView;
+}
+
+void* OSUtils::MTLGetLayer(void* view)
+{
+    return reinterpret_cast<NSView*>(view).layer;
 }
 
 void OSUtils::MTLDeleteView(void* view)
@@ -281,214 +312,17 @@ OSUtils::KeyboardLayout OSUtils::getKeyboardLayout()
     return QWERTY;
 }
 
-@interface ScrollEventObserver : NSObject
-- (instancetype)initWithComponentPeer:(juce::ComponentPeer*)peer scrollState:(bool*)scrollState;
-@end
-
-@implementation ScrollEventObserver {
-    juce::ComponentPeer* peer;
-    UIView<CALayerDelegate>* view;
-    juce::Point<float> lastPosition;
-    double lastScale;
-    bool* isScrolling;
-    bool* allowOneFingerScroll;
-    
-    // Inertia variables
-    juce::Point<float> velocity;
-    juce::Point<float> lastMousePosition;
-    int lastNumberOfTouches;
-    std::unique_ptr<juce::TimedCallback> inertiaTimer;
-}
-
-- (instancetype)initWithComponentPeer:(juce::ComponentPeer*)componentPeer scrollState:(bool*)scrollState allowsOneFingerScroll:(bool*)allowsOneFingerScroll {
-    self = [super init];
-    
-    peer = componentPeer;
-    view = (UIView<CALayerDelegate>*)peer->getNativeHandle();
-    isScrolling = scrollState;
-    allowOneFingerScroll = allowsOneFingerScroll;
-    lastScale = 1.0;
-    velocity = {0.0f, 0.0f};
-    lastMousePosition = {0.0f, 0.0f};
-    
-    inertiaTimer = std::make_unique<juce::TimedCallback>([self]() {
-        [self updateInertia];
-    });
-    
-    UIPinchGestureRecognizer* pinchGesture = [[UIPinchGestureRecognizer alloc] initWithTarget:self action:@selector(pinchEventOccurred:)];
-    [view addGestureRecognizer:pinchGesture];
-    
-    UILongPressGestureRecognizer* longPressGesture = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPressEventOccurred:)];
-    [view addGestureRecognizer:longPressGesture];
-    
-    UIPanGestureRecognizer* panGesture = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(scrollEventOccurred:)];
-    [panGesture setMaximumNumberOfTouches: 2];
-    [panGesture setMinimumNumberOfTouches: 1];
-    [view addGestureRecognizer:panGesture];
-    
-    UITapGestureRecognizer* tapGesture = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapEventOccurred:)];
-    [tapGesture setCancelsTouchesInView: NO]; // Don't interfere with other gestures
-    [view addGestureRecognizer:tapGesture];
-    return self;
-}
-
 extern "C"
 {
     void pd_error(const void *object, const char *fmt, ...);
 }
-
-- (void)longPressEventOccurred:(UILongPressGestureRecognizer*)gesture {
-    
-    juce::ModifierKeys::currentModifiers = juce::ModifierKeys::currentModifiers.withoutMouseButtons().withFlags (juce::ModifierKeys::rightButtonModifier);
-    
-    const auto eventPosition = [gesture locationOfTouch:0 inView:view];
-    auto pos = juce::Point<float>(eventPosition.x, eventPosition.y);
-    const auto time = (juce::Time::currentTimeMillis() - juce::Time::getMillisecondCounter()) + (juce::int64) ([[NSProcessInfo processInfo] systemUptime] * 1000.0);
-    
-    peer->handleMouseEvent(juce::MouseInputSource::InputSourceType::touch, pos, juce::ModifierKeys::currentModifiers,
-                           juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, time, {}, 0);
-}
-
-- (void)pinchEventOccurred:(UIPinchGestureRecognizer*)gesture {
-    
-    if(gesture.numberOfTouches != 2) return;
-    
-    const auto time = (juce::Time::currentTimeMillis() - juce::Time::getMillisecondCounter())
-    + (juce::int64) ([[NSProcessInfo processInfo] systemUptime] * 1000.0);
-    
-    if(gesture.state == UIGestureRecognizerStateBegan || gesture.state == UIGestureRecognizerStateEnded)
-    {
-        lastScale = 1.0;
-        return;
-    }
-    
-    const auto point1 = [gesture locationOfTouch:0 inView:nil];
-    const auto point2 = [gesture locationOfTouch:1 inView:nil];
-    const auto pinchCenter = juce::Point<float>((point1.x + point2.x) / 2.0f, (point1.y + point2.y) / 2.0f);
-    
-    peer->handleMagnifyGesture (juce::MouseInputSource::InputSourceType::touch, pinchCenter, time, (gesture.scale - lastScale) + 1.0, 0);
-    lastScale = gesture.scale;
-}
-
-- (void)scrollEventOccurred:(UIPanGestureRecognizer*)gesture {
-    
-    if(gesture.numberOfTouches == 1 && !*allowOneFingerScroll)
-    {
-        [gesture setCancelsTouchesInView: false];
-        inertiaTimer->stopTimer();
-        return;
-    }
-        
-    const auto offset = [gesture translationInView: view];
-    const auto scale = 1.0f / 256.0f;
-    
-    if(gesture.state == UIGestureRecognizerStateBegan)
-    {
-        *isScrolling = true;
-        lastPosition = {0.0f, 0.0f};
-        velocity = {0.0f, 0.0f};
-        inertiaTimer->stopTimer();
-        [gesture setCancelsTouchesInView: true];
-        return;
-    }
-    
-    if(gesture.state == UIGestureRecognizerStateEnded)
-    {
-        *isScrolling = false;
-        
-        // Get velocity and start inertia
-        CGPoint gestureVelocity = [gesture velocityInView: view];
-        velocity = {(float)gestureVelocity.x, (float)gestureVelocity.y};
-        
-        const float minVelocity = 100.0f;
-        if (lastNumberOfTouches == 1 && *allowOneFingerScroll && (std::abs(velocity.x) > minVelocity || std::abs(velocity.y) > minVelocity))
-        {
-            inertiaTimer->startTimerHz(60); // 60 FPS
-        }
-        
-        *allowOneFingerScroll = false;
-        lastPosition = {0.0f, 0.0f};
-        [gesture setCancelsTouchesInView: false];
-        return;
-    }
-    
-    juce::MouseWheelDetails details;
-    details.deltaX = scale * (float) (offset.x - lastPosition.x);
-    details.deltaY = scale * (float) (offset.y - lastPosition.y);
-    details.isReversed = false;
-    details.isSmooth = true;
-    details.isInertial = false;
-    
-    lastPosition = juce::Point<float>(offset.x, offset.y);
-    lastNumberOfTouches = gesture.numberOfTouches;
-    
-    const auto eventMousePosition = [gesture locationInView: view];
-    const auto reconstructedMousePosition = juce::Point<float>(eventMousePosition.x, eventMousePosition.y) - juce::Point<float>(offset.x, offset.y);
-    lastMousePosition = reconstructedMousePosition;
-    
-    const auto time = (juce::Time::currentTimeMillis() - juce::Time::getMillisecondCounter())
-    + (juce::int64) ([[NSProcessInfo processInfo] systemUptime] * 1000.0);
-        
-    peer->handleMouseWheel(juce::MouseInputSource::InputSourceType::touch, reconstructedMousePosition, time, details);
-}
-
-- (void)tapEventOccurred:(UITapGestureRecognizer*)gesture {
-    // Cancel any ongoing inertia scrolling
-    inertiaTimer->stopTimer();
-    velocity = {0.0f, 0.0f};
-    *allowOneFingerScroll = false;
-}
-
-- (void)updateInertia
-{
-    const float decelerationRate = 0.95f;
-    const float scale = 1.0f / 256.0f;
-    const float dt = 1.0f / 60.0f; // Frame time at 60 FPS
-    
-    velocity.x *= decelerationRate;
-    velocity.y *= decelerationRate;
-    
-    const float minVelocity = 10.0f;
-    if (std::abs(velocity.x) < minVelocity && std::abs(velocity.y) < minVelocity)
-    {
-        inertiaTimer->stopTimer();
-        return;
-    }
-    
-    juce::MouseWheelDetails details;
-    details.deltaX = scale * velocity.x * dt;
-    details.deltaY = scale * velocity.y * dt;
-    details.isReversed = false;
-    details.isSmooth = true;
-    details.isInertial = true;
-    
-    const auto time = (juce::Time::currentTimeMillis() - juce::Time::getMillisecondCounter())
-    + (juce::int64) ([[NSProcessInfo processInfo] systemUptime] * 1000.0);
-
-    peer->handleMouseWheel(juce::MouseInputSource::InputSourceType::touch, lastMousePosition, time, details);
-}
-@end
-
-OSUtils::ScrollTracker::ScrollTracker(juce::ComponentPeer* peer)
-{
-    // Create the ScrollEventObserver instance
-    observer = [[ScrollEventObserver alloc] initWithComponentPeer:peer scrollState: &scrolling allowsOneFingerScroll: &allowOneFingerScroll];
-}
-
-OSUtils::ScrollTracker::~ScrollTracker()
-{
-    auto* ob = static_cast<ScrollEventObserver*>(observer);
-    [[NSNotificationCenter defaultCenter] removeObserver:ob];
-    [ob dealloc];
-}
-
 
 juce::BorderSize<int> OSUtils::getSafeAreaInsets()
 {    
     UIWindow* window = [[UIApplication sharedApplication] keyWindow];
     if (@available(iOS 11.0, *)) {
         UIEdgeInsets insets = window.safeAreaInsets;
-        return juce::BorderSize<int>(insets.top + (isIPad() ? 26 : 0), insets.left, insets.bottom  - std::max<int>(0, insets.bottom - (isIPad() ? 20 : 0)), insets.right);
+        return juce::BorderSize<int>(insets.top + (isIPad() ? 18 : 0), insets.left, insets.bottom  - std::max<int>(0, insets.bottom - (isIPad() ? 20 : 0)), insets.right);
     }
     
     // Fallback for older iOS versions or devices without safeAreaInsets
@@ -500,353 +334,157 @@ bool OSUtils::isIPad()
     return [UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad;
 }
 
-void OSUtils::showMobileChoiceMenu(juce::ComponentPeer* peer, juce::StringArray options, std::function<void(int)> callback)
+// Files the user picked outside our container (iCloud Drive, other apps) can't even be stat'ed without this.
+// Access stays on for the rest of the session: Pd opens the patch, its abstractions and later saves by path.
+void OSUtils::startAccessingSecurityScopedURL(juce::URL const& url)
 {
-    auto* view = (UIView*) peer->getNativeHandle();
-    if (view == nil)
+    static NSMutableDictionary<NSString*, NSURL*>* accessedURLs = [[NSMutableDictionary alloc] init];
+
+    auto const bookmark = url.getBookmarkData();
+    if (bookmark.isEmpty())
         return;
 
-    // Find the parent view controller
+    juce::MemoryOutputStream decoded;
+    if (!juce::Base64::convertFromBase64(decoded, bookmark))
+        return;
+
+    BOOL isStale = NO;
+    NSURL* resolved = [NSURL URLByResolvingBookmarkData:[NSData dataWithBytes:decoded.getData() length:decoded.getDataSize()]
+                                                options:0
+                                          relativeToURL:nil
+                                    bookmarkDataIsStale:&isStale
+                                                  error:nil];
+    if (!resolved || accessedURLs[resolved.path])
+        return;
+
+    if ([resolved startAccessingSecurityScopedResource])
+        accessedURLs[resolved.path] = resolved;
+}
+
+void OSUtils::showiOSNativeMenu(juce::ComponentPeer* peer, juce::String const& title, SmallArray<TouchPopupMenuItem> const& items, SmallArray<SmallArray<TouchPopupMenuItem>> const& sub, juce::Point<int> screenPosition)
+{
+    static std::function<void(UIViewController*, UIView*, juce::ComponentPeer*, NSString*, SmallArray<TouchPopupMenuItem>, SmallArray<SmallArray<TouchPopupMenuItem>>, juce::Point<int>)> presentMenu;
+    
+    presentMenu = [](UIViewController* viewController, UIView* view, juce::ComponentPeer* peer,
+                                                 NSString* title,
+                                                 SmallArray<TouchPopupMenuItem> items,
+                                                 SmallArray<SmallArray<TouchPopupMenuItem>> subMenus, juce::Point<int> pos)
+     {
+         UIAlertController* alertController = [UIAlertController alertControllerWithTitle:title
+                                                                                  message:nil
+                                                                           preferredStyle:UIAlertControllerStyleActionSheet];
+         for (auto item : items)
+         {
+             auto* nsTitle = (NSString* _Nonnull)[NSString stringWithUTF8String:item.title.toUTF8()];
+
+             if (item.subMenuIndex >= 0)
+             {
+                 auto subItems = subMenus[item.subMenuIndex];
+                 UIAlertAction* action = [UIAlertAction actionWithTitle:nsTitle
+                                                                  style:UIAlertActionStyleDefault
+                                                                handler:^(UIAlertAction*) {
+                     presentMenu(viewController, view, peer, nsTitle, subItems, subMenus, pos);
+                 }];
+                 action.enabled = item.active;
+                 [action setValue:[nsTitle stringByAppendingString:@"  ›"] forKey:@"title"];
+                 [alertController addAction:action];
+             }
+             else
+             {
+                 UIAlertAction* action = [UIAlertAction actionWithTitle:nsTitle
+                                                                  style:UIAlertActionStyleDefault
+                                                                handler:^(UIAlertAction*) {
+                     if (item.callback)
+                         item.callback();
+                 }];
+                 action.enabled = item.active;
+                 [alertController addAction:action];
+             }
+         }
+         UIAlertAction* cancelAction = [UIAlertAction actionWithTitle:@"Cancel"
+                                                                style:UIAlertActionStyleCancel
+                                                              handler:nil];
+         [alertController addAction:cancelAction];
+
+         if (OSUtils::isIPad())
+         {
+             alertController.preferredContentSize = view.frame.size;
+             if (auto* popoverController = alertController.popoverPresentationController)
+             {
+                 popoverController.sourceView = view;
+                 popoverController.sourceRect = CGRectMake(pos.x, pos.y + 5.f, 20.0f, 5.0f);
+                 popoverController.canOverlapSourceViewRect = YES;
+             }
+         }
+
+         [viewController presentViewController:alertController animated:YES completion:nil];
+     };
+    
+    auto* view = (UIView<CALayerDelegate>*)peer->getNativeHandle();
     UIViewController* viewController = nil;
     UIResponder* responder = view;
-    while (responder != nil)
-    {
-        if ([responder isKindOfClass:[UIViewController class]])
-        {
-            viewController = (UIViewController*) responder;
-            break;
-        }
-        responder = [responder nextResponder];
-    }
-
-    if (viewController == nil)
-        return;
-
-    UIAlertController* alertController =
-        [UIAlertController alertControllerWithTitle:nil
-                                            message:nil
-                                     preferredStyle:UIAlertControllerStyleActionSheet];
-
-    // Add option actions
-    for (int i = 0; i < options.size(); ++i)
-    {
-        NSString* option = [[NSString alloc] initWithUTF8String:options[i].toRawUTF8()];
-        UIAlertAction* action = [UIAlertAction actionWithTitle:option
-                                     style:UIAlertActionStyleDefault
-                                   handler:^(UIAlertAction*)
-                                   {
-                                        callback(i);
-                                   }];
-
-        [alertController addAction:action];
-    }
-
-    // Cancel button
-    UIAlertAction* cancel = [UIAlertAction actionWithTitle:@"Cancel"
-                                 style:UIAlertActionStyleCancel
-                               handler:^(UIAlertAction*)
-                               {
-                                    callback(-1);
-                               }];
-
-    [alertController addAction:cancel];
-
-    if (isIPad())
-    {
-        alertController.preferredContentSize = view.frame.size;
-
-        if (auto* popoverController = alertController.popoverPresentationController)
-        {
-            popoverController.sourceView = view;
-            popoverController.sourceRect = CGRectMake (35.0f, 1.0f, 50.0f, 50.0f);
-            popoverController.canOverlapSourceViewRect = YES;
-        }
-    }
-
-
-    // Present the alert controller using the found view controller
-    [viewController presentViewController:alertController animated:YES completion:nil];
-}
-
-void OSUtils::showMobileMainMenu(juce::ComponentPeer* peer, std::function<void(int)> callback)
-{
-    auto* view = (UIView<CALayerDelegate>*)peer->getNativeHandle();
-    
-    // Find the parent view controller
-    UIViewController *viewController = nil;
-    UIResponder *responder = view;
     while (responder) {
         if ([responder isKindOfClass:[UIViewController class]]) {
-            viewController = (UIViewController *)responder;
+            viewController = (UIViewController*)responder;
             break;
         }
         responder = [responder nextResponder];
     }
 
-    if (viewController) {
-        // Create an alert controller
-        UIAlertController *alertController = [UIAlertController alertControllerWithTitle:@"Main Menu"
-                                                                             message:nil
-                                                                      preferredStyle:UIAlertControllerStyleActionSheet];
-        
-        UIAlertAction *themeAction = [UIAlertAction actionWithTitle:@"Select Theme..."
-                                                              style:UIAlertActionStyleDefault
-                                                            handler:^(UIAlertAction * _Nonnull action) {
-            // Create a second UIAlertController for the submenu
-            UIAlertController *submenu = [UIAlertController alertControllerWithTitle:@"Themes"
-                                                                             message:nil
-                                                                      preferredStyle:UIAlertControllerStyleActionSheet];
-            
-            // Add actions for the submenu
-            UIAlertAction *subAction1 = [UIAlertAction actionWithTitle:@"First Theme (Light)"
-                                                                 style:UIAlertActionStyleDefault
-                                                               handler:^(UIAlertAction * _Nonnull action) {
-                callback(8);
-            }];
-            
-            UIAlertAction *subAction2 = [UIAlertAction actionWithTitle:@"Second Theme (dark)"
-                                                                 style:UIAlertActionStyleDefault
-                                                               handler:^(UIAlertAction * _Nonnull action) {
-                callback(9);
-            }];
-            
-            UIAlertAction *cancelAction = [UIAlertAction actionWithTitle:@"Cancel"
-                                                                   style:UIAlertActionStyleCancel
-                                                                 handler:^(UIAlertAction * _Nonnull action) {
-                callback(-1);
-            }];
-            
-            if (isIPad())
-            {
-                
-                submenu.preferredContentSize = view.frame.size;
-                
-                if (auto* popoverController = submenu.popoverPresentationController)
-                {
-                    popoverController.sourceView = view;
-                    popoverController.sourceRect = CGRectMake (35.0f, 1.0f, 50.0f, 50.0f);
-                    popoverController.canOverlapSourceViewRect = YES;
-                }
-            }
-            
-            [submenu addAction:subAction1];
-            [submenu addAction:subAction2];
-            [submenu addAction:cancelAction];
-            
-            
-            // Present the submenu
-            [viewController presentViewController:submenu animated:YES completion:nil];
-        }];
-
-        
-        UIAlertAction *newPatchAction = [UIAlertAction actionWithTitle:@"New Patch"
-                                                              style:UIAlertActionStyleDefault
-                                                            handler:^(UIAlertAction * _Nonnull action) {
-            callback(1);
-                                                            }];
-        UIAlertAction *openPatchAction = [UIAlertAction actionWithTitle:@"Open Patch"
-                                              style:UIAlertActionStyleDefault
-                                            handler:^(UIAlertAction * _Nonnull action) {
-            callback(2);
-                                            }];
-        
-        UIAlertAction *openPatchFolderAction = [UIAlertAction actionWithTitle:@"Open Folder"
-                                              style:UIAlertActionStyleDefault
-                                            handler:^(UIAlertAction * _Nonnull action) {
-            callback(3);
-                                            }];
-        
-        UIAlertAction *savePatchAction = [UIAlertAction actionWithTitle:@"Save Patch"
-                                                              style:UIAlertActionStyleDefault
-                                                            handler:^(UIAlertAction * _Nonnull action) {
-            callback(4);
-                                                            }];
-        
-        UIAlertAction *savePatchAsAction = [UIAlertAction actionWithTitle:@"Save Patch As"
-                                                              style:UIAlertActionStyleDefault
-                                                            handler:^(UIAlertAction * _Nonnull action) {
-            callback(5);
-                                                            }];
-        UIAlertAction *settingsAction = [UIAlertAction actionWithTitle:@"Settings"
-                                                              style:UIAlertActionStyleDefault
-                                                            handler:^(UIAlertAction * _Nonnull action) {
-            callback(6);
-                                                            }];
-        UIAlertAction *aboutAction = [UIAlertAction actionWithTitle:@"About"
-                                                              style:UIAlertActionStyleDefault
-                                                            handler:^(UIAlertAction * _Nonnull action) {
-            callback(7);
-                                                            }];
-        
-        UIAlertAction *cancelAction = [UIAlertAction actionWithTitle:@"Cancel"
-                                                               style:UIAlertActionStyleCancel
-                                                             handler:^(UIAlertAction * _Nonnull action) {
-            callback(-1);
-                                                             }];
-
-        [alertController addAction:newPatchAction];
-        [alertController addAction:openPatchAction];
-        [alertController addAction:openPatchFolderAction];
-        [alertController addAction:savePatchAction];
-        [alertController addAction:savePatchAsAction];
-        [alertController addAction:themeAction];
-        [alertController addAction:settingsAction];
-        [alertController addAction:aboutAction];
-        [alertController addAction:cancelAction];
-        
-        if (isIPad())
-        {
-            alertController.preferredContentSize = view.frame.size;
-
-            if (auto* popoverController = alertController.popoverPresentationController)
-            {
-                popoverController.sourceView = view;
-                popoverController.sourceRect = CGRectMake (35.0f, 1.0f, 50.0f, 50.0f);
-                popoverController.canOverlapSourceViewRect = YES;
-            }
-        }
-
+    auto* nsTitle = (NSString* _Nonnull)[NSString stringWithUTF8String:title.toUTF8()];
     
-        // Present the alert controller using the found view controller
-        [viewController presentViewController:alertController animated:YES completion:nil];
-    }
-    else {
-        NSLog(@"Failed to find a UIViewController to present the UIAlertController.");
-    }
+    auto globalScale = juce::Desktop::getInstance().getGlobalScaleFactor();
+    if (viewController)
+        presentMenu(viewController, view, peer, nsTitle, items, sub, screenPosition * globalScale);
 }
 
-void OSUtils::showMobileCanvasMenu(juce::ComponentPeer* peer, std::function<void(int)> callback)
+static IMP originalSceneWillConnect = nullptr;
+static void (*openURLCallback)(juce::URL const&) = nullptr;
+
+static void openURLContexts(NSSet<UIOpenURLContext*>* contexts)
 {
-    auto* view = (UIView<CALayerDelegate>*)peer->getNativeHandle();
-    
-    // Find the parent view controller
-    UIViewController *viewController = nil;
-    UIResponder *responder = view;
-    while (responder) {
-        if ([responder isKindOfClass:[UIViewController class]]) {
-            viewController = (UIViewController *)responder;
-            break;
-        }
-        responder = [responder nextResponder];
-    }
-
-    if (viewController) {
-        // Create an alert controller
-        UIAlertController *alertController = [UIAlertController alertControllerWithTitle:@"Select an Option"
-                                                                             message:nil
-                                                                      preferredStyle:UIAlertControllerStyleActionSheet];
-    
-
-        UIAlertAction *cutAction = [UIAlertAction actionWithTitle:@"Cut"
-                                                              style:UIAlertActionStyleDefault
-                                                            handler:^(UIAlertAction * _Nonnull action) {
-            callback(1);
-                                                            }];
-        UIAlertAction *copyAction = [UIAlertAction actionWithTitle:@"Copy"
-                                              style:UIAlertActionStyleDefault
-                                            handler:^(UIAlertAction * _Nonnull action) {
-            callback(2);
-                                            }];
-        
-        UIAlertAction *pasteAction = [UIAlertAction actionWithTitle:@"Paste"
-                                                              style:UIAlertActionStyleDefault
-                                                            handler:^(UIAlertAction * _Nonnull action) {
-            callback(3);
-                                                            }];
-        
-        UIAlertAction *duplicateAction = [UIAlertAction actionWithTitle:@"Duplicate"
-                                              style:UIAlertActionStyleDefault
-                                            handler:^(UIAlertAction * _Nonnull action) {
-            callback(4);
-                                            }];
-        UIAlertAction *encapsulateAction = [UIAlertAction actionWithTitle:@"Encapsulate"
-                                              style:UIAlertActionStyleDefault
-                                            handler:^(UIAlertAction * _Nonnull action) {
-            callback(5);
-                                            }];
-        UIAlertAction *tidyConnectionAction = [UIAlertAction actionWithTitle:@"Tidy Connection"
-                                              style:UIAlertActionStyleDefault
-                                            handler:^(UIAlertAction * _Nonnull action) {
-            callback(6);
-                                            }];
-        
-        UIAlertAction *cancelAction = [UIAlertAction actionWithTitle:@"Cancel"
-                                                              style:UIAlertActionStyleCancel
-                                                            handler:^(UIAlertAction * _Nonnull action) {
-            callback(-1);
-                                                            }];
-
-        
-        if (isIPad())
-        {
-            alertController.preferredContentSize = view.frame.size;
-
-            if (auto* popoverController = alertController.popoverPresentationController)
-            {
-                auto peerBounds = peer->getBounds().toFloat();
-                
-                popoverController.sourceView = view;
-                popoverController.sourceRect = CGRectMake (peerBounds.getCentreX() - 10.0f, peerBounds.getBottom() - 120.0f, 20.0f, 5.0f);
-                popoverController.canOverlapSourceViewRect = YES;
-            }
-        }
-        
-        [alertController addAction:cutAction];
-        [alertController addAction:copyAction];
-        [alertController addAction:pasteAction];
-        [alertController addAction:duplicateAction];
-        [alertController addAction:encapsulateAction];
-        [alertController addAction:tidyConnectionAction];
-        [alertController addAction:cancelAction];
-        // Present the alert controller using the found view controller
-        [viewController presentViewController:alertController animated:YES completion:nil];
-    }
-    else {
-        NSLog(@"Failed to find a UIViewController to present the UIAlertController.");
-    }
-}
-
-// The method implementation that will be added to JuceAppStartupDelegate
-BOOL openURLImplementation(id self, SEL _cmd, UIApplication* app, NSURL* url, NSDictionary* options)
-{
-    if (url && url.isFileURL)
+    for (UIOpenURLContext* context in contexts)
     {
-        NSString *filePath = [url path];
-        juce::String juceFilePath = juce::String::fromUTF8([filePath UTF8String]);
+        NSURL* url = context.URL;
+        if (!url.isFileURL)
+            continue;
+
         [url startAccessingSecurityScopedResource];
-        
-        if (juce::JUCEApplicationBase::getInstance())
-        {
-            juce::MessageManager::callAsync([juceFilePath]()
-            {
-                if (auto* app = juce::JUCEApplicationBase::getInstance())
-                {
-                    app->anotherInstanceStarted(juceFilePath.quoted());
-                }
-            });
-        }
-        
-        return YES;
+
+        // The bookmark lets us access the file again after a restart, when it's opened from the recents
+        juce::URL fileURL(juce::File(juce::String::fromUTF8(url.path.UTF8String)));
+        if (NSData* bookmark = [url bookmarkDataWithOptions:0 includingResourceValuesForKeys:nil relativeToURL:nil error:nil])
+            fileURL.setBookmarkData(juce::Base64::toBase64(bookmark.bytes, bookmark.length));
+
+        juce::MessageManager::callAsync([fileURL] { openURLCallback(fileURL); });
     }
-    
-    return NO;
 }
 
-// Function to add the method to the existing delegate class
-bool OSUtils::addOpenURLMethodToDelegate()
+// Called when a file is opened while the app is running
+static void sceneOpenURLContexts(id self, SEL selector, UIScene* scene, NSSet<UIOpenURLContext*>* contexts)
 {
-    Class delegateClass = objc_getClass("JuceAppStartupDelegate");
-    if (delegateClass)
-    {
-        // Add the openURL:options: method
-        SEL selector = @selector(application:openURL:options:);
-        const char* types = "B@:@@@"; // Returns BOOL, takes id, SEL, UIApplication*, NSURL*, NSDictionary*
-        
-        class_addMethod(delegateClass, selector, (IMP)openURLImplementation, types);
-        return true;
-    }
-    
-    return false;
+    openURLContexts(contexts);
+}
+
+// When opening a file launches the app, the file is only passed in here
+static void sceneWillConnect(id self, SEL selector, UIScene* scene, UISceneSession* session, UISceneConnectionOptions* options)
+{
+    reinterpret_cast<void (*)(id, SEL, UIScene*, UISceneSession*, UISceneConnectionOptions*)>(originalSceneWillConnect)(self, selector, scene, session, options);
+    openURLContexts(options.URLContexts);
+}
+
+// Adds file opening to JUCE's scene delegate, which doesn't support it
+bool OSUtils::addOpenURLMethodToDelegate(void (*callback)(juce::URL const&))
+{
+    openURLCallback = callback;
+
+    Class delegateClass = objc_getClass("JuceAppSceneDelegate");
+    Method willConnect = class_getInstanceMethod(delegateClass, @selector(scene:willConnectToSession:options:));
+    if (!willConnect)
+        return false;
+
+    originalSceneWillConnect = method_setImplementation(willConnect, (IMP)sceneWillConnect);
+    return class_addMethod(delegateClass, @selector(scene:openURLContexts:), (IMP)sceneOpenURLContexts, "v@:@@");
 }
 
 @interface NVGMetalView : UIView
@@ -904,6 +542,11 @@ void* OSUtils::MTLCreateView(void* parent, int x, int y, int width, int height)
     [parentView addSubview:childView];
 
     return childView;
+}
+
+void* OSUtils::MTLGetLayer(void* view)
+{
+    return reinterpret_cast<UIView*>(view).layer;
 }
 
 void OSUtils::MTLDeleteView(void* view)

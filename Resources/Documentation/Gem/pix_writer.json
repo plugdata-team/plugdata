@@ -1,0 +1,49 @@
+{
+  "title": [
+    "pix_writer"
+  ],
+  "description": "write the current texture to a file",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        },
+        {
+          "type": "bang",
+          "description": "write the next image to a file"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "file <anything>",
+      "description": "base file name and/or type: 0 TIFF, above 0 JPEG with that quality"
+    },
+    {
+      "type": "auto <float>",
+      "description": "nonzero writes every image"
+    }
+  ],
+  "body": ""
+}

@@ -1,0 +1,36 @@
+{
+  "title": [
+    "rmstodb~"
+  ],
+  "description": "linear RMS amplitude to dB",
+  "origin": "vanilla",
+  "categories": [
+    "Converters"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "incoming value to be converted"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "converted value"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[rmstodb~] converts a signal in linear (\"RMS\") amplitude to dB, sample by sample, so that an RMS of 1 corresponds to 100 dB and 1e-05 to 0 dB. Values below 1e-05 are clipped to 0 dB."
+}

@@ -1,0 +1,105 @@
+{
+  "title": [
+    "pix_set"
+  ],
+  "description": "set the pixel-data of an image",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        },
+        {
+          "type": "float",
+          "description": "nonzero turns processing on (default 1)"
+        },
+        {
+          "type": "bang",
+          "description": "send image (to update texture, for example)"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "image data, interleaved: R G B A ..., R G B ... or grey values"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "width of the image",
+      "default": ""
+    },
+    {
+      "type": "float",
+      "description": "height of the image",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "colorspace <symbol>",
+      "description": "set format of input-data"
+    },
+    {
+      "type": "fill <list>",
+      "description": "set the whole image with value (value could be G, RGB or RGBA)"
+    },
+    {
+      "type": "dimen <float, float>",
+      "description": "set the size of the image: width, height"
+    },
+    {
+      "type": "bytemode <float>",
+      "description": "nonzero takes values from 0 to 255, 0 from 0 to 1"
+    },
+    {
+      "type": "set <float, float>",
+      "description": "same as dimen"
+    },
+    {
+      "type": "type <symbol>",
+      "description": "data type of the input: BYTE, FLOAT or DOUBLE"
+    },
+    {
+      "type": "rgba",
+      "description": "the data is RGBA"
+    },
+    {
+      "type": "rgb",
+      "description": "the data is RGB"
+    },
+    {
+      "type": "grey",
+      "description": "the data is greyscale"
+    },
+    {
+      "type": "gray",
+      "description": "same as 'grey'"
+    }
+  ],
+  "body": ""
+}

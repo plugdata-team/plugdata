@@ -14,7 +14,8 @@ void garray_arraydialog(t_fake_garray* x, t_symbol* name, t_floatarg fsize, t_fl
 class GraphicalArray final : public Component
     , public Value::Listener
     , public pd::MessageListener
-    , public NVGComponent {
+    , public NVGComponent
+    , public FileDragAndDropTarget {
 public:
     Object* object;
 
@@ -29,6 +30,11 @@ public:
     Value drawMode = SynchronousValue();
     Value saveContents = SynchronousValue();
     Value range = SynchronousValue();
+    Value colour = SynchronousValue();
+    Value lineWidth = SynchronousValue();
+    Value showName = SynchronousValue();
+    Value editableProperty = SynchronousValue();
+    Value visibleProperty = SynchronousValue();
     bool visible = true;
     bool arrayNeedsUpdate = true;
     Path arrayPath;
@@ -36,10 +42,10 @@ public:
 
     std::function<void()> reloadGraphs = [] { };
 
-    GraphicalArray(PluginProcessor* instance, void* ptr, Object* parent)
+    GraphicalArray(PluginProcessor* instance, pd::WeakReference const& ptr, Object* parent)
         : NVGComponent(this)
         , object(parent)
-        , arr(ptr, instance)
+        , arr(ptr)
         , edited(false)
         , pd(instance)
     {
@@ -48,7 +54,7 @@ public:
 
         updateParameters();
 
-        for (auto* value : SmallArray<Value*> { &name, &size, &drawMode, &saveContents, &range }) {
+        for (auto* value : SmallArray<Value*> { &name, &size, &drawMode, &saveContents, &range, &colour, &lineWidth, &showName, &editableProperty, &visibleProperty }) {
             // TODO: implement undo/redo for these values!
             // how does pd even do this? since it's not a gobj?
             value->addListener(this);
@@ -58,21 +64,23 @@ public:
 
         setInterceptsMouseClicks(true, false);
         setOpaque(false);
+
+        updateArrayPath();
     }
 
     ~GraphicalArray() override
     {
         pd->unregisterMessageListener(this);
     }
-        
+
     static HeapArray<float> rescale(HeapArray<float> const& v, unsigned const newSize)
     {
         if (v.empty()) {
-            return {};
+            return { };
         }
 
         HeapArray<float> result(newSize);
-        const std::size_t oldSize = v.size();
+        std::size_t const oldSize = v.size();
         for (unsigned i = 0; i < newSize; i++) {
             auto const idx = i * (oldSize - 1) / newSize;
             auto const mod = i * (oldSize - 1) % newSize;
@@ -92,34 +100,35 @@ public:
         // Need at least 4 points to draw a bezier curve
         if (points.size() <= 2 && style == Curve)
             style = Polygon;
-        
+
         // For curve or polyon style, resample the array to the width in pixels
         // Especially for curve style, that can save a lot of curve calculations
-        if((style == Curve || style == Polygon) && points.size() > width)
-        {
+        if ((style == Curve || style == Polygon) && points.size() > width) {
             points = rescale(points, width);
         }
 
+        if (points.empty())
+            return { };
+
         float const pointOffset = style == Points;
         float const dh = (height - 2) / (scale[0] - scale[1]);
-        
-        auto yToCoords = [scale, dh, pointOffset](float const y){
+
+        auto yToCoords = [scale, dh, pointOffset](float const y) {
             return (y - scale[1]) * dh + 1 - pointOffset;
         };
-        
+
         auto const* pointPtr = points.data();
         auto const numPoints = points.size();
-        
-        StackArray<float, 6> control = {0};
+
+        StackArray<float, 6> control = { 0 };
         Path result;
         if (std::isfinite(pointPtr[0])) {
             result.startNewSubPath(0, yToCoords(pointPtr[0]));
         }
-        
+
         int onset = 0;
         float lastX = 0;
-        if(style == Curve)
-        {
+        if (style == Curve) {
             onset = 2;
             control[4] = 0;
             control[5] = yToCoords(pointPtr[0]);
@@ -135,9 +144,8 @@ public:
                 float const y = yToCoords(pointPtr[0]);
                 minY = std::min(y, minY);
                 maxY = std::max(y, maxY);
-                
-                if (i == 0 || i == numPoints-1 || std::abs(nextX - lastX) >= 1.0f)
-                {
+
+                if (i == 0 || i == numPoints - 1 || std::abs(nextX - lastX) >= 1.0f) {
                     result.addRectangle(lastX - 0.33f, minY, (nextX - lastX) + 0.33f, (maxY - minY) + lineWidth);
                     lastX = nextX;
                     minY = 1e20;
@@ -147,7 +155,7 @@ public:
             }
             case Polygon: {
                 float nextX = static_cast<float>(i) / (numPoints - 1) * width;
-                if (i != 0 || i == numPoints-1 || std::abs(nextX - lastX) >= 1.0f) {
+                if (i != 0 || i == numPoints - 1 || std::abs(nextX - lastX) >= 1.0f) {
                     float y1 = yToCoords(pointPtr[0]);
                     if (std::isfinite(y1)) {
                         result.lineTo(nextX, y1);
@@ -158,12 +166,12 @@ public:
             }
             case Curve: {
                 float const nextX = static_cast<float>(i) / (numPoints - 1) * width;
-                if(std::abs(nextX - lastX) < 1.0f && i != 0 && i != numPoints-1)
+                if (std::abs(nextX - lastX) < 1.0f && i != 0 && i != numPoints - 1)
                     continue;
-                
+
                 float const y1 = yToCoords(pointPtr[0]);
                 float const y2 = yToCoords(pointPtr[1]);
-                
+
                 // Curve logic taken from tcl/tk source code:
                 // https://github.com/tcltk/tk/blob/c9fe293db7a52a34954db92d2bdc5454d4de3897/generic/tkTrig.c#L1363
                 control[0] = 0.333 * control[4] + 0.667 * lastX;
@@ -171,7 +179,7 @@ public:
 
                 // Set up the last two control points. This is done differently for
                 // the last spline of an open curve than for other cases.
-                if (i == numPoints-1) {
+                if (i == numPoints - 1) {
                     control[4] = nextX;
                     control[5] = y2;
                 } else {
@@ -197,7 +205,7 @@ public:
 
         return result;
     }
-        
+
     void updateArrayPath()
     {
         arrayNeedsUpdate = true;
@@ -206,14 +214,13 @@ public:
 
     void paintGraph(Graphics& g)
     {
-        if(arrayNeedsUpdate)
-        {
-            if(vec.not_empty()) {
+        if (arrayNeedsUpdate) {
+            if (vec.not_empty()) {
                 arrayPath = createArrayPath(vec, static_cast<DrawType>(getValue<int>(drawMode) - 1), getScale(), getWidth(), getHeight(), getLineWidth());
             }
             arrayNeedsUpdate = false;
         }
-        
+
         if (vec.not_empty()) {
             g.setColour(getContentColour());
             g.strokePath(arrayPath, PathStrokeType(getLineWidth()));
@@ -223,9 +230,8 @@ public:
     void paintGraph(NVGcontext* nvg)
     {
         auto const arrDrawMode = static_cast<DrawType>(getValue<int>(drawMode) - 1);
-        if(arrayNeedsUpdate)
-        {
-            if(vec.not_empty()) {
+        if (arrayNeedsUpdate) {
+            if (vec.not_empty()) {
                 arrayPath = createArrayPath(vec, arrDrawMode, getScale(), getWidth(), getHeight(), getLineWidth());
             }
             cachedPath.clear();
@@ -233,36 +239,37 @@ public:
         }
         NVGScopedState scopedState(nvg);
         auto const arrB = getLocalBounds().reduced(1);
-        nvgIntersectRoundedScissor(nvg, arrB.getX(), arrB.getY(), arrB.getWidth(), arrB.getHeight(), Corners::objectCornerRadius);
+        nanovg::nvgIntersectRoundedScissor(nvg, arrB.getX(), arrB.getY(), arrB.getWidth(), arrB.getHeight(), getPlugDataLook(*this).getObjectCornerRadius());
 
-        if(cachedPath.isValid())
-        {
+        if (cachedPath.isValid()) {
             auto const contentColour = getContentColour();
-            if(arrDrawMode == Points) {
-                nvgFillColor(nvg, nvgRGBA(contentColour.getRed(), contentColour.getGreen(), contentColour.getBlue(), contentColour.getAlpha()));
-                cachedPath.fill();
+            bool cacheHit;
+            if (arrDrawMode == Points) {
+                nanovg::nvgFillColor(nvg, nanovg::nvgRGBA(contentColour.getRed(), contentColour.getGreen(), contentColour.getBlue(), contentColour.getAlpha()));
+                cacheHit = cachedPath.fill();
+            } else {
+                nanovg::nvgStrokeColor(nvg, nanovg::nvgRGBA(contentColour.getRed(), contentColour.getGreen(), contentColour.getBlue(), contentColour.getAlpha()));
+                nanovg::nvgStrokeWidth(nvg, getLineWidth());
+                cacheHit = cachedPath.stroke();
             }
-            else {
-                nvgStrokeColor(nvg, nvgRGBA(contentColour.getRed(), contentColour.getGreen(), contentColour.getBlue(), contentColour.getAlpha()));
-                nvgStrokeWidth(nvg, getLineWidth());
-                cachedPath.stroke();
-            }
-            return;
+            if (cacheHit)
+                return;
+
+            cachedPath.clear();
         }
-        
+
         if (vec.not_empty()) {
             setJUCEPath(nvg, arrayPath);
-            
+
             auto const contentColour = getContentColour();
-            if(arrDrawMode == Points) {
-                nvgFillColor(nvg, nvgRGBA(contentColour.getRed(), contentColour.getGreen(), contentColour.getBlue(), contentColour.getAlpha()));
-                nvgFill(nvg);
+            if (arrDrawMode == Points) {
+                nanovg::nvgFillColor(nvg, nanovg::nvgRGBA(contentColour.getRed(), contentColour.getGreen(), contentColour.getBlue(), contentColour.getAlpha()));
+                nanovg::nvgFill(nvg);
                 cachedPath.save(nvg);
-            }
-            else {
-                nvgStrokeColor(nvg, nvgRGBA(contentColour.getRed(), contentColour.getGreen(), contentColour.getBlue(), contentColour.getAlpha()));
-                nvgStrokeWidth(nvg, getLineWidth());
-                nvgStroke(nvg);
+            } else {
+                nanovg::nvgStrokeColor(nvg, nanovg::nvgRGBA(contentColour.getRed(), contentColour.getGreen(), contentColour.getBlue(), contentColour.getAlpha()));
+                nanovg::nvgStrokeWidth(nvg, getLineWidth());
+                nanovg::nvgStroke(nvg);
                 cachedPath.save(nvg);
             }
         }
@@ -270,75 +277,97 @@ public:
 
     void receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& atoms) override
     {
+        // These also arrive when Pd rejected their arguments
+        auto const hasFloatArg = atoms.not_empty() && atoms[0].isFloat();
+
         switch (hash(symbol->s_name)) {
         case hash("edit"): {
-            if (atoms.size() <= 0)
+            if (!hasFloatArg)
                 break;
             auto shouldBeEditable = static_cast<bool>(atoms[0].getFloat());
             editable = shouldBeEditable;
+            setValueExcludingListener(editableProperty, editable, this);
             setInterceptsMouseClicks(shouldBeEditable, false);
             break;
         }
         case hash("rename"): {
-            if (atoms.size() <= 0)
+            if (atoms.empty() || !atoms[0].isSymbol())
                 break;
-            
+
             auto newName = atoms[0].toString();
             object->cnv->setSelected(object, false);
-            object->editor->sidebar->hideParameters();
+            if (auto* s = object->editor->getSidebarForPanel(Sidebar::InspectorPanel))
+                s->hideParameters();
             name = newName;
             break;
         }
         case hash("color"): {
+            setValueExcludingListener(colour, colourToVar(getContentColour()), this);
             repaint();
             break;
         }
         case hash("width"): {
+            setValueExcludingListener(lineWidth, getLineWidth(), this);
             updateArrayPath();
             break;
         }
         case hash("style"): {
+            if (!hasFloatArg)
+                break;
             auto newDrawMode = static_cast<int>(atoms[0].getFloat());
             setValueExcludingListener(drawMode, newDrawMode + 1, this);
             updateArrayPath();
             break;
         }
-        case hash("xticks"): {
+        case hash("xticks"):
+        case hash("yticks"):
+        case hash("xlabel"):
+        case hash("ylabel"): {
             repaint();
             break;
         }
-        case hash("yticks"): {
-            repaint();
+        case hash("visname"): {
+            setValueExcludingListener(showName, getNameIsVisible(), this);
+            object->gui->updateLabel();
             break;
         }
         case hash("vis"): {
+            if (!hasFloatArg)
+                break;
             visible = atoms[0].getFloat();
+            setValueExcludingListener(visibleProperty, visible, this);
             repaint();
             break;
         }
         case hash("resize"): {
+            if (!hasFloatArg)
+                break;
             size = static_cast<int>(atoms[0].getFloat());
             updateSettings();
             repaint();
             break;
         }
-        default: break;
+        default:
+            break;
         }
     }
 
     void render(NVGcontext* nvg) override
     {
+        auto const& colours = getThemeColours(*this);
+
         if (error) {
             auto const position = getLocalBounds().getCentre();
             auto const errorText = "array " + getUnexpandedName() + " is invalid";
-            nvgFontSize(nvg, 11);
-            nvgFontFace(nvg, "Inter-Regular");
-            nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-            nvgFillColor(nvg, convertColour(object->getLookAndFeel().findColour(PlugDataColour::canvasTextColourId)));
-            nvgText(nvg, position.x, position.y, errorText.toRawUTF8(), nullptr);
+
+            Fonts::drawText(object->cnv->editor->getNanoLLGC(), errorText, position.toFloat(), Fonts::getDefaultFont().withHeight(11), colours.canvasTextColour, Justification::centred);
             error = false;
         } else if (visible) {
             paintGraph(nvg);
+        }
+
+        if (isDraggingFile) {
+            nanovg::nvgDrawRoundedRect(nvg, 0, 0, getWidth(), getHeight(), nanovg::nvgRGBA(0, 0, 0, 0), nvgColour(colours.dataColour), getPlugDataLook(*this).getObjectCornerRadius());
         }
     }
 
@@ -350,8 +379,13 @@ public:
         } else if (visible) {
             paintGraph(g);
         }
+
+        if (isDraggingFile) {
+            g.setColour(getThemeColours(*this).dataColour);
+            g.drawRoundedRectangle(getLocalBounds().toFloat(), getPlugDataLook(*this).getObjectCornerRadius(), 1.0f);
+        }
     }
-        
+
     void resized() override
     {
         updateArrayPath();
@@ -359,11 +393,11 @@ public:
 
     void mouseDown(MouseEvent const& e) override
     {
-        if (error || !editable || !e.mods.isLeftButtonDown())
+        if (error || !editable || !e.mods.isLeftButtonDown() || vec.empty())
             return;
         edited = true;
 
-        auto const s = static_cast<float>(vec.size() - 1);
+        auto const s = static_cast<double>(vec.size() - 1);
         auto const w = static_cast<float>(getWidth());
         auto const x = static_cast<float>(e.x);
 
@@ -374,10 +408,11 @@ public:
 
     void mouseDrag(MouseEvent const& e) override
     {
-        if (error || !editable || !e.mods.isLeftButtonDown())
+        // Editing can be enabled mid-drag, lastIndex is then still from an earlier drag
+        if (error || !editable || !edited || !e.mods.isLeftButtonDown() || vec.empty())
             return;
 
-        auto const s = static_cast<float>(vec.size() - 1);
+        auto const s = static_cast<double>(vec.size() - 1);
         auto const w = static_cast<float>(getWidth());
         auto const h = static_cast<float>(getHeight());
         auto const x = static_cast<float>(e.x);
@@ -400,7 +435,7 @@ public:
         for (int n = interpStart; n <= interpEnd; n++) {
             vec[n] = jmap<float>(n, interpStart, interpEnd + 1, min, max);
         }
-        
+
         // Don't want to touch vec on the other thread, so we copy the vector into the lambda
         auto changed = HeapArray<float>(vec.begin() + interpStart, vec.begin() + interpEnd + 1);
 
@@ -418,14 +453,13 @@ public:
 
     void mouseUp(MouseEvent const& e) override
     {
+        edited = false;
         if (error || !editable || !e.mods.isLeftButtonDown())
             return;
 
         if (auto ptr = arr.get<t_fake_garray>()) {
-            plugdata_forward_message(ptr->x_glist, gensym("redraw"), 0, nullptr);
+            plugdata_forward_message(0, ptr->x_glist, gensym("redraw"), 0, nullptr);
         }
-
-        edited = false;
     }
 
     void update()
@@ -437,7 +471,7 @@ public:
                 updateArrayPath();
             }
         }
-        
+
         if (auto ptr = arr.get<t_fake_garray>()) {
             editable = ptr->x_edit;
         }
@@ -459,7 +493,16 @@ public:
             return String::fromUTF8(ptr->x_name->s_name);
         }
 
-        return {};
+        return { };
+    }
+
+    bool getNameIsVisible() const
+    {
+        if (auto ptr = arr.get<t_fake_garray>()) {
+            return !ptr->x_hidename;
+        }
+
+        return true;
     }
 
     int getLineWidth() const
@@ -476,7 +519,7 @@ public:
 
         return 1;
     }
-    
+
     DrawType getDrawType() const
     {
         if (auto ptr = arr.get<t_fake_garray>()) {
@@ -522,6 +565,8 @@ public:
 
     Colour getContentColour() const
     {
+        auto const& colours = getThemeColours(*this);
+
         if (auto garray = arr.get<t_fake_garray>()) {
             auto* scalar = garray->x_scalar;
             auto* templ = template_findbyname(scalar->sc_template);
@@ -529,7 +574,7 @@ public:
             int const colour = template_getfloat(templ, gensym("color"), scalar->sc_vec, 1);
 
             if (colour <= 0) {
-                return object->cnv->editor->getLookAndFeel().findColour(PlugDataColour::canvasTextColourId);
+                return colours.canvasTextColour;
             }
 
             auto rangecolor = [](int const n) /* 0 to 9 in 5 steps */
@@ -548,7 +593,7 @@ public:
             return Colour(red, green, blue);
         }
 
-        return object->cnv->editor->getLookAndFeel().findColour(PlugDataColour::guiObjectInternalOutlineColour);
+        return colours.guiObjectInternalOutlineColour;
     }
 
     void valueChanged(Value& value) override
@@ -561,6 +606,22 @@ public:
             setScale({ min, max });
             updateArrayPath();
             repaint();
+        } else if (value.refersToSameSourceAs(colour) || value.refersToSameSourceAs(lineWidth) || value.refersToSameSourceAs(showName)) {
+            if (auto garray = arr.get<t_fake_garray>()) {
+                if (value.refersToSameSourceAs(colour)) {
+                    // Pd stores colours as three digits from 0 to 9
+                    auto const c = getValue<Colour>(colour);
+                    auto digit = [](int const v) { return jmin(8, (v + 16) >> 5); };
+                    pd->sendDirectMessage(garray.get(), "color", { static_cast<float>(digit(c.getRed()) * 100 + digit(c.getGreen()) * 10 + digit(c.getBlue())) });
+                } else if (value.refersToSameSourceAs(lineWidth))
+                    pd->sendDirectMessage(garray.get(), "width", { static_cast<float>(std::max(1, getValue<int>(lineWidth))) });
+                else
+                    pd->sendDirectMessage(garray.get(), "visname", { static_cast<float>(getValue<bool>(showName)) });
+                canvas_dirty(garray->x_glist, 1);
+            }
+        } else if (value.refersToSameSourceAs(editableProperty) || value.refersToSameSourceAs(visibleProperty)) {
+            if (auto garray = arr.get<t_fake_garray>())
+                pd->sendDirectMessage(garray.get(), value.refersToSameSourceAs(editableProperty) ? "edit" : "vis", { static_cast<float>(getValue<bool>(value)) });
         }
     }
 
@@ -587,8 +648,16 @@ public:
 
         t_symbol* name = pd->generateSymbol(arrName);
         if (auto garray = arr.get<t_fake_garray>()) {
+            // Pd's dialog resets the line width, keep it unless the style changes
+            auto* templ = template_findbyname(garray->x_scalar->sc_template);
+            auto* vec = garray->x_scalar->sc_vec;
+            auto const width = template_getfloat(templ, gensym("linewidth"), vec, 1);
+            auto const style = template_getfloat(templ, gensym("style"), vec, 1);
             garray_arraydialog(garray.get(), name, arrSize, static_cast<float>(flags), 0.0f);
+            if (template_getfloat(templ, gensym("style"), vec, 1) == style)
+                template_setfloat(templ, gensym("linewidth"), vec, width, 1);
         }
+        setValueExcludingListener(lineWidth, getLineWidth(), this);
 
         object->gui->updateLabel();
         updateArrayPath();
@@ -611,6 +680,16 @@ public:
         saveContents = willSaveContent();
         name = String(getUnexpandedName());
         drawMode = static_cast<int>(getDrawType()) + 1;
+        setValueExcludingListener(colour, colourToVar(getContentColour()), this);
+        setValueExcludingListener(lineWidth, getLineWidth(), this);
+        setValueExcludingListener(showName, getNameIsVisible(), this);
+        if (auto ptr = arr.get<t_fake_garray>()) {
+            auto* scalar = ptr->x_scalar;
+            editable = ptr->x_edit;
+            visible = template_getfloat(template_findbyname(scalar->sc_template), gensym("v"), scalar->sc_vec, 1);
+        }
+        setValueExcludingListener(editableProperty, editable, this);
+        setValueExcludingListener(visibleProperty, visible, this);
         repaint();
     }
 
@@ -653,6 +732,86 @@ public:
         }
     }
 
+    // Accept audiofile drag-and-drop
+    bool isInterestedInFileDrag(StringArray const& files) override
+    {
+        if (!editable || files.size() != 1)
+            return false;
+
+        AudioFormatManager formatManager;
+        formatManager.registerBasicFormats();
+        return formatManager.findFormatForFileExtension(File(files[0]).getFileExtension().trimCharactersAtStart(".")) != nullptr;
+    }
+
+    void fileDragEnter(StringArray const& files, int x, int y) override
+    {
+        isDraggingFile = true;
+        repaint();
+    }
+
+    void fileDragExit(StringArray const& files) override
+    {
+        isDraggingFile = false;
+        repaint();
+    }
+
+    void filesDropped(StringArray const& files, int x, int y) override
+    {
+        isDraggingFile = false;
+        repaint();
+
+        if (files.size() != 1)
+            return;
+
+        File const audioFile(files[0]);
+        if (!audioFile.existsAsFile())
+            return;
+
+        AudioFormatManager formatManager;
+        formatManager.registerBasicFormats();
+
+        std::unique_ptr<AudioFormatReader> reader(formatManager.createReaderFor(audioFile));
+
+        if (!reader)
+            return;
+
+        // Limit to a sane maximum so we never allocate gigabytes
+        constexpr int maxSamples = 1 << 24; // ~16 M samples
+        auto const numSamples = static_cast<int>(std::min<int64>(reader->lengthInSamples, maxSamples));
+
+        if (numSamples == 0)
+            return;
+
+        AudioBuffer<float> audioBuffer(static_cast<int>(reader->numChannels), numSamples);
+        reader->read(&audioBuffer, 0, numSamples, 0, true, false);
+
+        HeapArray<float> leftChannel(numSamples);
+        if (audioBuffer.getNumChannels() >= 1) {
+            auto const* src = audioBuffer.getReadPointer(0);
+            for (int i = 0; i < numSamples; ++i)
+                leftChannel[i] = src[i];
+        }
+
+        if (auto garray = arr.get<t_garray>()) {
+            garray_resize_long(garray.get(), static_cast<long>(numSamples));
+        }
+
+        vec.resize(static_cast<size_t>(numSamples));
+        setValueExcludingListener(size, var(numSamples), this);
+
+        if (auto ptr = arr.get<t_garray>()) {
+            for (int i = 0; i < numSamples; ++i) {
+                float const s = leftChannel[i];
+                write(ptr.get(), static_cast<size_t>(i), s);
+                vec[i] = s;
+            }
+            pd->sendDirectMessage(ptr.get(), "array");
+        }
+
+        updateArrayPath();
+        repaint();
+    }
+
     pd::WeakReference arr;
 
     HeapArray<float> vec;
@@ -662,6 +821,7 @@ public:
 
     PluginProcessor* pd;
     bool editable = true;
+    bool isDraggingFile = false;
 };
 
 struct ArrayPropertiesPanel final : public PropertiesPanelProperty
@@ -675,13 +835,15 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
 
         void paint(Graphics& g) override
         {
+            auto const& colours = getThemeColours(*this);
+
             auto const bounds = getLocalBounds();
             auto textBounds = bounds;
             auto const iconBounds = textBounds.removeFromLeft(textBounds.getHeight());
 
-            auto const colour = findColour(PlugDataColour::sidebarTextColourId);
+            auto const colour = colours.sidebarTextColour;
             if (mouseIsOver) {
-                g.setColour(findColour(PlugDataColour::sidebarActiveBackgroundColourId));
+                g.setColour(colours.sidebarActiveBackgroundColour);
                 g.fillRoundedRectangle(bounds.toFloat(), Corners::defaultCornerRadius);
             }
 
@@ -713,7 +875,7 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
         {
             if (!e.mods.isLeftButtonDown())
                 return;
-            
+
             onClick();
         }
     };
@@ -726,6 +888,7 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
     HeapArray<Value> nameValues;
 
     std::function<void()> syncCanvas = [] { };
+    static constexpr int propertiesPerArray = 10;
 
     ArrayPropertiesPanel(std::function<void()> const& addArrayCallback, std::function<void()> const& syncCanvasFunc)
         : PropertiesPanelProperty("array")
@@ -753,6 +916,11 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
             addAndMakeVisible(properties.add(new PropertiesPanel::RangeComponent("Range", graph->range, false)));
             addAndMakeVisible(properties.add(new PropertiesPanel::BoolComponent("Save contents", graph->saveContents, { "No", "Yes" })));
             addAndMakeVisible(properties.add(new PropertiesPanel::ComboComponent("Draw Style", graph->drawMode, { "Points", "Polygon", "Bezier curve" })));
+            addAndMakeVisible(properties.add(new PropertiesPanel::EditableComponent<int>("Line width", graph->lineWidth, true, 1)));
+            addAndMakeVisible(properties.add(new PropertiesPanel::ColourComponent("Colour", graph->colour)));
+            addAndMakeVisible(properties.add(new PropertiesPanel::BoolComponent("Show name", graph->showName, { "No", "Yes" })));
+            addAndMakeVisible(properties.add(new PropertiesPanel::BoolComponent("Editable", graph->editableProperty, { "No", "Yes" })));
+            addAndMakeVisible(properties.add(new PropertiesPanel::BoolComponent("Visible", graph->visibleProperty, { "No", "Yes" })));
 
             // To detect name changes, so we can redraw the array title
             nameValues.add(Value());
@@ -761,12 +929,13 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
             nameValue.addListener(this);
             auto* deleteButton = deleteButtons.add(new SmallIconButton(Icons::Clear));
             deleteButton->onClick = [graph] {
-                graph->deleteArray();
+                if (graph)
+                    graph->deleteArray();
             };
             addAndMakeVisible(deleteButton);
         }
 
-        auto const newHeight = 184 * graphs.size() + 40;
+        auto const newHeight = (34 + 30 * propertiesPerArray) * graphs.size() + 40;
         setPreferredHeight(newHeight);
         if (auto const* propertiesPanel = findParentComponentOfClass<PropertiesPanel>()) {
             propertiesPanel->updatePropHolderLayout();
@@ -784,24 +953,26 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
 
     void paint(Graphics& g) override
     {
-        g.fillAll(findColour(PlugDataColour::sidebarBackgroundColourId));
+        auto const& colours = getThemeColours(*this);
 
-        auto const numGraphs = properties.size() / 5;
+        g.fillAll(colours.sidebarBackgroundColour);
+
+        auto const numGraphs = properties.size() / propertiesPerArray;
         for (int i = 0; i < numGraphs; i++) {
             if (!graphs[i])
                 continue;
 
-            auto const start = i * 184 - 8;
-            g.setColour(findColour(PlugDataColour::sidebarActiveBackgroundColourId));
-            g.fillRoundedRectangle(0.0f, start + 32, getWidth(), 154, Corners::largeCornerRadius);
+            auto const start = i * (34 + 30 * propertiesPerArray) - 8;
+            g.setColour(colours.sidebarActiveBackgroundColour);
+            g.fillRoundedRectangle(0.0f, start + 32, getWidth(), 30 * propertiesPerArray + 4, Corners::largeCornerRadius);
 
-            Fonts::drawStyledText(g, graphs[i]->name.toString(), 8, start + 2, getWidth() - 16, 32, findColour(PlugDataColour::sidebarTextColourId), Semibold, 14.5f);
+            Fonts::drawStyledText(g, graphs[i]->name.toString(), 8, start + 2, getWidth() - 16, 32, colours.sidebarTextColour, Semibold, 14.5f);
         }
 
-        g.setColour(findColour(PlugDataColour::toolbarOutlineColourId));
+        g.setColour(colours.toolbarOutlineColour);
 
         for (int i = 0; i < properties.size(); i++) {
-            if (i % 5 == 4)
+            if (i % propertiesPerArray == propertiesPerArray - 1)
                 continue;
             auto const y = properties[i]->getBottom();
             g.drawHorizontalLine(y, properties[i]->getX() + 10, properties[i]->getRight() - 10);
@@ -812,9 +983,9 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
     {
         auto b = getLocalBounds().translated(0, -8);
         for (int i = 0; i < properties.size(); i++) {
-            if (i % 5 == 0) {
+            if (i % propertiesPerArray == 0) {
                 auto const deleteButtonBounds = b.removeFromTop(34).removeFromRight(28);
-                deleteButtons[i / 5]->setBounds(deleteButtonBounds);
+                deleteButtons[i / propertiesPerArray]->setBounds(deleteButtonBounds);
             }
             properties[i]->setBounds(b.removeFromTop(30));
         }
@@ -826,8 +997,8 @@ struct ArrayPropertiesPanel final : public PropertiesPanelProperty
 class ArrayListView final : public PropertiesPanel
     , public Value::Listener {
 public:
-    ArrayListView(pd::Instance* instance, void* arr)
-        : array(arr, instance)
+    explicit ArrayListView(pd::WeakReference const& arr)
+        : array(arr)
     {
         update();
     }
@@ -848,7 +1019,7 @@ public:
             auto const* arr = garray_getarray(ptr.cast<t_garray>());
             auto const* vec = reinterpret_cast<t_word*>(garray_vec(ptr.cast<t_garray>()));
 
-            auto const numProperties = std::min(arr->a_n, 1<<14); // Limit it to something reasonable to make sure it doesn't take forever to load
+            auto const numProperties = std::min(arr->a_n, 1 << 14); // Limit it to something reasonable to make sure it doesn't take forever to load
             properties.resize(numProperties);
 
             for (int i = 0; i < numProperties; i++) {
@@ -860,7 +1031,7 @@ public:
                 // Only send this after drag end so it doesn't interrupt the drag action
                 label->dragEnd = [this] {
                     if (auto p = array.get<t_fake_garray>()) {
-                        plugdata_forward_message(p->x_glist, gensym("redraw"), 0, nullptr);
+                        plugdata_forward_message(0, p->x_glist, gensym("redraw"), 0, nullptr);
                     }
                 };
                 properties.set(i, property);
@@ -875,11 +1046,13 @@ private:
     {
         if (auto ptr = array.get<t_fake_garray>()) {
             auto* vec = reinterpret_cast<t_word*>(garray_vec(ptr.cast<t_garray>()));
+            auto const numPoints = garray_npoints(ptr.cast<t_garray>());
 
             for (int i = 0; i < arrayValues.size(); i++) {
                 auto& value = *arrayValues[i];
                 if (v.refersToSameSourceAs(value)) {
-                    vec[i].w_float = getValue<float>(value);
+                    if (i < numPoints)
+                        vec[i].w_float = getValue<float>(value);
                     break;
                 }
             }
@@ -906,15 +1079,15 @@ public:
     OwnedArray<ArrayListView> lists;
     PluginProcessor* pd;
 
-    ArrayEditorDialog(PluginProcessor* instance, SmallArray<void*> const& arrays, Object* parent)
+    ArrayEditorDialog(PluginProcessor* instance, SmallArray<pd::WeakReference> const& arrays, Object* parent)
         : resizer(this, &constrainer)
         , pd(instance)
     {
-        for (auto* arr : arrays) {
+        for (auto const& arr : arrays) {
             auto* graph = graphs.add(new GraphicalArray(pd, arr, parent));
             addChildComponent(graph);
 
-            auto* list = lists.add(new ArrayListView(pd, arr));
+            auto* list = lists.add(new ArrayListView(arr));
             addChildComponent(list);
         }
         if (graphs.size()) {
@@ -926,7 +1099,7 @@ public:
         }
         selectedArrayCombo.setSelectedItemIndex(0);
         selectedArrayCombo.setColour(ComboBox::outlineColourId, Colours::transparentBlack);
-        selectedArrayCombo.setColour(ComboBox::backgroundColourId, findColour(PlugDataColour::toolbarHoverColourId).withAlpha(0.8f));
+        selectedArrayCombo.setColour(ComboBox::backgroundColourId, getThemeColours(*this).toolbarHoverColour.withAlpha(0.8f));
 
         addAndMakeVisible(selectedArrayCombo);
 
@@ -964,11 +1137,11 @@ public:
 
         addToDesktop(ComponentPeer::windowIsTemporary | ComponentPeer::windowHasDropShadow);
         setVisible(true);
-        
+
         resizer.setAllowHostManagedResize(false);
 
         // Position in centre of screen
-        setBounds(Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea.withSizeKeepingCentre(600, 400));
+        setBounds(Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.getSmallestIntegerContainer().withSizeKeepingCentre(600, 400));
 
         addAndMakeVisible(resizer);
         updateGraphs();
@@ -1035,12 +1208,14 @@ public:
 
     void paintOverChildren(Graphics& g) override
     {
-        g.setColour(findColour(PlugDataColour::guiObjectBackgroundColourId));
+        g.setColour(getThemeColours(*this).guiObjectBackgroundColour);
         g.drawRoundedRectangle(getLocalBounds().toFloat(), Corners::windowCornerRadius, 1.0f);
     }
 
     void paint(Graphics& g) override
     {
+        auto const& colours = getThemeColours(*this);
+
         auto constexpr toolbarHeight = 38;
         auto b = getLocalBounds();
         auto const titlebarBounds = b.removeFromTop(toolbarHeight).toFloat();
@@ -1048,15 +1223,15 @@ public:
 
         Path toolbarPath;
         toolbarPath.addRoundedRectangle(titlebarBounds.getX(), titlebarBounds.getY(), titlebarBounds.getWidth(), titlebarBounds.getHeight(), Corners::windowCornerRadius, Corners::windowCornerRadius, true, true, false, false);
-        g.setColour(findColour(PlugDataColour::toolbarBackgroundColourId));
+        g.setColour(colours.toolbarBackgroundColour);
         g.fillPath(toolbarPath);
 
         Path arrayPath;
         arrayPath.addRoundedRectangle(arrayBounds.getX(), arrayBounds.getY(), arrayBounds.getWidth(), arrayBounds.getHeight(), Corners::windowCornerRadius, Corners::windowCornerRadius, false, false, true, true);
-        g.setColour(findColour(PlugDataColour::panelBackgroundColourId));
+        g.setColour(colours.panelBackgroundColour);
         g.fillPath(arrayPath);
 
-        g.setColour(findColour(PlugDataColour::toolbarOutlineColourId));
+        g.setColour(colours.toolbarOutlineColour);
         g.drawHorizontalLine(toolbarHeight, 0, getWidth());
     }
 };
@@ -1065,11 +1240,9 @@ class ArrayObject final : public ObjectBase {
 public:
     SafePointer<ArrayPropertiesPanel> propertiesPanel = nullptr;
     Value sizeProperty = SynchronousValue();
-    
-    GraphTicks ticks;
 
     // Array component
-    ArrayObject(pd::WeakReference obj, Object* object)
+    ArrayObject(pd::WeakReference const& obj, Object* object)
         : ObjectBase(obj, object)
     {
         reinitialiseGraphs();
@@ -1098,21 +1271,19 @@ public:
 
         updateLabel();
     }
-    
+
     bool canReceiveMouseEvent(int const x, int const y) override
     {
-        if(!getValue<bool>(cnv->locked))
-        {
+        if (!getValue<bool>(cnv->locked)) {
             return true;
         }
-        
-        for(auto* graph : graphs)
-        {
-            if(graph->editable) {
+
+        for (auto* graph : graphs) {
+            if (graph->editable) {
                 return true;
             }
         }
-       
+
         return false;
     }
 
@@ -1165,19 +1336,21 @@ public:
 
     void render(NVGcontext* nvg) override
     {
-        auto const b = getLocalBounds().toFloat();
-        auto const backgroundColour = nvgRGBA(0, 0, 0, 0);
-        auto const selectedOutlineColour = convertColour(cnv->editor->getLookAndFeel().findColour(PlugDataColour::objectSelectedOutlineColourId));
-        auto const outlineColour = convertColour(cnv->editor->getLookAndFeel().findColour(PlugDataColour::objectOutlineColourId));
+        auto const& colours = getThemeColours();
 
-        nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), backgroundColour, object->isSelected() ? selectedOutlineColour : outlineColour, Corners::objectCornerRadius);
+        auto const b = getLocalBounds().toFloat();
+        auto const backgroundColour = nanovg::nvgRGBA(0, 0, 0, 0);
+        auto const selectedOutlineColour = nvgColour(colours.objectSelectedOutlineColour);
+        auto const outlineColour = nvgColour(colours.objectOutlineColour);
+
+        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), backgroundColour, object->isSelected() ? selectedOutlineColour : outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
 
         for (auto* graph : graphs) {
             graph->render(nvg);
         }
 
-        nvgStrokeColor(nvg, cnv->guiObjectInternalOutlineCol);
-        ticks.render(nvg, b);
+        nanovg::nvgStrokeColor(nvg, nvgColour(colours.guiObjectInternalOutlineColour));
+        getTicks()->render(nvg, b);
     }
 
     bool isTransparent() override { return true; }
@@ -1196,34 +1369,40 @@ public:
 
     void updateLabel() override
     {
-
         auto title = String();
         for (auto const* graph : graphs) {
-            title += graph->getUnexpandedName() + (graph != graphs.getLast() ? "," : "");
+            if(graph->getNameIsVisible()) {
+                title += graph->getUnexpandedName() + (graph != graphs.getLast() ? "," : "");
+            }
+        }
+
+        ObjectLabel* label;
+        if (labels.isEmpty()) {
+            label = labels.add(new ObjectLabel());
+            object->cnv->addChildComponent(label);
+        } else {
+            label = labels[0];
         }
 
         if (title.isNotEmpty()) {
             int constexpr fontHeight = 14.0f;
-            ObjectLabel* label;
-            if (labels.isEmpty()) {
-                label = labels.add(new ObjectLabel());
-            } else {
-                label = labels[0];
-            }
-
-            auto bounds = object->getBounds().reduced(Object::margin).removeFromTop(fontHeight + 2).withWidth(Font(fontHeight).getStringWidth(title));
+            auto font = Font(FontOptions(fontHeight));
+            auto bounds = object->getBounds().reduced(Object::margin).removeFromTop(fontHeight + 2).withWidth(Fonts::getStringWidthInt(title, font));
 
             bounds.translate(2, -(fontHeight + 2));
 
-            label->setFont(Font(fontHeight));
+            label->setFont(font);
             label->setBounds(bounds);
             label->setText(title, dontSendNotification);
-            label->setColour(Label::textColourId, cnv->editor->getLookAndFeel().findColour(PlugDataColour::canvasTextColourId));
+            label->setLabelColour(getThemeColours().canvasTextColour);
+            label->setVisible(true);
 
             object->cnv->addAndMakeVisible(label);
         } else {
-            labels.clear();
+            label->setVisible(false);
         }
+
+        getTicks()->updateLabel(object);
     }
 
     Rectangle<int> getPdBounds() override
@@ -1235,7 +1414,7 @@ public:
             return { x, y, glist->gl_pixwidth, glist->gl_pixheight };
         }
 
-        return {};
+        return { };
     }
 
     void setPdBounds(Rectangle<int> const b) override
@@ -1264,8 +1443,9 @@ public:
         }
         if (auto glist = ptr.get<t_glist>()) {
             sizeProperty = VarArray { var(glist->gl_pixwidth), var(glist->gl_pixheight) };
-            ticks.update(glist.get());
+            getTicks()->update(glist.get());
         }
+        updateLabel();
     }
 
     void updateSizeProperty() override
@@ -1296,27 +1476,18 @@ public:
         }
     }
 
-    SmallArray<void*> getArrays() const
+    // Created under the pd lock, so Pd can't delete an array before its reference is registered
+    SmallArray<pd::WeakReference> getArrays() const
     {
+        SmallArray<pd::WeakReference> arrays;
         if (auto c = ptr.get<t_canvas>()) {
-            SmallArray<void*> arrays;
-
-            if (auto* x = c->gl_list) {
+            for (auto* x = c->gl_list; x; x = x->g_next) {
                 // We can't compare symbols here, that breaks multi-instance support
-                if(String::fromUTF8(x->g_pd->c_name->s_name) == "array") {
-                    arrays.add(x);
-                }
-                while ((x = x->g_next)) {
-                    if(String::fromUTF8(x->g_pd->c_name->s_name) == "array") {
-                        arrays.add(x);
-                    }
-                }
+                if (String::fromUTF8(x->g_pd->c_name->s_name) == "array")
+                    arrays.emplace_back(x, pd);
             }
-
-            return arrays;
         }
-
-        return {};
+        return arrays;
     }
 
     void getMenuOptions(PopupMenu& menu) override
@@ -1346,6 +1517,10 @@ public:
     {
         switch (symbol) {
         case hash("redraw"): {
+            if (auto glist = ptr.get<t_canvas>()) {
+                getTicks()->update(glist.get());
+            }
+            updateLabel();
             updateGraphs();
             if (dialog) {
                 dialog->updateGraphs();
@@ -1353,28 +1528,50 @@ public:
             break;
         }
         case hash("yticks"):
-        case hash("xticks"): {
+        case hash("xticks"):
+        case hash("ylabel"):
+        case hash("xlabel"): {
             if (auto glist = ptr.get<t_canvas>()) {
-                ticks.update(glist.get());
+                getTicks()->update(glist.get());
             }
+            updateLabel();
             repaint();
             break;
         }
-        default: break;
+        default:
+            break;
         }
     }
 
 private:
     OwnedArray<GraphicalArray> graphs;
     std::unique_ptr<ArrayEditorDialog> dialog = nullptr;
+
+    GraphTicks* getTicks()
+    {
+        while (labels.size() < 1) {
+            auto* label = labels.add(new ObjectLabel());
+            object->cnv->addChildComponent(label);
+            label->setVisible(false);
+        }
+
+        if (labels.size() < 2) {
+            auto* ticks = new GraphTicks();
+            labels.add(ticks);
+            object->cnv->addChildComponent(ticks);
+            return ticks;
+        }
+
+        return reinterpret_cast<GraphTicks*>(labels[1]);
+    }
 };
 
-class ArrayDefineObject final : public TextBase {
+class ArrayDefineObject final : public TextObjectBase {
     std::unique_ptr<ArrayEditorDialog> editor = nullptr;
 
 public:
-    ArrayDefineObject(pd::WeakReference obj, Object* parent)
-        : TextBase(obj, parent, true)
+    ArrayDefineObject(pd::WeakReference const& obj, Object* parent)
+        : TextObjectBase(obj, parent, true)
     {
     }
 
@@ -1419,17 +1616,16 @@ public:
         }
 
         if (auto c = ptr.get<t_canvas>()) {
-            SmallArray<void*> arrays;
-
-            t_glist* x = c.get();
-            if (auto* gl = x->gl_list ? pd_checkglist(&x->gl_list->g_pd)->gl_list : nullptr) {
-                arrays.add(gl);
-                while ((gl = gl->g_next)) {
-                    arrays.add(x);
+            SmallArray<pd::WeakReference> arrays;
+            if (auto* graph = c->gl_list ? pd_checkglist(&c->gl_list->g_pd) : nullptr) {
+                // Messages to "pd-graphN" can add objects that aren't arrays
+                for (auto* gl = graph->gl_list; gl; gl = gl->g_next) {
+                    if (String::fromUTF8(gl->g_pd->c_name->s_name) == "array")
+                        arrays.emplace_back(gl, pd);
                 }
             }
 
-            if (!arrays.empty() && arrays[0] != nullptr) {
+            if (!arrays.empty()) {
                 editor = std::make_unique<ArrayEditorDialog>(cnv->pd, arrays, object);
                 editor->onClose = [this] {
                     editor.reset(nullptr);

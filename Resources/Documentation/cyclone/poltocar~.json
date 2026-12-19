@@ -1,0 +1,54 @@
+{
+  "title": [
+    "poltocar~"
+  ],
+  "description": "signal polar to cartesian conversion",
+  "origin": "cyclone",
+  "categories": [
+    "Converters"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "amplitude of the signal in the polar form"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "phase (in radians) of the signal in the polar form"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "real part of the signal in the cartesian form"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "imaginary part of the signal in the cartesian form"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "Use [poltocar~] to convert signal values representing polar coordinates (amplitude and phase) to cartesian coordinates (real and imaginary), which is useful for spectral processing."
+}

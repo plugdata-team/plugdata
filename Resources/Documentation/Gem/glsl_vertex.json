@@ -1,0 +1,60 @@
+{
+  "title": [
+    "glsl_vertex"
+  ],
+  "description": "loads and compiles a GLSL vertex shader into a module",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "ID of the GLSL-module"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "file to load as GLSL vertex shader",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "open <symbol>",
+      "description": "load the GLSL vertex shader from the file with the given name"
+    },
+    {
+      "type": "print",
+      "description": "print info about the GLSL-support in your openGL implementation"
+    }
+  ],
+  "body": ""
+}

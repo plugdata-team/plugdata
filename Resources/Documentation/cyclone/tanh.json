@@ -1,0 +1,46 @@
+{
+  "title": [
+    "tanh"
+  ],
+  "description": "hyperbolic tangent function",
+  "origin": "cyclone",
+  "categories": [
+    "Data Math"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "outputs the hyperbolic tangent of the stored value"
+        },
+        {
+          "type": "float/list",
+          "description": "input to the hyperbolic tangent function"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float/list",
+          "description": "the hyperbolic tangent of the input"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "initially stored value",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[tanh] calculates the hyperbolic tangent function of a given number."
+}

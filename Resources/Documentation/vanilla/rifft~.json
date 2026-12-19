@@ -1,0 +1,46 @@
+{
+  "title": [
+    "rifft~"
+  ],
+  "description": "inverse real FFT",
+  "origin": "vanilla",
+  "categories": [
+    "Signal Math",
+    "Analysis"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "real part of frequency domain signal"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "imaginary part of frequency domain signal"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "real part of frequency domain signal"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[rifft~] does an inverse Fourier transform back to a real signal, from the real and imaginary parts of a spectrum as [rfft~] outputs them.\n\nThe analysis size is one block, which you can set with [block~] or [switch~]. There is no normalization, so an FFT followed by an IFFT has a gain of N."
+}

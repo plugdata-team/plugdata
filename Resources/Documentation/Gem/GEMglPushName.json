@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglPushName"
+  ],
+  "description": "push and pop the name stack",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "name that will be pushed onto the name stack"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "name that will be pushed onto the name stack",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglPushName] calls glPushName() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glPushName in the OpenGL reference."
+}

@@ -3,23 +3,266 @@
 //
 
 #include "NVGGraphicsContext.h"
+#include <bit>
 #include <BinaryData.h>
+#include <cstring>
+#include <memory>
 
 #if PERFETTO
 #    include <melatonin_perfetto/melatonin_perfetto.h>
 #endif
 
 static constexpr int maxImageCacheSize = 256;
+static Rectangle<int> const maxClipBounds { 0, 0, 1'000'000, 1'000'000 };
 
-static NVGcolor nvgColour(juce::Colour const& c)
+static NVGcolor nvgColour(Colour const& c)
 {
-    return nvgRGBA(c.getRed(), c.getGreen(), c.getBlue(), c.getAlpha());
+    return std::bit_cast<NVGcolor>(c);
 }
 
-static uint64_t getImageHash(juce::Image const& image)
+static uint64_t getImageHash(Image const& image)
 {
-    juce::Image::BitmapData src(image, juce::Image::BitmapData::readOnly);
-    return reinterpret_cast<uint64_t>(src.data);
+    Image::BitmapData const src(image, Image::BitmapData::readOnly);
+
+    uint64_t hash = 14695981039346656037ULL;
+    auto hashValue = [&hash](uint64_t value) {
+        for (int i = 0; i < 8; ++i) {
+            hash ^= static_cast<uint8>(value >> (i * 8));
+            hash *= 1099511628211ULL;
+        }
+    };
+    auto hashBytes = [&hash](uint8 const* data, size_t const numBytes) {
+        for (size_t i = 0; i < numBytes; ++i) {
+            hash ^= data[i];
+            hash *= 1099511628211ULL;
+        }
+    };
+
+    hashValue(static_cast<uint64_t>(src.pixelFormat));
+    hashValue(static_cast<uint64_t>(src.width));
+    hashValue(static_cast<uint64_t>(src.height));
+    hashValue(static_cast<uint64_t>(src.pixelStride));
+
+    auto const bytesPerRow = static_cast<size_t>(src.width) * static_cast<size_t>(src.pixelStride);
+    for (int y = 0; y < src.height; ++y)
+        hashBytes(src.getLinePointer(y), bytesPerRow);
+
+    return hash;
+}
+
+static bool isIntegerTranslation(AffineTransform const& transform)
+{
+    if (!transform.isOnlyTranslation())
+        return false;
+
+    auto const x = transform.getTranslationX();
+    auto const y = transform.getTranslationY();
+    return approximatelyEqual(x, static_cast<float>(roundToInt(x)))
+        && approximatelyEqual(y, static_cast<float>(roundToInt(y)));
+}
+
+static uint8 alphaToByte(float const alpha)
+{
+    return static_cast<uint8>(roundToInt(jlimit(0.0f, 1.0f, alpha) * 255.0f));
+}
+
+enum class DeferredTextMode : uint8_t {
+    Baseline,
+    Rectangle,
+};
+
+struct PreparedGlyph {
+    int glyph = 0;
+    // Held per glyph: font fallback can resolve different glyphs of one string to different
+    // typefaces, and `glyph` is an index into this one. The Ptr also keeps the typeface alive
+    // until the render thread has pulled the outline out of it.
+    Typeface::Ptr typeface;
+    float scaleX = 1.0f;
+    float scaleY = 1.0f;
+    Point<float> position;
+};
+
+struct PreparedText {
+    std::vector<PreparedGlyph> glyphs;
+};
+
+struct DeferredTextPayload {
+    Font font { FontOptions() };
+    String text;
+    int justificationFlags = Justification::left;
+    Rectangle<int> bounds;
+    DeferredTextMode mode = DeferredTextMode::Baseline;
+    bool useEllipsis = false;
+    std::unique_ptr<PreparedText> prepared;
+};
+
+static void setRawNvgPath(NVGcontext* nvg, Path path, AffineTransform const& transform = {})
+{
+    path.applyTransform(transform);
+
+    ::nvgBeginPath(nvg);
+
+    Path::Iterator i(path);
+
+    while (i.next()) {
+        switch (i.elementType) {
+        case Path::Iterator::startNewSubPath:
+            ::nvgMoveTo(nvg, i.x1, i.y1);
+            ::nvgPathWinding(nvg, NVG_NONZERO);
+            break;
+        case Path::Iterator::lineTo:
+            ::nvgLineTo(nvg, i.x1, i.y1);
+            break;
+        case Path::Iterator::quadraticTo:
+            ::nvgQuadTo(nvg, i.x1, i.y1, i.x2, i.y2);
+            break;
+        case Path::Iterator::cubicTo:
+            ::nvgBezierTo(nvg, i.x1, i.y1, i.x2, i.y2, i.x3, i.y3);
+            break;
+        case Path::Iterator::closePath:
+            ::nvgClosePath(nvg);
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+static uint64_t getSDFGlyphHash(Typeface const* typeface, int glyph)
+{
+    auto pathHash = reinterpret_cast<uint64_t>(typeface);
+    pathHash ^= static_cast<uint64_t>(glyph) + 0x9e3779b97f4a7c15ULL + (pathHash << 6) + (pathHash >> 2);
+    return pathHash;
+}
+
+// Function to prepare text layouts on the render thread, to reduce text layouting load on the message thread
+static std::unique_ptr<PreparedText> prepareDeferredText(DeferredTextPayload const& payload)
+{
+    auto prepared = std::make_unique<PreparedText>();
+
+    if (payload.font.getTypefacePtr() == nullptr)
+        return {};
+
+    GlyphArrangement arrangement;
+    auto const bounds = payload.bounds.toFloat();
+
+    if (payload.mode == DeferredTextMode::Rectangle) {
+        arrangement.addCurtailedLineOfText(payload.font, payload.text, 0.0f, 0.0f, bounds.getWidth(), payload.useEllipsis);
+        arrangement.justifyGlyphs(0, arrangement.getNumGlyphs(), 0.0f, 0.0f, bounds.getWidth(), bounds.getHeight(), Justification(payload.justificationFlags));
+        arrangement.moveRangeOfGlyphs(0, arrangement.getNumGlyphs(), bounds.getX(), bounds.getY());
+    } else {
+        arrangement.addLineOfText(payload.font, payload.text, 0.0f, 0.0f);
+
+        auto offsetX = bounds.getX();
+        auto const horizontalFlags = payload.justificationFlags
+            & (Justification::right | Justification::horizontallyCentred | Justification::horizontallyJustified);
+
+        if (horizontalFlags != 0) {
+            auto width = arrangement.getBoundingBox(0, -1, true).getWidth();
+
+            if ((horizontalFlags & (Justification::horizontallyCentred | Justification::horizontallyJustified)) != 0)
+                width *= 0.5f;
+
+            offsetX -= width;
+        }
+
+        arrangement.moveRangeOfGlyphs(0, arrangement.getNumGlyphs(), offsetX, bounds.getY());
+    }
+
+    prepared->glyphs.reserve(static_cast<size_t>(arrangement.getNumGlyphs()));
+
+    for (int i = 0; i < arrangement.getNumGlyphs(); ++i) {
+        auto const& glyph = arrangement.getGlyph(i);
+
+        if (glyph.isWhitespace())
+            continue;
+
+        // Resolve against the glyph's own font, not the requested one: anything the requested font
+        // could not render has been substituted by fallback, and its index only means something in
+        // the substituted typeface.
+        auto const& glyphFont = glyph.getFont();
+        auto typeface = glyphFont.getTypefacePtr();
+
+        if (typeface == nullptr)
+            continue;
+
+        auto const scale = glyphFont.getHeightInPoints();
+
+        prepared->glyphs.push_back({ glyph.getGlyphIndex(),
+                                     std::move(typeface),
+                                     scale * glyphFont.getHorizontalScale(),
+                                     scale,
+                                     { glyph.getLeft(), glyph.getBaselineY() } });
+    }
+
+    return prepared;
+}
+
+static void renderPreparedText(NVGcontext* nvg, PreparedText const& prepared)
+{
+    if (prepared.glyphs.empty())
+        return;
+
+    auto const color = ::nvgCurrentFillColor(nvg);
+
+    // Reused across calls on the render thread (no per-call allocation).
+    static thread_local std::vector<uint64_t> hashes;
+    static thread_local std::vector<float> xforms;
+    hashes.clear();
+    xforms.clear();
+
+    for (auto const& glyph : prepared.glyphs) {
+        auto const hash = getSDFGlyphHash(glyph.typeface.get(), glyph.glyph);
+
+        if (!::nvgSDFGlyphCached(nvg, hash)) {
+            constexpr float referenceEmPx = 32.0f;
+
+            Path path;
+            glyph.typeface->getOutlineForGlyph(glyph.glyph, path);
+
+            ::nvgSave(nvg);
+            ::nvgResetTransform(nvg);
+            ::nvgScale(nvg, referenceEmPx, referenceEmPx);
+            setRawNvgPath(nvg, std::move(path));
+            ::nvgSaveSDFGlyph(nvg, hash);
+            ::nvgRestore(nvg);
+        }
+
+        auto const tx = AffineTransform::scale(glyph.scaleX, glyph.scaleY).translated(glyph.position);
+        hashes.push_back(hash);
+        xforms.push_back(tx.mat00); xforms.push_back(tx.mat10);
+        xforms.push_back(tx.mat01); xforms.push_back(tx.mat11);
+        xforms.push_back(tx.mat02); xforms.push_back(tx.mat12);
+    }
+
+    ::nvgFillSDFGlyphRun(nvg, hashes.data(), xforms.data(), static_cast<int>(hashes.size()), color);
+}
+
+static void renderDeferredText(NVGcontext* nvg, DeferredTextPayload& payload)
+{
+    if (payload.text.isEmpty())
+        return;
+
+    if (payload.prepared == nullptr)
+        payload.prepared = prepareDeferredText(payload);
+
+    if (payload.prepared != nullptr)
+        renderPreparedText(nvg, *payload.prepared);
+}
+
+static void enqueueDeferredText(NVGcontext* nvg, DeferredTextPayload payload, AffineTransform const& transform)
+{
+    auto const needsTransform = !transform.isIdentity();
+
+    if (needsTransform) {
+        nanovg::nvgSave(nvg);
+        nanovg::nvgTransform(nvg, transform.mat00, transform.mat10, transform.mat01, transform.mat11, transform.mat02, transform.mat12);
+    }
+
+    nanovg::nvgRenderCallback(nvg, renderDeferredText, std::move(payload));
+
+    if (needsTransform)
+        nanovg::nvgRestore(nvg);
 }
 
 //==============================================================================
@@ -32,124 +275,203 @@ NVGGraphicsContext::NVGGraphicsContext(NVGcontext* nativeHandle)
     : nvg(nativeHandle)
 {
     jassert(nvg);
+    resetClipRegion();
 }
 
 NVGGraphicsContext::~NVGGraphicsContext()
 {
+    for (auto& [hash, path] : pathCache) {
+        path.clearWithoutDelete();
+    }
 }
 
 bool NVGGraphicsContext::isVectorDevice() const { return false; }
 
-void NVGGraphicsContext::setOrigin(juce::Point<int> const origin)
+void NVGGraphicsContext::setOrigin(Point<int> const origin)
 {
-    nvgTranslate(nvg, origin.getX(), origin.getY());
+    currentTransform = AffineTransform::translation(static_cast<float>(origin.getX()), static_cast<float>(origin.getY()))
+                           .followedBy(currentTransform);
+    nanovg::nvgTranslate(nvg, origin.getX(), origin.getY());
 }
 
-void NVGGraphicsContext::addTransform(juce::AffineTransform const& t)
+void NVGGraphicsContext::addTransform(AffineTransform const& t)
 {
-    nvgTransform(nvg, t.mat00, t.mat10, t.mat01, t.mat11, t.mat02, t.mat12);
+    currentTransform = t.followedBy(currentTransform);
+    nanovg::nvgTransform(nvg, t.mat00, t.mat10, t.mat01, t.mat11, t.mat02, t.mat12);
 }
 
-float NVGGraphicsContext::getPhysicalPixelScaleFactor() { return scale; }
+float NVGGraphicsContext::getPhysicalPixelScaleFactor() const { return scale; }
 
 void NVGGraphicsContext::setPhysicalPixelScaleFactor(float const newScale) { scale = newScale; }
 
-bool NVGGraphicsContext::clipToRectangle(juce::Rectangle<int> const& rect)
+bool NVGGraphicsContext::clipToRectangle(Rectangle<int> const& rect)
 {
-    nvgIntersectScissor(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
-    return !getClipBounds().isEmpty();
+    clipRegion.clipTo(getTransformedClipBounds(rect.toFloat(), getCurrentTransform()));
+    nanovg::nvgIntersectScissor(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
+    return !clipRegion.isEmpty();
 }
 
-bool NVGGraphicsContext::clipToRectangleList(juce::RectangleList<int> const& rects)
+bool NVGGraphicsContext::clipToRectangleList(RectangleList<int> const& rects)
 {
     auto const rect = rects.getBounds();
-    nvgIntersectScissor(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
-    return !getClipBounds().isEmpty();
+    clipRegion.clipTo(getTransformedClipRegion(rects, getCurrentTransform()));
+    nanovg::nvgIntersectScissor(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
+    return !clipRegion.isEmpty();
 }
 
-void NVGGraphicsContext::excludeClipRectangle(juce::Rectangle<int> const& rectangle)
+void NVGGraphicsContext::excludeClipRectangle(Rectangle<int> const& rectangle)
 {
-    juce::RectangleList<int> rectangles;
-    rectangles.add(getClipBounds());
-    rectangles.subtract(rectangle);
+    clipRegion.subtract(getTransformedClipBounds(rectangle.toFloat(), getCurrentTransform()));
 
-    clipToRectangleList(rectangles);
+    auto const rect = getClipBounds();
+    nanovg::nvgIntersectScissor(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
 }
 
-void NVGGraphicsContext::clipToPath(juce::Path const& path, juce::AffineTransform const& t)
+void NVGGraphicsContext::clipToPath(Path const& path, AffineTransform const& t)
 {
     auto const rect = path.getBoundsTransformed(t);
-    nvgIntersectScissor(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
+    clipRegion.clipTo(getTransformedClipBounds(rect, getCurrentTransform()));
+    nanovg::nvgIntersectScissor(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
 }
 
-void NVGGraphicsContext::clipToImageAlpha(juce::Image const& sourceImage, juce::AffineTransform const& transform)
+void NVGGraphicsContext::clipToImageAlpha(Image const& sourceImage, AffineTransform const& transform)
 {
+    if (transform.isSingularity()) {
+        clipRegion.clear();
+        return;
+    }
+
+    auto const totalTransform = transform.followedBy(getCurrentTransform());
+    clipRegion.clipTo(getTransformedClipBounds(sourceImage.getBounds().toFloat(), totalTransform));
+
     if (!transform.isSingularity()) {
         // Convert the image to a single-channel image if necessary
-        juce::Image singleChannelImage(sourceImage);
-        if (sourceImage.getFormat() != juce::Image::SingleChannel) {
-            singleChannelImage = sourceImage.convertedToFormat(juce::Image::SingleChannel);
+        Image singleChannelImage(sourceImage);
+        if (sourceImage.getFormat() != Image::SingleChannel) {
+            singleChannelImage = sourceImage.convertedToFormat(Image::SingleChannel);
         }
 
-        juce::Image::BitmapData const bitmapData(singleChannelImage, juce::Image::BitmapData::readOnly);
+        Image::BitmapData const bitmapData(singleChannelImage, Image::BitmapData::readOnly);
         auto const* pixelData = bitmapData.data;
 
         // Create a new Nanovg image from the bitmap data
         int const width = singleChannelImage.getWidth();
         int const height = singleChannelImage.getHeight();
-        auto const image = nvgCreateImageARGB_sRGB(nvg, width, height, 0, pixelData);
-        auto const paint = nvgImagePattern(nvg, 0, 0, width, height, 0, image, 1);
+        auto const image = nanovg::nvgCreateImageARGB_sRGB(nvg, width, height, 0, pixelData);
+        auto const paint = nanovg::nvgImagePattern(nvg, 0, 0, width, height, 0, image, 1);
 
-        nvgSave(nvg);
-        nvgTransform(nvg, transform.mat00, transform.mat10, transform.mat01, transform.mat11, transform.mat02, transform.mat12);
-        nvgScale(nvg, 1.0f, -1.0f);
+        nanovg::nvgSave(nvg);
+        nanovg::nvgTransform(nvg, transform.mat00, transform.mat10, transform.mat01, transform.mat11, transform.mat02, transform.mat12);
+        nanovg::nvgScale(nvg, 1.0f, -1.0f);
 
         // Clip the graphics context to the alpha mask of the Nanovg image
-        nvgBeginPath(nvg);
-        nvgRect(nvg, 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
-        nvgPathWinding(nvg, NVG_HOLE);
-        nvgFillPaint(nvg, paint);
-        nvgFill(nvg);
+        nanovg::nvgBeginPath(nvg);
+        nanovg::nvgRect(nvg, 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
+        nanovg::nvgPathWinding(nvg, NVG_HOLE);
+        nanovg::nvgFillPaint(nvg, paint);
+        nanovg::nvgFill(nvg);
 
         // Restore the original transformations
-        nvgRestore(nvg);
-        nvgDeleteImage(nvg, image);
+        nanovg::nvgRestore(nvg);
+        nanovg::nvgDeleteImage(nvg, image);
     }
 }
 
-bool NVGGraphicsContext::clipRegionIntersects(juce::Rectangle<int> const& rect)
+bool NVGGraphicsContext::clipRegionIntersects(Rectangle<int> const& rect)
 {
-    auto const clip = getClipBounds();
-    return clip.intersects(rect);
+    if (clipRegion.isEmpty())
+        return false;
+
+    auto const transform = getCurrentTransform();
+
+    if (transform.isSingularity())
+        return false;
+
+    if (isIntegerTranslation(transform)) {
+        return clipRegion.intersectsRectangle(rect.translated(
+            roundToInt(transform.getTranslationX()),
+            roundToInt(transform.getTranslationY())));
+    }
+
+    return clipRegion.intersectsRectangle(getTransformedClipBounds(rect.toFloat(), transform));
 }
 
-juce::Rectangle<int> NVGGraphicsContext::getClipBounds() const
+Rectangle<int> NVGGraphicsContext::getClipBounds() const
 {
-    // auto scissorBounds = nvgCurrentScissor(nvg); TODO: fix this!
-    return juce::Rectangle<int>(0, 0, 999999, 999999);
+    if (clipRegion.isEmpty())
+        return {};
+
+    auto const transform = getCurrentTransform();
+
+    if (transform.isSingularity())
+        return {};
+
+    auto const bounds = clipRegion.getBounds();
+
+    if (isIntegerTranslation(transform)) {
+        return bounds.translated(
+            -roundToInt(transform.getTranslationX()),
+            -roundToInt(transform.getTranslationY()));
+    }
+
+    return bounds.toFloat().transformedBy(transform.inverted()).getSmallestIntegerContainer();
 }
 
 bool NVGGraphicsContext::isClipEmpty() const
 {
-    float x, y, w, h;
-    nvgCurrentScissor(nvg, &x, &y, &w, &h);
-    return w <= 0 || h <= 0;
+    return clipRegion.isEmpty();
 }
+
+void NVGGraphicsContext::setImageBlendMode(BlendMode newMode)
+{
+    switch (newMode)
+    {
+        case BlendMode::sourceOver:
+            nanovg::nvgGlobalCompositeOperation(nvg, NVG_SOURCE_OVER);
+            break;
+
+        case BlendMode::source:
+            nanovg::nvgGlobalCompositeOperation(nvg, NVG_COPY);
+            break;
+
+        case BlendMode::destinationIn:
+            nanovg::nvgGlobalCompositeOperation(nvg, NVG_DESTINATION_IN);
+            break;
+
+        case BlendMode::destinationOut:
+            nanovg::nvgGlobalCompositeOperation(nvg, NVG_DESTINATION_OUT);
+            break;
+    }
+}
+
 
 void NVGGraphicsContext::saveState()
 {
-    nvgSave(nvg);
+    stateStack.push_back({ clipRegion, currentTransform, opacity, lastColour });
+    nanovg::nvgSave(nvg);
 }
 
 void NVGGraphicsContext::restoreState()
 {
-    nvgRestore(nvg);
+    nanovg::nvgRestore(nvg);
+
+    if (!stateStack.empty()) {
+        auto state = std::move(stateStack.back());
+        stateStack.pop_back();
+        clipRegion = std::move(state.clipRegion);
+        currentTransform = state.transform;
+        opacity = state.opacity;
+        lastColour = state.lastColour;
+    } else {
+        jassertfalse;
+        resetClipRegion();
+    }
 }
 
 void NVGGraphicsContext::beginTransparencyLayer(float const op)
 {
     saveState();
-    nvgGlobalAlpha(nvg, op);
+    nanovg::nvgGlobalAlpha(nvg, op);
 }
 
 void NVGGraphicsContext::endTransparencyLayer()
@@ -157,35 +479,43 @@ void NVGGraphicsContext::endTransparencyLayer()
     restoreState();
 }
 
-void NVGGraphicsContext::setFill(juce::FillType const& fillType)
+void NVGGraphicsContext::setFill(FillType const& fillType)
 {
+    opacity = fillType.getOpacity();
+
     if (fillType.isColour()) {
         auto c = nvgColour(fillType.colour);
-        nvgFillColor(nvg, c);
-        nvgStrokeColor(nvg, c);
+        nanovg::nvgFillColor(nvg, c);
+        nanovg::nvgStrokeColor(nvg, c);
+        lastColour = c;
     } else if (fillType.isGradient()) {
-        if (juce::ColourGradient* gradient = fillType.gradient.get()) {
+        if (ColourGradient* gradient = fillType.gradient.get()) {
             auto const numColours = gradient->getNumColours();
 
             if (numColours == 1) {
                 // Just a solid fill
-                nvgFillColor(nvg, nvgColour(gradient->getColour(0)));
+                auto c = nvgColour(gradient->getColour(0).withMultipliedAlpha(opacity));
+                nanovg::nvgFillColor(nvg, c);
+                nanovg::nvgStrokeColor(nvg, c);
+                lastColour = c;
             } else if (numColours > 1) {
                 NVGpaint p;
+                auto const startColour = nvgColour(gradient->getColour(0).withMultipliedAlpha(opacity));
+                auto const endColour = nvgColour(gradient->getColour(numColours - 1).withMultipliedAlpha(opacity));
 
                 if (gradient->isRadial) {
-                    p = nvgRadialGradient(nvg,
+                    p = nanovg::nvgRadialGradient(nvg,
                         gradient->point1.getX(), gradient->point1.getY(),
                         gradient->point2.getX(), gradient->point2.getY(),
-                        nvgColour(gradient->getColour(0)), nvgColour(gradient->getColour(numColours - 1)));
+                        startColour, endColour);
                 } else {
-                    p = nvgLinearGradient(nvg,
+                    p = nanovg::nvgLinearGradient(nvg,
                         gradient->point1.getX(), gradient->point1.getY(),
                         gradient->point2.getX(), gradient->point2.getY(),
-                        nvgColour(gradient->getColour(0)), nvgColour(gradient->getColour(numColours - 1)));
+                        startColour, endColour);
                 }
 
-                nvgFillPaint(nvg, p);
+                nanovg::nvgFillPaint(nvg, p);
             }
         }
     }
@@ -193,104 +523,109 @@ void NVGGraphicsContext::setFill(juce::FillType const& fillType)
 
 void NVGGraphicsContext::setOpacity(float op)
 {
-    /*
-    auto c = nvgGetFillColor(nvg);
-    nvgRGBAf(c.r, c.g, c.b, op);
-    nvgFillColor(nvg, c);
-    nvgStrokeColor(nvg, c); */
+    opacity = jlimit(0.0f, 1.0f, op);
+    auto c = lastColour;
+    c.a = alphaToByte(opacity);
+    nanovg::nvgFillColor(nvg, c);
+    nanovg::nvgStrokeColor(nvg, c);
+    lastColour = c;
 }
 
-void NVGGraphicsContext::setInterpolationQuality(juce::Graphics::ResamplingQuality)
+void NVGGraphicsContext::setInterpolationQuality(Graphics::ResamplingQuality)
 {
     // @todo
 }
 
-void NVGGraphicsContext::fillRect(juce::Rectangle<int> const& rect, bool /* replaceExistingContents */)
+void NVGGraphicsContext::fillRect(Rectangle<int> const& rect, bool /* replaceExistingContents */)
 {
-    nvgBeginPath(nvg);
-    nvgRect(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
-    nvgFill(nvg);
+    nanovg::nvgBeginPath(nvg);
+    nanovg::nvgRect(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
+    nanovg::nvgFill(nvg);
 }
 
-void NVGGraphicsContext::fillRect(juce::Rectangle<float> const& rect)
+void NVGGraphicsContext::fillRect(Rectangle<float> const& rect)
 {
-    nvgBeginPath(nvg);
-    nvgRect(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
-    nvgFill(nvg);
+    nanovg::nvgBeginPath(nvg);
+    nanovg::nvgRect(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
+    nanovg::nvgFill(nvg);
 }
 
-void NVGGraphicsContext::fillRectList(juce::RectangleList<float> const& rects)
+void NVGGraphicsContext::fillRectList(RectangleList<float> const& rects)
 {
     for (auto const& rect : rects)
         fillRect(rect);
 }
 
-void NVGGraphicsContext::strokePath(juce::Path const& path, juce::PathStrokeType const& strokeType, juce::AffineTransform const& transform)
+void NVGGraphicsContext::fillRoundedRectangle (const Rectangle<float>& r, float cornerSize)
+{
+    nanovg::nvgFillRoundedRect(nvg, r.getX(), r.getY(), r.getWidth(), r.getHeight(), cornerSize);
+}
+
+void NVGGraphicsContext::drawRoundedRectangle(Rectangle<float> const& r, float cornerSize, float lineThickness)
+{
+    nanovg::nvgStrokeWidth(nvg, lineThickness);
+    nanovg::nvgStrokeRoundedRect(nvg, r.getX(), r.getY(), r.getWidth(), r.getHeight(), cornerSize);
+}
+
+void NVGGraphicsContext::strokePath(Path const& path, PathStrokeType const& strokeType, AffineTransform const& transform)
 {
     // First set options
     switch (strokeType.getEndStyle()) {
-    case juce::PathStrokeType::EndCapStyle::butt:
-        nvgLineCap(nvg, NVG_BUTT);
+    case PathStrokeType::EndCapStyle::butt:
+        nanovg::nvgLineCap(nvg, NVG_BUTT);
         break;
-    case juce::PathStrokeType::EndCapStyle::rounded:
-        nvgLineCap(nvg, NVG_ROUND);
+    case PathStrokeType::EndCapStyle::rounded:
+        nanovg::nvgLineCap(nvg, NVG_ROUND);
         break;
-    case juce::PathStrokeType::EndCapStyle::square:
-        nvgLineCap(nvg, NVG_SQUARE);
+    case PathStrokeType::EndCapStyle::square:
+        nanovg::nvgLineCap(nvg, NVG_SQUARE);
         break;
     }
 
     switch (strokeType.getJointStyle()) {
-    case juce::PathStrokeType::JointStyle::mitered:
-        nvgLineJoin(nvg, NVG_MITER);
+    case PathStrokeType::JointStyle::mitered:
+        nanovg::nvgLineJoin(nvg, NVG_MITER);
         break;
-    case juce::PathStrokeType::JointStyle::curved:
-        nvgLineJoin(nvg, NVG_ROUND);
+    case PathStrokeType::JointStyle::curved:
+        nanovg::nvgLineJoin(nvg, NVG_ROUND);
         break;
-    case juce::PathStrokeType::JointStyle::beveled:
-        nvgLineJoin(nvg, NVG_BEVEL);
+    case PathStrokeType::JointStyle::beveled:
+        nanovg::nvgLineJoin(nvg, NVG_BEVEL);
         break;
     }
 
-    nvgStrokeWidth(nvg, strokeType.getStrokeThickness());
-    nvgPathWinding(nvg, NVG_SOLID);
+    nanovg::nvgStrokeWidth(nvg, strokeType.getStrokeThickness());
+    nanovg::nvgPathWinding(nvg, NVG_SOLID);
     setPath(path, transform);
-    nvgStroke(nvg);
+    nanovg::nvgStroke(nvg);
 }
 
-void NVGGraphicsContext::setPath(juce::Path const& path, juce::AffineTransform const& transform)
+void NVGGraphicsContext::setPath(Path const& path, AffineTransform const& transform)
 {
-    juce::Path p(path);
+    Path p(path);
     p.applyTransform(transform);
 
-    nvgBeginPath(nvg);
+    nanovg::nvgBeginPath(nvg);
 
-    juce::Path::Iterator i(p);
-
-    // Flag is used to flip winding when drawing shapes with holes.
-    bool solid = true;
-    nvgPathWinding(nvg, path.isUsingNonZeroWinding() ? NVG_NONZERO : NVG_SOLID);
+    Path::Iterator i(p);
 
     while (i.next()) {
         switch (i.elementType) {
-        case juce::Path::Iterator::startNewSubPath:
-            nvgMoveTo(nvg, i.x1, i.y1);
+        case Path::Iterator::startNewSubPath:
+            nanovg::nvgMoveTo(nvg, i.x1, i.y1);
+            nanovg::nvgPathWinding(nvg, NVG_NONZERO); // NOTE: this doesn't actually correctly handle even-odd windings, but afaik we don't use them anyway
             break;
-        case juce::Path::Iterator::lineTo:
-            nvgLineTo(nvg, i.x1, i.y1);
+        case Path::Iterator::lineTo:
+            nanovg::nvgLineTo(nvg, i.x1, i.y1);
             break;
-        case juce::Path::Iterator::quadraticTo:
-            nvgQuadTo(nvg, i.x1, i.y1, i.x2, i.y2);
+        case Path::Iterator::quadraticTo:
+            nanovg::nvgQuadTo(nvg, i.x1, i.y1, i.x2, i.y2);
             break;
-        case juce::Path::Iterator::cubicTo:
-            nvgBezierTo(nvg, i.x1, i.y1, i.x2, i.y2, i.x3, i.y3);
+        case Path::Iterator::cubicTo:
+            nanovg::nvgBezierTo(nvg, i.x1, i.y1, i.x2, i.y2, i.x3, i.y3);
             break;
-        case juce::Path::Iterator::closePath:
-            nvgClosePath(nvg);
-            if (!path.isUsingNonZeroWinding()) {
-                nvgPathWinding(nvg, solid ? NVG_SOLID : NVG_HOLE);
-                solid = !solid;
-            }
+        case Path::Iterator::closePath:
+            nanovg::nvgClosePath(nvg);
             break;
         default:
             break;
@@ -298,45 +633,33 @@ void NVGGraphicsContext::setPath(juce::Path const& path, juce::AffineTransform c
     }
 }
 
-void NVGGraphicsContext::fillPath(juce::Path const& path, juce::AffineTransform const& transform)
+void NVGGraphicsContext::fillPath(Path const& path, AffineTransform const& transform)
 {
     setPath(path, transform);
-    nvgFill(nvg);
+    nanovg::nvgFill(nvg);
 }
 
-void NVGGraphicsContext::drawImage(juce::Image const& image, juce::AffineTransform const& t)
+void NVGGraphicsContext::drawImage(Image const& image, AffineTransform const& t)
 {
     if (image.isARGB()) {
-        juce::Image::BitmapData srcData(image, juce::Image::BitmapData::readOnly);
         auto const id = getNvgImageId(image);
 
         if (id < 0)
             return; // invalid image.
 
-        juce::Rectangle<float> const rect(0.0f, 0.0f, image.getWidth(), image.getHeight());
+        Rectangle<float> const rect(0.0f, 0.0f, image.getWidth(), image.getHeight());
 
-        // rect = rect.transformedBy (t);
+        NVGpaint const imgPaint = nanovg::nvgImagePattern(nvg, 0, 0, rect.getWidth(), rect.getHeight(), 0.0f, id, opacity);
 
-        NVGpaint const imgPaint = nvgImagePattern(nvg,
-            0, 0,
-            rect.getWidth(), rect.getHeight(),
-            0.0f, // angle
-            id,
-            1.0f // alpha
-        );
-
-        nvgSave(nvg);
-        nvgTransform(nvg, t.mat00, t.mat10, t.mat01, t.mat11, t.mat02, t.mat12);
-        nvgBeginPath(nvg);
-        nvgRect(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
-        nvgFillPaint(nvg, imgPaint);
-        nvgFill(nvg);
-        nvgRestore(nvg);
+        nanovg::nvgSave(nvg);
+        nanovg::nvgTransform(nvg, t.mat00, t.mat10, t.mat01, t.mat11, t.mat02, t.mat12);
+        nanovg::nvgBeginPath(nvg);
+        nanovg::nvgRect(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
+        nanovg::nvgFillPaint(nvg, imgPaint);
+        nanovg::nvgFill(nvg);
+        nanovg::nvgRestore(nvg);
     } else if (image.isRGB()) {
-
-        auto argbImage = juce::Image(juce::Image::ARGB, image.getWidth(), image.getHeight(), true);
-
-        // TODO: can this be done more efficiently?
+        auto argbImage = Image(Image::ARGB, image.getWidth(), image.getHeight(), true);
         for (int y = 0; y < image.getHeight(); ++y) {
             for (int x = 0; x < image.getWidth(); ++x) {
                 argbImage.setPixelAt(x, y, image.getPixelAt(x, y).withAlpha(1.0f));
@@ -346,235 +669,259 @@ void NVGGraphicsContext::drawImage(juce::Image const& image, juce::AffineTransfo
         // Render using ARGB image data
         drawImage(argbImage, t);
     } else if (image.isSingleChannel()) {
+        auto const id = getNvgImageId(image);
+        if (id < 0)
+            return; // invalid image.
 
-        auto argbImage = juce::Image(juce::Image::ARGB, image.getWidth(), image.getHeight(), true);
+        Rectangle<float> const rect(0.0f, 0.0f, image.getWidth(), image.getHeight());
+        NVGpaint const imgPaint = nanovg::nvgImageAlphaPattern(nvg, 0, 0, rect.getWidth(), rect.getHeight(), 0.0f, id, lastColour);
 
-        for (int y = 0; y < image.getHeight(); ++y) {
-            for (int x = 0; x < image.getWidth(); ++x) {
-                auto const alpha = image.getPixelAt(x, y).getAlpha();
-                argbImage.setPixelAt(x, y, juce::Colour::fromRGBA(0, 0, 0, alpha));
-            }
-        }
-
-        // Render using ARGB image data
-        drawImage(argbImage, t);
+        nanovg::nvgSave(nvg);
+        nanovg::nvgTransform(nvg, t.mat00, t.mat10, t.mat01, t.mat11, t.mat02, t.mat12);
+        nanovg::nvgBeginPath(nvg);
+        nanovg::nvgRect(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
+        nanovg::nvgFillPaint(nvg, imgPaint);
+        nanovg::nvgFill(nvg);
+        nanovg::nvgRestore(nvg);
     }
 }
 
-void NVGGraphicsContext::drawLine(juce::Line<float> const& line)
+void NVGGraphicsContext::drawLine(Line<float> const& line)
 {
-    nvgBeginPath(nvg);
-    nvgMoveTo(nvg, line.getStartX(), line.getStartY());
-    nvgLineTo(nvg, line.getEndX(), line.getEndY());
-    nvgStroke(nvg);
+    nanovg::nvgBeginPath(nvg);
+    nanovg::nvgMoveTo(nvg, line.getStartX(), line.getStartY());
+    nanovg::nvgLineTo(nvg, line.getEndX(), line.getEndY());
+    nanovg::nvgStroke(nvg);
 }
 
-void NVGGraphicsContext::setFont(juce::Font const& f)
+void NVGGraphicsContext::setFont(Font const& f)
 {
     font = f;
-    auto typefaceName = font.getTypefacePtr()->getName();
-
-    if (typefaceName.contains(" "))
-        typefaceName = typefaceName.replace(" ", "-");
-    else if (font.getTypefaceStyle().isNotEmpty())
-        typefaceName += "-" + font.getTypefaceStyle();
-
-    if (!loadedFonts.count(typefaceName)) {
-        loadedFonts[typefaceName] = {};
-    }
-
-    currentGlyphToCharMap = &loadedFonts[typefaceName];
-
-    if (currentGlyphToCharMap->empty()) {
-        if (auto const tf = f.getTypefacePtr()) {
-            static auto const allPrintableAsciiCharacters = []() -> juce::String {
-                juce::String str;
-                for (juce::juce_wchar c = 32; c < 127; ++c) // Only map printable characters
-                    str += juce::String::charToString(c);
-                str += juce::String::charToString(41952); // for some reason we need this char?
-                return str;
-            }();
-
-            juce::Array<int> glyphs;
-            juce::Array<float> offsets;
-            tf->getGlyphPositions(allPrintableAsciiCharacters, glyphs, offsets);
-
-            auto const* wstr = allPrintableAsciiCharacters.toWideCharPointer();
-            for (int i = 0; i < allPrintableAsciiCharacters.length(); ++i) {
-                currentGlyphToCharMap->insert({ glyphs[i], wstr[i] });
-            }
-        }
-    }
-
-    nvgFontFace(nvg, typefaceName.toUTF8());
-    nvgFontSize(nvg, font.getHeight() * 0.862f);
-    nvgTextLetterSpacing(nvg, -0.275f);
 }
 
-juce::Font const& NVGGraphicsContext::getFont()
+Font const& NVGGraphicsContext::getFont()
 {
     return font;
 }
 
-juce::juce_wchar NVGGraphicsContext::getCharForGlyph(int glyphIndex)
+void NVGGraphicsContext::drawText(StringRef const text, Point<float> const baseline, Justification const justification, AffineTransform const& transform)
 {
-    // Check cache first
-    if (currentGlyphToCharMap->find(glyphIndex) != currentGlyphToCharMap->end()) {
-        return currentGlyphToCharMap->at(glyphIndex);
-    }
+    auto textString = String(text);
 
-    // Dynamic lookup
-    if (auto const tf = getFont().getTypefacePtr()) {
-        for (juce::juce_wchar wc = 0; wc < 0x10FFFF; ++wc) // Iterate over possible Unicode values
-        {
-            juce::Array<int> glyphs;
-            juce::Array<float> xOffsets;
-            tf->getGlyphPositions(juce::String::charToString(wc), glyphs, xOffsets);
+    if (textString.isEmpty())
+        return;
 
-            if (glyphs[0] == glyphIndex) {
-                currentGlyphToCharMap->insert({ glyphIndex, wc });
-                return wc;
-            }
+    auto const horizontalFlags = justification.getOnlyHorizontalFlags();
+    auto const clipBounds = getClipBounds();
+
+    if ((horizontalFlags == Justification::right && baseline.getX() < static_cast<float>(clipBounds.getX()))
+        || (horizontalFlags == Justification::left && baseline.getX() > static_cast<float>(clipBounds.getRight())))
+        return;
+
+    DeferredTextPayload payload;
+    payload.font = font;
+    payload.text = std::move(textString);
+    payload.justificationFlags = horizontalFlags;
+    payload.bounds = { roundToInt(baseline.getX()), roundToInt(baseline.getY()), 0, 0 };
+    payload.mode = DeferredTextMode::Baseline;
+
+    enqueueDeferredText(nvg, std::move(payload), transform);
+}
+
+void NVGGraphicsContext::drawText(StringRef const text, Rectangle<float> const area, Justification const justification, bool const useEllipsesIfTooBig, AffineTransform const& transform)
+{
+    if (area.isEmpty() || !clipRegionIntersects(area.getSmallestIntegerContainer()))
+        return;
+
+    auto textString = String(text);
+
+    if (textString.isEmpty())
+        return;
+
+    DeferredTextPayload payload;
+    payload.font = font;
+    payload.text = std::move(textString);
+    payload.justificationFlags = justification.getFlags();
+    payload.bounds = area.toNearestInt();
+    payload.mode = DeferredTextMode::Rectangle;
+    payload.useEllipsis = useEllipsesIfTooBig;
+
+    enqueueDeferredText(nvg, std::move(payload), transform);
+}
+
+void NVGGraphicsContext::drawGlyphs(Span<uint16_t const> glyphs, Span<Point<float> const> positions, AffineTransform const& t)
+{
+    if (glyphs.empty())
+        return;
+
+    auto const typeface = font.getTypefacePtr();
+    if (typeface == nullptr)
+        return;
+
+    auto const scale = font.getHeightInPoints();
+    auto const hscale = font.getHorizontalScale();
+
+    glyphRunHashes.clear();
+    glyphRunXforms.clear();
+    glyphRunHashes.reserve(glyphs.size());
+    glyphRunXforms.reserve(glyphs.size() * 6);
+
+    for (auto const [i, glyph] : enumerate(glyphs, size_t { })) {
+        auto const tx = AffineTransform::scale(scale * hscale, scale).translated(positions[i]).followedBy(t);
+        auto const pathHash = getSDFGlyphHash(typeface.get(), glyph);
+
+        if (!nanovg::nvgSDFGlyphCached(nvg, pathHash)) {
+            constexpr float referenceEmPx = 32.0f;
+
+            Path p;
+            typeface->getOutlineForGlyph(glyph, p);
+
+            nanovg::nvgSave(nvg);
+            nanovg::nvgResetTransform(nvg);
+            nanovg::nvgScale(nvg, referenceEmPx, referenceEmPx);
+            setPath(p, AffineTransform());
+            nanovg::nvgSaveSDFGlyph(nvg, pathHash);
+            nanovg::nvgRestore(nvg);
         }
+
+        glyphRunHashes.push_back(pathHash);
+        glyphRunXforms.push_back(tx.mat00); glyphRunXforms.push_back(tx.mat10);
+        glyphRunXforms.push_back(tx.mat01); glyphRunXforms.push_back(tx.mat11);
+        glyphRunXforms.push_back(tx.mat02); glyphRunXforms.push_back(tx.mat12);
     }
 
-    return '?'; // Fallback character
+    nanovg::nvgFillSDFGlyphRun(nvg, glyphRunHashes.data(), glyphRunXforms.data(),
+                              static_cast<int>(glyphRunHashes.size()), lastColour);
 }
 
-void NVGGraphicsContext::drawGlyph(int const glyphNumber, juce::AffineTransform const& transform)
+NVGGraphicsContext::ScopedAnchoredDraw::ScopedAnchoredDraw(NVGGraphicsContext& context, Rectangle<float> clipBounds)
+    : ctx(context)
 {
-    char txt[8] = { '?', 0, 0, 0, 0, 0, 0, 0 };
+    // Push the tracked state (and nvgSave); restored in the destructor. This keeps the outer paint's
+    // state stack balanced — we only add and remove our own frame.
+    ctx.saveState();
 
-    juce::juce_wchar const wc = getCharForGlyph(glyphNumber);
-
-    juce::CharPointer_UTF8 utf8(txt);
-    utf8.write(wc);
-    utf8.writeNull();
-
-    /*
-    juce::Path p;
-    auto f = getFont();
-    f.getTypefacePtr()->getOutlineForGlyph (glyphNumber, p);
-    p.setUsingNonZeroWinding(true);
-    nvgSave(nvg);
-    nvgTransform(nvg, transform.mat00, transform.mat10, transform.mat01, transform.mat11, transform.mat02, transform.mat12);
-    nvgTranslate(nvg, 0, 0.75f);
-    setPath(p, juce::AffineTransform::scale (f.getHeight() * f.getHorizontalScale(), f.getHeight()));
-    nvgFill(nvg);
-    nvgRestore(nvg); */
-
-    nvgSave(nvg);
-    setFont(getFont());
-    nvgTransform(nvg, transform.mat00, transform.mat10, transform.mat01, transform.mat11, transform.mat02, transform.mat12);
-    nvgTextAlign(nvg, NVG_ALIGN_BASELINE | NVG_ALIGN_LEFT);
-    nvgText(nvg, 0, 1, txt, &txt[1]);
-    nvgRestore(nvg);
-}
-
-bool NVGGraphicsContext::drawTextLayout(juce::AttributedString const& str, juce::Rectangle<float> const& rect)
-{
-    nvgSave(nvg);
-    nvgIntersectScissor(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight());
-
-    std::string const text = str.getText().toStdString();
-    char const* textPtr = text.c_str();
-
-    // NOTE:
-    // This will not perform the correct rendering when JUCE's assumed font
-    // differs from the one set by nanovg. It will probably look readable
-    // and so, by if in editor, cursor position may be off because of
-    // different font metrics. This should be fixed by using the same
-    // fonts between JUCE and nanovg rendered.
-    //
-    // JUCE 6's default fonts on desktop are:
-    //  Sans-serif: Verdana
-    //  Serif:      Times New Roman
-    //  Monospace:  Lucida Console
-
-    float x = rect.getX();
-    float const y = rect.getY();
-
-    auto const just = str.getJustification();
-    int nvgJust = 0;
-
-    if (just.testFlags(juce::Justification::top))
-        nvgJust |= NVG_ALIGN_TOP;
-    else if (just.testFlags(juce::Justification::verticallyCentred))
-        nvgJust |= NVG_ALIGN_MIDDLE;
-    else if (just.testFlags(juce::Justification::bottom))
-        nvgJust |= NVG_ALIGN_BOTTOM;
-
-    if (just.testFlags(juce::Justification::left))
-        nvgJust |= NVG_ALIGN_LEFT;
-    else if (just.testFlags(juce::Justification::horizontallyCentred))
-        nvgJust |= NVG_ALIGN_CENTER;
-    else if (just.testFlags(juce::Justification::bottom))
-        nvgJust |= NVG_ALIGN_RIGHT;
-
-    nvgTextAlign(nvg, nvgJust);
-
-    for (int i = 0; i < str.getNumAttributes(); ++i) {
-        auto const attr = str.getAttribute(i);
-        setFont(attr.font);
-        nvgFillColor(nvg, nvgColour(attr.colour));
-
-        char const* begin = &textPtr[attr.range.getStart()];
-        char const* end = &textPtr[attr.range.getEnd()];
-
-        // We assume that ranges are sorted by x so that we can move
-        // to the next glyph position efficiently.
-        x = nvgText(nvg, x, y, begin, end);
+    if(!clipBounds.isEmpty()) {
+        nanovg::nvgIntersectScissor(ctx.nvg, clipBounds.getX(), clipBounds.getY(), clipBounds.getWidth(), clipBounds.getHeight());
     }
 
-    nvgRestore(nvg);
-    return true;
+    // Neutralise the tracked transform/clip so getClipBounds() reports "everything": JUCE then culls
+    // nothing, and glyphs land correctly because they are drawn relative to nvg's current matrix.
+    ctx.currentTransform = AffineTransform();
+    ctx.clipRegion.clear();
+    ctx.clipRegion.add(maxClipBounds);
+}
+
+NVGGraphicsContext::ScopedAnchoredDraw::~ScopedAnchoredDraw()
+{
+    ctx.restoreState();
+}
+
+void NVGGraphicsContext::renderComponent(Component& component)
+{
+    ScopedAnchoredDraw anchor(*this, component.getLocalBounds().toFloat());
+    Graphics g(*this);
+    component.paintEntireComponent(g, true);
 }
 
 void NVGGraphicsContext::removeCachedImages()
 {
     for (auto it = images.begin(); it != images.end(); ++it)
-        nvgDeleteImage(nvg, it->second.id);
+        nanovg::nvgDeleteImage(nvg, it->second.id);
 
     images.clear();
 }
 
-bool NVGGraphicsContext::loadFont(juce::String const& name, char const* ptr, int const size)
+void NVGGraphicsContext::resetClipRegion(AffineTransform initialTransform)
 {
-    if (ptr != nullptr && size > 0) {
-        nvgCreateFontMem(nvg, name.toRawUTF8(),
-            (unsigned char*)ptr, size,
-            0 // Tell nvg to take ownership of the font data
-        );
-    } else {
-        std::cerr << "Unable to load " << name << "\n";
-        return false;
-    }
-
-    return false;
+    ++currentFrameId;
+    clipRegion.clear();
+    clipRegion.add(maxClipBounds);
+    stateStack.clear();
+    currentTransform = initialTransform;
+    opacity = 1.0f;
+    lastColour = nanovg::nvgRGBA(0, 0, 0, 255);
 }
 
-int NVGGraphicsContext::getNvgImageId(juce::Image const& image)
+AffineTransform NVGGraphicsContext::getCurrentTransform() const
+{
+    return currentTransform;
+}
+
+Rectangle<int> NVGGraphicsContext::getTransformedClipBounds(Rectangle<float> const& bounds, AffineTransform const& transform) const
+{
+    if (bounds.isEmpty() || transform.isSingularity())
+        return {};
+
+    if (isIntegerTranslation(transform)) {
+        return bounds.getSmallestIntegerContainer().translated(
+            roundToInt(transform.getTranslationX()),
+            roundToInt(transform.getTranslationY()));
+    }
+
+    return bounds.transformedBy(transform).getSmallestIntegerContainer();
+}
+
+RectangleList<int> NVGGraphicsContext::getTransformedClipRegion(RectangleList<int> const& region, AffineTransform const& transform) const
+{
+    RectangleList<int> transformed;
+
+    if (region.isEmpty() || transform.isSingularity())
+        return transformed;
+
+    if (isIntegerTranslation(transform)) {
+        transformed = region;
+        transformed.offsetAll(roundToInt(transform.getTranslationX()), roundToInt(transform.getTranslationY()));
+        return transformed;
+    }
+
+    for (auto const& rect : region)
+        transformed.add(getTransformedClipBounds(rect.toFloat(), transform));
+
+    return transformed;
+}
+
+int NVGGraphicsContext::getNvgImageId(Image const& image)
 {
     int id = -1;
     auto const hash = getImageHash(image);
     auto const it = images.find(hash);
-
     if (it == images.end()) {
-        // Nanovg expects images in RGBA format, so we do conversion here
-        juce::Image argbImage(image);
-        argbImage.duplicateIfShared();
+        if (image.isSingleChannel()) {
+            Image::BitmapData const bitmap(image, Image::BitmapData::readOnly);
+            // nanovg reads alpha rows padded to 4 bytes
+            auto const stride = (bitmap.width + 3) & ~3;
+            if (bitmap.lineStride == stride) {
+                id = nanovg::nvgCreateImageAlpha(nvg, image.getWidth(), image.getHeight(), 0, bitmap.data);
+            } else {
+                std::vector<uint8> packed(static_cast<size_t>(stride) * static_cast<size_t>(bitmap.height));
+                for (int y = 0; y < bitmap.height; ++y) {
+                    std::memcpy(packed.data() + static_cast<size_t>(y) * static_cast<size_t>(stride),
+                        bitmap.getLinePointer(y), static_cast<size_t>(bitmap.width));
+                }
+                id = nanovg::nvgCreateImageAlpha(nvg, image.getWidth(), image.getHeight(), 0, packed.data());
+            }
+            if (images.size() >= maxImageCacheSize)
+                reduceImageCache();
 
-        argbImage = argbImage.convertedToFormat(juce::Image::PixelFormat::ARGB);
-        juce::Image::BitmapData const bitmap(argbImage, juce::Image::BitmapData::readOnly);
-        
-        id = nvgCreateImageARGB(nvg, argbImage.getWidth(), argbImage.getHeight(), 0, bitmap.data);
+            images[hash] = { id, 1, currentFrameId };
+        } else {
+            Image argbImage(image);
+            argbImage.duplicateIfShared();
 
-        if (images.size() >= maxImageCacheSize)
-            reduceImageCache();
+            argbImage = argbImage.convertedToFormat(Image::PixelFormat::ARGB);
+            Image::BitmapData const bitmap(argbImage, Image::BitmapData::readOnly);
 
-        images[hash] = { id, 1 };
+            id = nanovg::nvgCreateImageARGB(nvg, argbImage.getWidth(), argbImage.getHeight(), 0, bitmap.data);
+
+            if (images.size() >= maxImageCacheSize)
+                reduceImageCache();
+
+            images[hash] = { id, 1, currentFrameId };
+        }
     } else {
         it->second.accessCounter++;
+        it->second.lastUsedFrame = currentFrameId;
         id = it->second.id;
     }
 
@@ -587,14 +934,16 @@ void NVGGraphicsContext::reduceImageCache()
 
     for (auto it = images.begin(); it != images.end(); ++it) {
         minAccessCounter = minAccessCounter == 0 ? it->second.accessCounter
-                                                 : juce::jmin(minAccessCounter, it->second.accessCounter);
+                                                 : jmin(minAccessCounter, it->second.accessCounter);
     }
 
     auto it = images.begin();
 
     while (it != images.end()) {
-        if (it->second.accessCounter == minAccessCounter) {
-            nvgDeleteImage(nvg, it->second.id);
+        if (it->second.lastUsedFrame == currentFrameId) {
+            ++it;
+        } else if (it->second.accessCounter == minAccessCounter) {
+            nanovg::nvgDeleteImage(nvg, it->second.id);
             it = images.erase(it);
         } else {
             it->second.accessCounter -= minAccessCounter;

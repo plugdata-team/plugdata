@@ -1,0 +1,93 @@
+{
+  "title": [
+    "GEMglColor4f"
+  ],
+  "description": "set the current color",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "red value of the current color"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "green value of the current color"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "blue value of the current color"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "alpha value of the current color"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "red value of the current color",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "green value of the current color",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "blue value of the current color",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "alpha value of the current color",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglColor4f] calls glColor4f() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glColor in the OpenGL reference."
+}

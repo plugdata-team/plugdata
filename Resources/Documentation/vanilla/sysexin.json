@@ -1,0 +1,35 @@
+{
+  "title": [
+    "sysexin"
+  ],
+  "description": "MIDI input",
+  "origin": "vanilla",
+  "categories": [
+    "MIDI"
+  ],
+  "inlets": [],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "MIDI system exclusive messages only, byte by byte"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "MIDI channel/port"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[sysexin] outputs MIDI system exclusive messages byte by byte, with the port number on the right outlet."
+}

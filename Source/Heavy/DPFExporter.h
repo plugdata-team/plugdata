@@ -18,11 +18,13 @@ public:
     Value clapEnableValue = Value(var(1));
     Value jackEnableValue = Value(var(0));
 
-    Value exportTypeValue = Value(var(1));
+    Value guiTypeValue = Value(var(1));
+    Value useThemeValue = Value(var(1));
     Value pluginTypeValue = Value(var(1));
 
-    Value disableSIMD = Value(var(0));
+    Value disableSIMD = Value(var(2));
 
+    PropertiesPanelProperty* useThemeProperty;
     PropertiesPanelProperty* midiinProperty;
     PropertiesPanelProperty* midioutProperty;
 
@@ -32,7 +34,10 @@ public:
         PropertiesArray properties;
         properties.add(new PropertiesPanel::EditableComponent<String>("Maker Name (optional)", makerNameValue));
         properties.add(new PropertiesPanel::EditableComponent<String>("Project License (optional)", projectLicenseValue));
-        properties.add(new PropertiesPanel::ComboComponent("Export type", exportTypeValue, { "Binary", "Binary + GUI", "Source code", "Source + GUI code" }));
+        properties.add(new PropertiesPanel::ComboComponent("Export type", exportTypeValue, getExportTypes()));
+        properties.add(new PropertiesPanel::ComboComponent("Gui type", guiTypeValue, { "None", "Generic (ImGui)", "Custom (NanoVG)" }));
+        useThemeProperty = new PropertiesPanel::BoolComponent("Use theme", useThemeValue, { "No", "Yes" });
+        properties.add(useThemeProperty);
         properties.add(new PropertiesPanel::ComboComponent("Plugin type", pluginTypeValue, { "Effect", "Instrument", "Custom" }));
 
         midiinProperty = new PropertiesPanel::BoolComponent("Midi Input", midiinEnableValue, { "No", "yes" });
@@ -63,7 +68,11 @@ public:
         for (auto* property : pluginFormats) {
             property->setPreferredHeight(28);
         }
+        for (auto* property : pro_properties) {
+            property->setPreferredHeight(28);
+        }
 
+        guiTypeValue.addListener(this);
         pluginTypeValue.addListener(this);
         midiinEnableValue.addListener(this);
         midioutEnableValue.addListener(this);
@@ -73,51 +82,64 @@ public:
         panel.addSection("Advanced", pro_properties);
     }
 
-    ValueTree getState() override
+    StringArray getExportTypes() const override
     {
-        ValueTree stateTree("DPF");
-
-        stateTree.setProperty("inputPatchValue", getValue<String>(inputPatchValue), nullptr);
-        stateTree.setProperty("projectNameValue", getValue<String>(projectNameValue), nullptr);
-        stateTree.setProperty("projectCopyrightValue", getValue<String>(projectCopyrightValue), nullptr);
-        stateTree.setProperty("makerNameValue", getValue<String>(makerNameValue), nullptr);
-        stateTree.setProperty("projectLicenseValue", getValue<String>(projectLicenseValue), nullptr);
-        stateTree.setProperty("midiinEnableValue", getValue<int>(midioutEnableValue), nullptr);
-        stateTree.setProperty("lv2EnableValue", getValue<int>(lv2EnableValue), nullptr);
-        stateTree.setProperty("vst2EnableValue", getValue<int>(vst2EnableValue), nullptr);
-        stateTree.setProperty("vst3EnableValue", getValue<int>(vst3EnableValue), nullptr);
-        stateTree.setProperty("clapEnableValue", getValue<int>(clapEnableValue), nullptr);
-        stateTree.setProperty("jackEnableValue", getValue<int>(jackEnableValue), nullptr);
-        stateTree.setProperty("exportTypeValue", getValue<int>(exportTypeValue), nullptr);
-        stateTree.setProperty("pluginTypeValue", getValue<int>(pluginTypeValue), nullptr);
-        stateTree.setProperty("disableSIMD", getValue<int>(disableSIMD), nullptr);
-
-        return stateTree;
+        return { "Binary", "Source code" };
     }
 
-    void setState(ValueTree& stateTree) override
+    void getState(DynamicObject::Ptr globalState) override
     {
-        auto const tree = stateTree.getChildWithName("DPF");
-        inputPatchValue = tree.getProperty("inputPatchValue");
-        projectNameValue = tree.getProperty("projectNameValue");
-        projectCopyrightValue = tree.getProperty("projectCopyrightValue");
-        makerNameValue = tree.getProperty("makerNameValue");
-        projectLicenseValue = tree.getProperty("projectLicenseValue");
-        midiinEnableValue = tree.getProperty("midiinEnableValue");
-        midioutEnableValue = tree.getProperty("midioutEnableValue");
-        lv2EnableValue = tree.getProperty("lv2EnableValue");
-        vst2EnableValue = tree.getProperty("vst2EnableValue");
-        vst3EnableValue = tree.getProperty("vst3EnableValue");
-        clapEnableValue = tree.getProperty("clapEnableValue");
-        jackEnableValue = tree.getProperty("jackEnableValue");
-        exportTypeValue = tree.getProperty("exportTypeValue");
-        pluginTypeValue = tree.getProperty("pluginTypeValue");
-        disableSIMD = tree.getProperty("disableSIMD");
+        auto* state = new DynamicObject();
+        state->setProperty("input_patch_value", getValue<String>(inputPatchValue));
+        state->setProperty("project_name_value", getValue<String>(projectNameValue));
+        state->setProperty("project_copyright_value", getValue<String>(projectCopyrightValue));
+        state->setProperty("maker_name_value", getValue<String>(makerNameValue));
+        state->setProperty("project_license_value", getValue<String>(projectLicenseValue));
+        state->setProperty("midiin_enable_value", getValue<int>(midiinEnableValue));
+        state->setProperty("midiout_enable_value", getValue<int>(midioutEnableValue));
+        state->setProperty("lv2_enable_value", getValue<int>(lv2EnableValue));
+        state->setProperty("vst2_enable_value", getValue<int>(vst2EnableValue));
+        state->setProperty("vst3_enable_value", getValue<int>(vst3EnableValue));
+        state->setProperty("clap_enable_value", getValue<int>(clapEnableValue));
+        state->setProperty("jack_enable_value", getValue<int>(jackEnableValue));
+        state->setProperty("export_type_value", getValue<int>(exportTypeValue));
+        state->setProperty("gui_type_value", getValue<int>(guiTypeValue));
+        state->setProperty("use_theme_value", getValue<int>(useThemeValue));
+        state->setProperty("plugin_type_value", getValue<int>(pluginTypeValue));
+        state->setProperty("disable_simd", getValue<int>(disableSIMD));
+        globalState->setProperty("dpf", state);
+    }
+
+    void setState(DynamicObject::Ptr globalState) override
+    {
+        auto const state = globalState->getProperty("dpf").getDynamicObject();
+        if (!state)
+            return;
+        inputPatchValue = state->getProperty("input_patch_value");
+        projectNameValue = state->getProperty("project_name_value");
+        projectCopyrightValue = state->getProperty("project_copyright_value");
+        makerNameValue = state->getProperty("maker_name_value");
+        projectLicenseValue = state->getProperty("project_license_value");
+        midiinEnableValue = state->getProperty("midiin_enable_value");
+        midioutEnableValue = state->getProperty("midiout_enable_value");
+        lv2EnableValue = state->getProperty("lv2_enable_value");
+        vst2EnableValue = state->getProperty("vst2_enable_value");
+        vst3EnableValue = state->getProperty("vst3_enable_value");
+        clapEnableValue = state->getProperty("clap_enable_value");
+        jackEnableValue = state->getProperty("jack_enable_value");
+        exportTypeValue = state->getProperty("export_type_value");
+        guiTypeValue = state->getProperty("gui_type_value");
+        useThemeValue = state->getProperty("use_theme_value");
+        pluginTypeValue = state->getProperty("plugin_type_value");
+        disableSIMD = state->getProperty("disable_simd");
     }
 
     void valueChanged(Value& v) override
     {
         ExporterBase::valueChanged(v);
+
+        int const guiType = getValue<int>(guiTypeValue);
+        useThemeProperty->setEnabled(guiType == 3);
 
         int const pluginType = getValue<int>(pluginTypeValue);
         midiinProperty->setEnabled(pluginType == 3);
@@ -134,8 +156,6 @@ public:
 
     bool performExport(String const& pdPatch, String const& outdir, String const& name, String const& copyright, StringArray const& searchPaths) override
     {
-        exportingView->showState(ExportingProgressView::Exporting);
-
         auto const heavyPath = pathToString(heavyExecutable);
         StringArray args = { heavyPath.quoted(), pdPatch.quoted(), "-o", outdir.quoted() };
 
@@ -149,7 +169,9 @@ public:
         auto const makerName = getValue<String>(makerNameValue);
         auto const projectLicense = getValue<String>(projectLicenseValue);
 
-        auto const exportType = getValue<int>(exportTypeValue);
+        auto const exportType = getExportType();
+        auto const guiType = getValue<int>(guiTypeValue);
+        auto const useTheme = getValue<int>(useThemeValue);
         auto const midiin = getValue<int>(midiinEnableValue);
         auto const midiout = getValue<int>(midioutEnableValue);
 
@@ -198,8 +220,33 @@ public:
         metaDPF.getDynamicObject()->setProperty("midi_output", midiout);
         metaDPF.getDynamicObject()->setProperty("plugin_formats", formats);
 
-        if (exportType == 2 || exportType == 4) {
-            metaDPF.getDynamicObject()->setProperty("enable_ui", true);
+        if (guiType == 2) {
+            metaDPF.getDynamicObject()->setProperty("enable_ui", 1);
+        } else if (guiType == 3) {
+            metaDPF.getDynamicObject()->setProperty("enable_ui", 2);
+            args.add("--gui");
+
+            var const metaTheme(new DynamicObject());
+            metaTheme.getDynamicObject()->setProperty("obj_corner_radius", getObjectCornerRadius(*this));
+            metaTheme.getDynamicObject()->setProperty("cnv_color", "#" + getThemeColours(*this).canvasBackgroundColour.toDisplayString(false));
+            metaTheme.getDynamicObject()->setProperty("cnv_txt_color", "#" + getThemeColours(*this).canvasTextColour.toDisplayString(false));
+
+            if (useTheme) {
+                metaDPF.getDynamicObject()->setProperty("ui_theme_set", 1);
+
+                metaTheme.getDynamicObject()->setProperty("io_color", "#" + getThemeColours(*this).guiObjectInternalOutlineColour.toDisplayString(false));
+                metaTheme.getDynamicObject()->setProperty("bg_color", "#" + getThemeColours(*this).guiObjectBackgroundColour.toDisplayString(false));
+                metaTheme.getDynamicObject()->setProperty("sel_color", "#" + getThemeColours(*this).objectSelectedOutlineColour.toDisplayString(false));
+                metaTheme.getDynamicObject()->setProperty("com_txt_color", "#" + getThemeColours(*this).commentTextColour.toDisplayString(false));
+                metaTheme.getDynamicObject()->setProperty("out_color", "#" + getThemeColours(*this).outlineColour.toDisplayString(false));
+                ;
+            }
+
+            metaDPF.getDynamicObject()->setProperty("ui_theme", "default");
+
+            var const metaThemes(new DynamicObject());
+            metaThemes.getDynamicObject()->setProperty("default", metaTheme);
+            metaDPF.getDynamicObject()->setProperty("ui_themes", metaThemes);
         }
 
         metaJson->setProperty("dpf", metaDPF);
@@ -236,12 +283,15 @@ public:
         auto const DPF = toolchainDir.getChildFile("lib").getChildFile("dpf");
         DPF.copyDirectoryTo(outputFile.getChildFile("dpf"));
 
-        if (exportType == 2 || exportType == 4) {
+        if (guiType == 2) {
             auto const DPFGui = toolchainDir.getChildFile("lib").getChildFile("dpf-widgets");
             DPFGui.copyDirectoryTo(outputFile.getChildFile("dpf-widgets"));
+        } else if (guiType == 3) {
+            auto const DPFGui = toolchainDir.getChildFile("lib").getChildFile("pdvg");
+            DPFGui.copyDirectoryTo(outputFile.getChildFile("pdvg"));
         }
 
-        if (exportType == 3 || exportType == 4) {
+        if (exportType == 2) {
             metaJsonFile.copyFileTo(outputFile.getChildFile("meta.json"));
         }
 
@@ -250,7 +300,9 @@ public:
 
         bool const generationExitCode = getExitCode();
         // Check if we need to compile
-        if (!generationExitCode && (exportType == 1 || exportType == 2)) {
+        if (!generationExitCode && (exportType == 1)) {
+            exportingView->reportStatus("Compiling");
+
             auto const workingDir = File::getCurrentWorkingDirectory();
 
             outputFile.setAsCurrentWorkingDirectory();
@@ -258,7 +310,7 @@ public:
             auto const bin = toolchainDir.getChildFile("bin");
             auto make = bin.getChildFile("make" + exeSuffix);
             auto makefile = outputFile.getChildFile("Makefile");
-            
+
 #if JUCE_MAC
             startShellScript("make -j4 -f " + makefile.getFullPathName());
 #elif JUCE_WINDOWS
@@ -295,25 +347,25 @@ public:
                 outputFile.getChildFile("bin").getChildFile(name + ".vst3").copyDirectoryTo(outputFile.getChildFile(name + ".vst3"));
             if (vst2)
 #if JUCE_WINDOWS
-                outputFile.getChildFile("bin").getChildFile(name + "-vst.dll").moveFileTo(outputFile.getChildFile(name + "-vst.dll"));
+                OSUtils::moveFileTo(outputFile.getChildFile("bin").getChildFile(name + "-vst.dll"), outputFile.getChildFile(name + "-vst.dll"));
 #elif JUCE_LINUX
-                outputFile.getChildFile("bin").getChildFile(name + "-vst.so").moveFileTo(outputFile.getChildFile(name + "-vst.so"));
+                OSUtils::moveFileTo(outputFile.getChildFile("bin").getChildFile(name + "-vst.so"), outputFile.getChildFile(name + "-vst.so"));
 #elif JUCE_MAC
-                outputFile.getChildFile("bin").getChildFile(name + ".vst").copyDirectoryTo(outputFile.getChildFile(name + ".vst"));
+                OSUtils::moveFileTo(outputFile.getChildFile("bin").getChildFile(name + ".vst"), outputFile.getChildFile(name + ".vst"));
 #endif
             if (clap)
-                outputFile.getChildFile("bin").getChildFile(name + ".clap").moveFileTo(outputFile.getChildFile(name + ".clap"));
+                OSUtils::moveFileTo(outputFile.getChildFile("bin").getChildFile(name + ".clap"), outputFile.getChildFile(name + ".clap"));
             if (jack) {
 #if JUCE_MAC
-                if (exportType == 2) {
-                    outputFile.getChildFile("bin").getChildFile(name + ".app").moveFileTo(outputFile.getChildFile(name + ".app"));
+                if (guiType == 2 || guiType == 3) {
+                    OSUtils::moveFileTo(outputFile.getChildFile("bin").getChildFile(name + ".app"), outputFile.getChildFile(name + ".app"));
                 } else {
-                    outputFile.getChildFile("bin").getChildFile(name).moveFileTo(outputFile.getChildFile(name));
+                    OSUtils::moveFileTo(outputFile.getChildFile("bin").getChildFile(name), outputFile.getChildFile(name));
                 }
 #elif JUCE_WINDOWS
-                outputFile.getChildFile("bin").getChildFile(name + ".exe").moveFileTo(outputFile.getChildFile(name + ".exe"));
+                OSUtils::moveFileTo(outputFile.getChildFile("bin").getChildFile(name + ".exe"), outputFile.getChildFile(name + ".exe"));
 #else
-                outputFile.getChildFile("bin").getChildFile(name).moveFileTo(outputFile.getChildFile(name));
+                OSUtils::moveFileTo(outputFile.getChildFile("bin").getChildFile(name), outputFile.getChildFile(name));
 #endif
             }
 
@@ -323,6 +375,7 @@ public:
             if (!compilationExitCode) {
                 outputFile.getChildFile("dpf").deleteRecursively();
                 outputFile.getChildFile("dpf-widgets").deleteRecursively();
+                outputFile.getChildFile("pdvg").deleteRecursively();
                 outputFile.getChildFile("build").deleteRecursively();
                 outputFile.getChildFile("plugin").deleteRecursively();
                 outputFile.getChildFile("bin").deleteRecursively();

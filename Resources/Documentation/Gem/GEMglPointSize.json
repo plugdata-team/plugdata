@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglPointSize"
+  ],
+  "description": "specify the diameter of rasterized points",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "diameter of rasterized points"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "diameter of rasterized points",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglPointSize] calls glPointSize() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glPointSize in the OpenGL reference."
+}

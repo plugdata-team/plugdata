@@ -1,0 +1,65 @@
+{
+  "title": [
+    "GEMglNewList"
+  ],
+  "description": "create or replace a display list",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "display-list name"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "compilation mode, which can be GL_COMPILE or GL_COMPILE_AND_EXECUTE"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "display-list name",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "compilation mode, which can be GL_COMPILE or GL_COMPILE_AND_EXECUTE",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglNewList] calls glNewList() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. GL constants are numbers here: [GLdefine] turns a name like GL_LINES into its value. See glNewList in the OpenGL reference."
+}

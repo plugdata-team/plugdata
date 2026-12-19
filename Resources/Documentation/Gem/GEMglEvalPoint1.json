@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglEvalPoint1"
+  ],
+  "description": "generate and evaluate a single point in a mesh",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "integer value for grid domain variable i"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "integer value for grid domain variable i",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglEvalPoint1] calls glEvalPoint1() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glEvalPoint in the OpenGL reference."
+}

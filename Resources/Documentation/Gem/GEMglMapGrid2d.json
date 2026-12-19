@@ -1,0 +1,121 @@
+{
+  "title": [
+    "GEMglMapGrid2d"
+  ],
+  "description": "define a one- or two-dimensional mesh",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "number of partitions in the grid range interval [u1, u2]"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "u at the start of the grid"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "u at the end of the grid"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "number of partitions in the grid range interval [v1, v2]"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "v at the start of the grid"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "v at the end of the grid"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "number of partitions in the grid range interval [u1, u2]",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "u at the start of the grid",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "u at the end of the grid",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "number of partitions in the grid range interval [v1, v2]",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "v at the start of the grid",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "v at the end of the grid",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglMapGrid2d] calls glMapGrid2d() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glMapGrid in the OpenGL reference."
+}

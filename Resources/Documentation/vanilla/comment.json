@@ -1,0 +1,16 @@
+{
+  "title": [
+    "comment"
+  ],
+  "description": "comment box",
+  "origin": "vanilla",
+  "categories": [
+    "UI"
+  ],
+  "inlets": [],
+  "outlets": [],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[comment] is a comment: text in a patch that documents it and does nothing else. It has no inlets, outlets or arguments."
+}

@@ -1,0 +1,62 @@
+{
+  "title": [
+    "randpulse2"
+  ],
+  "description": "random pulse train oscillator",
+  "origin": "ELSE",
+  "categories": [
+    "Random and Noise",
+    "Signal Generators"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "density"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "random pulse values"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "density",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "nonzero sets to random gate value mode",
+      "default": "0"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-seed <float>",
+      "description": "sets seed (default unique internal)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "rand <float>",
+      "description": "nonzero sets to random gate value mode"
+    },
+    {
+      "type": "seed <float>",
+      "description": "a float sets seed, no float sets a unique internal"
+    }
+  ],
+  "body": "[randpulse2] is a control rate random pulse train oscillator: it alternates between 0 and 1 at random intervals, according to a \"density\" parameter that sets the average frequency."
+}

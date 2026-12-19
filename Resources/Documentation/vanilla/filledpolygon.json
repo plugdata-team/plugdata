@@ -1,0 +1,71 @@
+{
+  "title": [
+    "filledpolygon"
+  ],
+  "description": "draw shapes for data structures",
+  "origin": "vanilla",
+  "categories": [
+    "Data Structures"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "sets visibility (1 = visible, 0 = invisible)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "line color, filled shapes have an extra first interior color",
+      "default": "0, 0"
+    },
+    {
+      "type": "float",
+      "description": "line width",
+      "default": "1"
+    },
+    {
+      "type": "list",
+      "description": "(x, y) pairs giving coordinates of each vertex",
+      "default": ""
+    }
+  ],
+  "flags": [
+    {
+      "name": "-n",
+      "description": "makes it invisible initially"
+    },
+    {
+      "name": "-v <symbol>",
+      "description": "assigns a field to make it visible/invisible"
+    },
+    {
+      "name": "-xr",
+      "description": "disable mouse actions when in \"run\" mode"
+    },
+    {
+      "name": "-xe",
+      "description": "disable mouse actions when in \"edit\" mode"
+    },
+    {
+      "name": "-x",
+      "description": "set both \"-xr\" and \"-xe\", disabling all mouse actions"
+    },
+    {
+      "name": "-xv",
+      "description": "disable dragging vertices when in \"run\" mode (keeps reporting mouse clicks)"
+    },
+    {
+      "name": "-d",
+      "description": "dragging in interior displaces the entire scalar"
+    }
+  ],
+  "methods": [],
+  "body": "[filledpolygon] draws a filled polygon for each scalar of the template it is in, through vertices given as x/y pairs in its arguments; the first argument is the fill color, followed by the outline color. The coordinates, color and line width can be field names, so each scalar can look different, and in run mode you can drag the vertices to change those fields. With -v, a field controls whether it is visible."
+}

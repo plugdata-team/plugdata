@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglGenTextures"
+  ],
+  "description": "generate texture names",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "number of texture IDs to generate"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "list",
+      "description": "number of texture IDs to generate",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglGenTextures] calls glGenTextures() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glGenTextures in the OpenGL reference."
+}

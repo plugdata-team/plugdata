@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglPushAttrib"
+  ],
+  "description": "push and pop the server attribute stack",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "mask that indicates which attributes to save"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "mask that indicates which attributes to save",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglPushAttrib] calls glPushAttrib() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glPushAttrib in the OpenGL reference."
+}

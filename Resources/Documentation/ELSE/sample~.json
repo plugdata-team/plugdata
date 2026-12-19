@@ -1,0 +1,116 @@
+{
+  "title": [
+    "sample~"
+  ],
+  "description": "audio buffer",
+  "origin": "ELSE",
+  "categories": [
+    "Buffers"
+  ],
+  "inlets": [
+    {
+      "messages": [],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "size in samples, sample rate, size in ms, channels and bit depth"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "buffer name",
+      "default": "sample_$0"
+    },
+    {
+      "type": "list",
+      "description": "file to load, followed by the same optional values as the 'open' message",
+      "default": ""
+    }
+  ],
+  "flags": [
+    {
+      "name": "-size <float>",
+      "description": "sets maximum buffer size in ms (default 1000)"
+    },
+    {
+      "name": "-ch <float>",
+      "description": "sets number of channels (default 1, or the file's)"
+    },
+    {
+      "name": "-sr <float>",
+      "description": "sets sample rate to save to (default Pd's)"
+    },
+    {
+      "name": "-depth <float>",
+      "description": "sets bit depth to save to (default 16)"
+    },
+    {
+      "name": "-t",
+      "description": "sets file loading to threaded mode"
+    }
+  ],
+  "methods": [
+    {
+      "type": "open <list>",
+      "description": "opens a file, optionally followed by number of channels, size in ms and offset in ms; no file name opens a dialog box"
+    },
+    {
+      "type": "info",
+      "description": "outputs size, sample rate, channels and bit depth"
+    },
+    {
+      "type": "clear",
+      "description": "fills all arrays with zeros"
+    },
+    {
+      "type": "trim <float, float>",
+      "description": "trims to a range in ms"
+    },
+    {
+      "type": "save <symbol>",
+      "description": "saves to a file, no symbol opens a dialog box"
+    },
+    {
+      "type": "sr <float>",
+      "description": "sets the sample rate to save the file with"
+    },
+    {
+      "type": "depth <float>",
+      "description": "sets bit depth to save with: 8, 16, 24, 32 or 64"
+    },
+    {
+      "type": "show",
+      "description": "opens the buffer subpatch window"
+    },
+    {
+      "type": "hide",
+      "description": "closes the buffer subpatch window"
+    },
+    {
+      "type": "set <symbol>",
+      "description": "sets buffer name"
+    },
+    {
+      "type": "norm <float>",
+      "description": "normalizes to the given value"
+    },
+    {
+      "type": "size <float>",
+      "description": "resets buffer size in ms"
+    },
+    {
+      "type": "threaded <float>",
+      "description": "nonzero sets file loading to threaded mode"
+    }
+  ],
+  "body": "[sample~] is an abstraction that creates an audio buffer which you can use to load a sample or record into. It can load and save multichannel files."
+}

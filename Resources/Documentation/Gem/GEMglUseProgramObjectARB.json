@@ -1,0 +1,45 @@
+{
+  "title": [
+    "GEMglUseProgramObjectARB"
+  ],
+  "description": "installs a program object as part of current rendering state",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "program object to use for rendering"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglUseProgramObjectARB] calls glUseProgramObjectARB() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glUseProgram in the OpenGL reference."
+}

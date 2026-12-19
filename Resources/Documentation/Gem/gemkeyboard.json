@@ -1,0 +1,32 @@
+{
+  "title": [
+    "gemkeyboard"
+  ],
+  "description": "output keyboard events in the GEM window",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "key code of the key pressed or released"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "optional: name of the context (window) to listen to",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": ""
+}

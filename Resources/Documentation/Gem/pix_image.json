@@ -1,0 +1,60 @@
+{
+  "title": [
+    "pix_image"
+  ],
+  "description": "loads in an image to be used as texture, bitblit, or something else",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "load success|fail|defer|discard <ID> <filename>: image loading results"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "image file to load",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "open <symbol>",
+      "description": "open the image file with the given name"
+    },
+    {
+      "type": "thread <float>",
+      "description": "nonzero loads images in a separate thread"
+    }
+  ],
+  "body": ""
+}

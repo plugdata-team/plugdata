@@ -1,0 +1,77 @@
+{
+  "title": [
+    "delay",
+    "del"
+  ],
+  "description": "send a bang after a time delay",
+  "origin": "vanilla",
+  "categories": [
+    "Triggers and Clocks",
+    "Data Management",
+    "Effects"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "start the delay"
+        },
+        {
+          "type": "float",
+          "description": "set delay time and start the delay"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "set delay time for the next tempo"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "bang at a delayed time"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "initial delay time",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "tempo value",
+      "default": "1"
+    },
+    {
+      "type": "symbol",
+      "description": "time unit",
+      "default": "msec"
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "stop",
+      "description": "stop the delay"
+    },
+    {
+      "type": "tempo <float, symbol>",
+      "description": "set tempo value (float) and time unit symbol"
+    }
+  ],
+  "body": "[delay] outputs a bang after a delay time, set by the argument or the right inlet. A bang starts the delay and a float sets the time and starts it; restarting it while it runs reschedules the output, and 'stop' cancels it. Times are in milliseconds by default, which the 'tempo' message or the 2nd and 3rd arguments can change."
+}

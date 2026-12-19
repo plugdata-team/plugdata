@@ -1,0 +1,75 @@
+{
+  "title": [
+    "xgate2~"
+  ],
+  "description": "route an input with crossfade",
+  "origin": "ELSE",
+  "categories": [
+    "Mixing and Routing"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "input signal"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "output position"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "spread parameter"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "routed outputs with crossfade"
+        }
+      ],
+      "repeat": true
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "number of output channels (min 2, max 500)",
+      "default": "2"
+    },
+    {
+      "type": "float",
+      "description": "spread",
+      "default": "1"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-index",
+      "description": "sets to indexed mode"
+    }
+  ],
+  "methods": [
+    {
+      "type": "index <float>",
+      "description": "nonzero sets to indexed mode (default non indexed)"
+    }
+  ],
+  "body": "[xgate2~] routes an input signal to 'n' specified outlets with equal power crossfade between two adjacent channels."
+}

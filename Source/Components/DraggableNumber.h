@@ -38,16 +38,15 @@ protected:
     bool isMaxLimited : 1 = false;
     bool resetOnCommandClick : 1 = false;
     bool wasReset : 1 = false;
+    bool wasDragged : 1 = false;
     bool showEllipses : 1 = true;
     double valueToResetTo = 0.0;
     double valueToRevertTo = 0.0;
     int maxPrecision = 6;
-    Colour outlineColour, textColour;
-    Font font;
+    Colour textColour;
+    Font font = Font(FontOptions());
 
     std::unique_ptr<TextEditor> editor;
-
-    std::unique_ptr<NVGGraphicsContext> nvgCtx;
 
 public:
     std::function<void()> onTextChange = [] { };
@@ -93,8 +92,10 @@ public:
 
     void setEditableOnClick(bool editableOnClick, bool editableOnDoubleClick = false, bool handleFocusLossManually = false);
 
+    // Set range in one go, unlimited when minimum == maximum.
+    // Separate setMinimum/setMaximum functions exist in case you only want to enforce a minimum/maximum limit
+    void setRange(double minimum, double maximum);
     void setMaximum(double maximum);
-
     void setMinimum(double minimum);
 
     void setLogarithmicHeight(double logHeight);
@@ -138,7 +139,7 @@ public:
 
     int getDecimalAtPosition(int x, Rectangle<float>* position = nullptr) const;
 
-    virtual void render(NVGcontext* nvg);
+    virtual void render(NVGcontext* nvg, NVGGraphicsContext* llgc);
 
     void paint(Graphics& g) override;
 
@@ -159,7 +160,7 @@ class DraggableListNumber final : public DraggableNumber {
     int numberStartIdx = 0;
     int numberEndIdx = 0;
     bool targetFound = false;
-    
+
 public:
     explicit DraggableListNumber();
 
@@ -170,7 +171,7 @@ public:
 
     void paint(Graphics& g) override;
 
-    void render(NVGcontext* nvg) override;
+    void render(NVGcontext* nvg, NVGGraphicsContext* llgc) override;
 
     void textEditorReturnKeyPressed(TextEditor& editor) override;
 

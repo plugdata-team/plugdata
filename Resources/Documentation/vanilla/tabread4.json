@@ -1,0 +1,47 @@
+{
+  "title": [
+    "tabread4"
+  ],
+  "description": "4-point-interpolating table lookup",
+  "origin": "vanilla",
+  "categories": [
+    "Arrays and Tables"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "sets table index and output its value with interpolation"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "value of index input"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "sets table name with the sample",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "set <symbol>",
+      "description": "set the table name"
+    }
+  ],
+  "body": "[tabread4] reads values from an array with four-point polynomial interpolation, so fractional indexes give values in between the elements. Indexes should range from 1 to the array size minus 2 for the interpolation to be meaningful. 'set' changes the array."
+}

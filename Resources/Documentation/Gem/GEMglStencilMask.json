@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglStencilMask"
+  ],
+  "description": "control the front and back writing of individual bits in the stencil planes",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "bit mask of the stencil bits that may be written"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "bit mask of the stencil bits that may be written",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglStencilMask] calls glStencilMask() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glStencilMask in the OpenGL reference."
+}

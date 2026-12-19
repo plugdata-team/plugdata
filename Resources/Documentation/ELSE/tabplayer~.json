@@ -1,0 +1,179 @@
+{
+  "title": [
+    "tabplayer~"
+  ],
+  "description": "array/table player",
+  "origin": "ELSE",
+  "categories": [
+    "Arrays and Tables",
+    "Buffers"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "nonzero plays, 0 stops"
+        },
+        {
+          "type": "bang",
+          "description": "play (same as nonzero)"
+        },
+        {
+          "type": "signal",
+          "description": "gate on or impulse starts, gate off stops (not in trigger mode)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "the playback of channel $nth (all channels with -mc)"
+        }
+      ],
+      "repeat": true
+    },
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "when it stops/finishes playing or when looping"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "table name (optional)",
+      "default": ""
+    },
+    {
+      "type": "float",
+      "description": "number of output channels",
+      "default": "1"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-fade <float>",
+      "description": ""
+    },
+    {
+      "name": "-speed <float>",
+      "description": ""
+    },
+    {
+      "name": "-tr",
+      "description": "sets to trigger mode"
+    },
+    {
+      "name": "-loop",
+      "description": "sets to loop mode"
+    },
+    {
+      "name": "-xfade",
+      "description": "sets to crossfade mode"
+    },
+    {
+      "name": "-sr <float>",
+      "description": ""
+    },
+    {
+      "name": "-range <float, float>",
+      "description": ""
+    },
+    {
+      "name": "-lagrange",
+      "description": "sets to lagrange interpolation mode (default spline)"
+    },
+    {
+      "name": "-mc",
+      "description": "sets to multichannel output, with a single signal outlet"
+    }
+  ],
+  "methods": [
+    {
+      "type": "tr <float>",
+      "description": "nonzero sets to trigger mode, zero sets to gate mode"
+    },
+    {
+      "type": "set <symbol>",
+      "description": "sets array name"
+    },
+    {
+      "type": "start <float>",
+      "description": "sets start point in ms"
+    },
+    {
+      "type": "end <float>",
+      "description": "sets end point in ms"
+    },
+    {
+      "type": "range <float, float>",
+      "description": "sets start and end point range proportionally (from 0 to 1)"
+    },
+    {
+      "type": "pos <float>",
+      "description": "sets position proportionally within range (from 0 to 1)"
+    },
+    {
+      "type": "reset",
+      "description": "resets range from 0 to array size"
+    },
+    {
+      "type": "speed <float>",
+      "description": "sets playing speed in %"
+    },
+    {
+      "type": "play <float, float, float>",
+      "description": "start playing, optional <start in ms, end in ms, speed rate>"
+    },
+    {
+      "type": "stop",
+      "description": "stop playing (can't be resumed)"
+    },
+    {
+      "type": "pause",
+      "description": "pause playing (can be resumed)"
+    },
+    {
+      "type": "resume",
+      "description": "resume playing after a pause"
+    },
+    {
+      "type": "loop <float>",
+      "description": "nonzero enables looping, <0> disables it"
+    },
+    {
+      "type": "fade <float>",
+      "description": "sets fade time in ms"
+    },
+    {
+      "type": "xfade <float>",
+      "description": "sets to crossfade mode when looping"
+    },
+    {
+      "type": "sr <float>",
+      "description": "sets sample rate of sample (default, Pd's sample rate)"
+    },
+    {
+      "type": "lagrange",
+      "description": "sets to Lagrange interpolation"
+    },
+    {
+      "type": "spline",
+      "description": "sets to spline interpolation (default)"
+    },
+    {
+      "type": "ch <float>",
+      "description": "sets number of channels when created with the -mc flag"
+    }
+  ],
+  "body": "[tabplayer~] plays arrays, it's more powerful than [tabplay~] as it has multichannel support and can play backwards and in different speeds. It can also loop."
+}

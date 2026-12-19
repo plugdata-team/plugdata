@@ -1,0 +1,60 @@
+{
+  "title": [
+    "bl.imp2~"
+  ],
+  "description": "bandlimited two-sided impulse oscillator",
+  "origin": "ELSE",
+  "categories": [
+    "Signal Generators"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "list/signals",
+          "description": "frequency in Hz"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "two sided impulse signal"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "frequency in Hz",
+      "default": "0"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-midi",
+      "description": "sets frequency input in MIDI pitch (default Hz)"
+    },
+    {
+      "name": "-mc <list>",
+      "description": "sets multichannel output with a list of frequencies"
+    }
+  ],
+  "methods": [
+    {
+      "type": "midi <float>",
+      "description": "nonzero sets to frequency input in MIDI pitch"
+    },
+    {
+      "type": "set <float, float>",
+      "description": "<channel, freq> sets a single frequency channel"
+    }
+  ],
+  "body": "[bl.imp2~] is a two sided impulse oscillator like [else/imp2~], but it is bandlimited."
+}

@@ -1,0 +1,126 @@
+{
+  "title": [
+    "tabreader.mc~"
+  ],
+  "description": "multichannel output table reader",
+  "origin": "ELSE",
+  "categories": [
+    "Arrays and Tables",
+    "Buffers"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "sets index/phase"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "table values"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "array name (optional)",
+      "default": "none"
+    },
+    {
+      "type": "float",
+      "description": "number of channels",
+      "default": "sample's"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-none",
+      "description": "sets to no interpolation"
+    },
+    {
+      "name": "-lin",
+      "description": "sets to linear interpolation"
+    },
+    {
+      "name": "-cos",
+      "description": "sets to cosine interpolation"
+    },
+    {
+      "name": "-cubic",
+      "description": "sets to cubic interpolation"
+    },
+    {
+      "name": "-lagrange",
+      "description": "sets to Lagrange interpolation"
+    },
+    {
+      "name": "-hermite <float, float>",
+      "description": "sets to Hermite interpolation with the given tension and bias"
+    },
+    {
+      "name": "-index",
+      "description": "sets to indexed mode"
+    },
+    {
+      "name": "-loop",
+      "description": "sets to loop mode"
+    }
+  ],
+  "methods": [
+    {
+      "type": "set <symbol>",
+      "description": "sets an entire array to be used as a waveform"
+    },
+    {
+      "type": "ch <float>",
+      "description": "sets the number of channels in the sample"
+    },
+    {
+      "type": "index <float>",
+      "description": "nonzero sets to index mode"
+    },
+    {
+      "type": "loop <float>",
+      "description": "nonzero sets to loop mode"
+    },
+    {
+      "type": "none",
+      "description": "sets to no interpolation"
+    },
+    {
+      "type": "lin",
+      "description": "sets to linear interpolation"
+    },
+    {
+      "type": "cos",
+      "description": "sets to cosine interpolation"
+    },
+    {
+      "type": "spline",
+      "description": "sets to spline interpolation, the default"
+    },
+    {
+      "type": "lagrange",
+      "description": "sets to Lagrange interpolation"
+    },
+    {
+      "type": "cubic",
+      "description": "sets to cubic interpolation"
+    },
+    {
+      "type": "hermite <float, float>",
+      "description": "sets to Hermite interpolation with the given tension and bias"
+    }
+  ],
+  "body": "[tabreader.mc~] accepts indexes from 0 to 1 by default and reads an array with different interpolation methods with multichannel support. There's no need to have guard points in the array as these are taken care of internally. The only difference to [tabreader~] is how it handles multichannels."
+}

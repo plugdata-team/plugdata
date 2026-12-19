@@ -1,0 +1,75 @@
+{
+  "title": [
+    "GEMglClipPlane"
+  ],
+  "description": "specify a plane against which all geometry is clipped",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "which clipping plane is being positioned"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "list of the 4 coefficients of the plane equation"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "coefficient a of the plane equation (ax + by + cz + d = 0)",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "coefficient b of the plane equation",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "coefficient c of the plane equation",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "coefficient d of the plane equation",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglClipPlane] calls glClipPlane() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glClipPlane in the OpenGL reference."
+}

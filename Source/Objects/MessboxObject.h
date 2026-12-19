@@ -17,18 +17,20 @@ class MessboxObject final : public ObjectBase
     Value fontSize = SynchronousValue();
     Value bold = SynchronousValue();
     Value sizeProperty = SynchronousValue();
+    Value useTheme = SynchronousValue();
 
     bool needsRepaint = true;
 
 public:
-    MessboxObject(pd::WeakReference obj, Object* parent)
+    MessboxObject(pd::WeakReference const& obj, Object* parent)
         : ObjectBase(obj, parent)
     {
-        editor.setLookAndFeel(&object->getLookAndFeel());
-        editor.setColour(TextEditor::textColourId, cnv->editor->getLookAndFeel().findColour(PlugDataColour::canvasTextColourId));
+        auto const& colours = getThemeColours();
+
+        editor.setColour(TextEditor::textColourId, colours.canvasTextColour);
         editor.getProperties().set("NoBackground", true);
         editor.getProperties().set("NoOutline", true);
-        editor.setColour(ScrollBar::thumbColourId, cnv->editor->getLookAndFeel().findColour(PlugDataColour::scrollbarThumbColourId));
+        editor.setColour(ScrollBar::thumbColourId, colours.scrollbarThumbColour);
         editor.onFocusLost = [this] {
             needsRepaint = true;
             repaint();
@@ -55,25 +57,51 @@ public:
         bool const isLocked = getValue<bool>(object->cnv->locked);
         editor.setReadOnly(!isLocked);
 
+        setViewportIgnoreDragFlag(false);
+
         objectParameters.addParamSize(&sizeProperty);
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
         objectParameters.addParamColour("Text", cAppearance, &primaryColour, PlugDataColour::canvasTextColourId);
         objectParameters.addParamColourBG(&secondaryColour);
-        objectParameters.addParamInt("Font size", cAppearance, &fontSize, 12, true, 1);
+        objectParameters.addParamInt("Font size", cAppearance, &fontSize, 14, true, 1);
         objectParameters.addParamBool("Bold", cAppearance, &bold, { "No", "Yes" }, 0);
+        objectParameters.disableWhen(&primaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &useTheme);
+    }
+
+    Colour getTextColour() const
+    {
+        return getValue<bool>(useTheme) ? getThemeColours().commentTextColour : getValue<Colour>(primaryColour);
+    }
+
+    void setUseTheme(bool const theme)
+    {
+        if (auto messbox = ptr.get<t_fake_messbox>())
+            messbox->x_theme = theme;
+        setParameterExcludingListener(useTheme, theme);
+        lookAndFeelChanged();
+    }
+
+    void lookAndFeelChanged() override
+    {
+        needsRepaint = true;
+        editor.applyColourToAllText(getTextColour());
+        repaint();
     }
 
     void update() override
     {
         if (auto messbox = ptr.get<t_fake_messbox>()) {
             fontSize = messbox->x_font_size;
-            primaryColour = Colour(messbox->x_fg[0], messbox->x_fg[1], messbox->x_fg[2]).toString();
-            secondaryColour = Colour(messbox->x_bg[0], messbox->x_bg[1], messbox->x_bg[2]).toString();
+            primaryColour = colourToVar(Colour(messbox->x_fg[0], messbox->x_fg[1], messbox->x_fg[2]));
+            secondaryColour = colourToVar(Colour(messbox->x_bg[0], messbox->x_bg[1], messbox->x_bg[2]));
             sizeProperty = VarArray { var(messbox->x_width), var(messbox->x_height) };
             bold = pd->generateSymbol("bold") == messbox->x_font_weight;
+            useTheme = messbox->x_theme;
         }
-        
+
         auto font = getValue<bool>(bold) ? Fonts::getBoldFont() : Fonts::getDefaultFont();
-        editor.applyColourToAllText(Colour::fromString(primaryColour.toString()));
+        editor.applyColourToAllText(getTextColour());
         editor.applyFontToAllText(font.withHeight(getValue<int>(fontSize)));
 
         repaint();
@@ -89,7 +117,7 @@ public:
             return { x, y, w, h };
         }
 
-        return {};
+        return { };
     }
 
     void setPdBounds(Rectangle<int> const b) override
@@ -122,21 +150,14 @@ public:
 
     void render(NVGcontext* nvg) override
     {
-        bool const selected = object->isSelected() && !cnv->isGraph;
-        auto const outlineColour = cnv->editor->getLookAndFeel().findColour(selected ? PlugDataColour::objectSelectedOutlineColourId : PlugDataColour::objectOutlineColourId);
-        nvgDrawRoundedRect(nvg, 0, 0, getWidth(), getHeight(), convertColour(Colour::fromString(secondaryColour.toString())), convertColour(outlineColour), Corners::objectCornerRadius);
+        auto const& colours = getThemeColours();
 
-        auto const scale = getImageScale();
-        if (needsRepaint || isEditorShown() || imageRenderer.needsUpdate(roundToInt(editor.getWidth() * scale), roundToInt(editor.getHeight() * scale))) {
-            imageRenderer.renderJUCEComponent(nvg, editor, scale);
-            needsRepaint = false;
-        } else {
-            NVGScopedState state(nvg);
-            nvgScale(nvg, 1.0f / scale, 1.0f / scale);
-            auto w = roundToInt(scale * static_cast<float>(editor.getWidth()));
-            auto h = roundToInt(scale * static_cast<float>(editor.getHeight()));
-            imageRenderer.render(nvg, { 0, 0, w, h }, true);
-        }
+        bool const selected = object->isSelected() && !cnv->isGraph;
+        auto const outlineColour = selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
+        auto const backgroundColour = getValue<bool>(useTheme) ? colours.guiObjectBackgroundColour : getValue<Colour>(secondaryColour);
+        nanovg::nvgDrawRoundedRect(nvg, 0, 0, getWidth(), getHeight(), nvgColour(backgroundColour), nvgColour(outlineColour), getPlugDataLook(*this).getObjectCornerRadius());
+
+        cnv->editor->getNanoLLGC()->renderComponent(editor);
     }
 
     void paint(Graphics& g) override { }
@@ -149,15 +170,13 @@ public:
             updateText();
             break;
         }
-        case hash("bold"): {
-            if (atoms.size() >= 1 && atoms[0].isFloat())
-                bold = atoms[0].getFloat();
-            break;
-        }
+        case hash("bold"):
         case hash("fontsize"):
         case hash("fgcolor"):
-        case hash("bgcolor"): {
-            update();
+        case hash("bgcolor"):
+        case hash("colors"):
+        case hash("theme"): {
+            updateProperties();
             break;
         }
         default:
@@ -177,7 +196,7 @@ public:
 
     void hideEditor() override
     {
-        if(cnv->isShowing()) {
+        if (cnv->isShowing()) {
             cnv->grabKeyboardFocus();
             repaint();
         }
@@ -219,8 +238,9 @@ public:
 
         auto newText = String();
         for (auto& atom : atoms) {
-            if (atom.isFloat()) {
-                newText += String(atom.getFloat()) + " ";
+            if (!atom.isSymbol()) {
+                auto const text = atom.toString();
+                newText += text + (text == ";" ? "\n" : " ");
             } else {
                 auto symbol = atom.toString();
                 auto const* sym = symbol.toRawUTF8();
@@ -294,21 +314,15 @@ public:
 
             object->updateBounds();
         } else if (value.refersToSameSourceAs(primaryColour)) {
-            needsRepaint = true;
-            auto const col = Colour::fromString(primaryColour.toString());
-            editor.applyColourToAllText(col);
-
             if (auto messbox = ptr.get<t_fake_messbox>())
-                colourToHexArray(col, messbox->x_fg);
-
-            repaint();
-        }
-        if (value.refersToSameSourceAs(secondaryColour)) {
-            needsRepaint = true;
-            auto const col = Colour::fromString(secondaryColour.toString());
+                colourToHexArray(getValue<Colour>(primaryColour), messbox->x_fg);
+            setUseTheme(false);
+        } else if (value.refersToSameSourceAs(secondaryColour)) {
             if (auto messbox = ptr.get<t_fake_messbox>())
-                colourToHexArray(col, messbox->x_bg);
-            repaint();
+                colourToHexArray(getValue<Colour>(secondaryColour), messbox->x_bg);
+            setUseTheme(false);
+        } else if (value.refersToSameSourceAs(useTheme)) {
+            setUseTheme(getValue<bool>(useTheme));
         }
         if (value.refersToSameSourceAs(fontSize)) {
             needsRepaint = true;
@@ -326,16 +340,11 @@ public:
                 if (auto messbox = ptr.get<t_fake_messbox>())
                     messbox->x_font_weight = pd->generateSymbol("bold");
             } else {
-                auto const defaultFont = Fonts::getCurrentFont();
+                auto const defaultFont = Fonts::getDefaultFont();
                 editor.applyFontToAllText(defaultFont.withHeight(size));
                 if (auto messbox = ptr.get<t_fake_messbox>())
                     messbox->x_font_weight = pd->generateSymbol("normal");
             }
         }
-    }
-
-    bool hideInGraph() override
-    {
-        return false;
     }
 };

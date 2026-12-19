@@ -1,0 +1,60 @@
+{
+  "title": [
+    "wrap2~"
+  ],
+  "description": "wraps between two values",
+  "origin": "ELSE",
+  "categories": [
+    "Signal Math"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "input values to be wrapped"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "lowest wrap value"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "highest wrap value"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "wrapped values"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "list",
+      "description": "two floats set min and max, one float sets max",
+      "default": "-1 and 1"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[wrap2~] wraps between a low and high value."
+}

@@ -1,0 +1,57 @@
+{
+  "title": [
+    "pix_aging"
+  ],
+  "description": "apply a super8-like aging effect",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        },
+        {
+          "type": "float",
+          "description": "nonzero turns processing on (default 1)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "scratch <float>",
+      "description": "maximum number of scratches"
+    },
+    {
+      "type": "coloraging <float>",
+      "description": "nonzero bleaches the colors"
+    },
+    {
+      "type": "dust <float>",
+      "description": "nonzero adds dust"
+    },
+    {
+      "type": "pits <float>",
+      "description": "nonzero adds pits"
+    }
+  ],
+  "body": ""
+}

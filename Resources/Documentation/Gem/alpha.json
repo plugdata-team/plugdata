@@ -1,0 +1,64 @@
+{
+  "title": [
+    "alpha"
+  ],
+  "description": "enable alpha blending",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        },
+        {
+          "type": "float",
+          "description": "nonzero turns alpha blending on (default 1)"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "blending function"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "blending function: 1 to 10 pick GL_ONE, GL_ZERO, GL_SRC_COLOR, ...",
+      "default": "0 (GL_ONE_MINUS_SRC_ALPHA)"
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "auto <float>",
+      "description": "nonzero turns automatic depth detection on"
+    },
+    {
+      "type": "test <float>",
+      "description": "nonzero turns the alpha test on (default 1)"
+    }
+  ],
+  "body": ""
+}

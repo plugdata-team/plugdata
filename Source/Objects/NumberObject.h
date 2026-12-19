@@ -27,7 +27,7 @@ class NumberObject final : public ObjectBase {
     NVGcolor flagCol;
 
 public:
-    NumberObject(pd::WeakReference ptr, Object* object)
+    NumberObject(pd::WeakReference const& ptr, Object* object)
         : ObjectBase(ptr, object)
         , input(false)
         , iemHelper(ptr, object, this)
@@ -36,10 +36,10 @@ public:
         iemHelper.iemColourChangedCallback = [this] {
             // We use this callback to be informed when the IEM colour has changed.
             // As getBackgroundColour() will lock audio thread!
-            backgroundCol = convertColour(iemHelper.getBackgroundColour());
+            backgroundCol = nvgColour(iemHelper.getBackgroundColour());
 
-            foregroundCol = convertColour(iemHelper.getForegroundColour());
-            flagCol = convertColour(iemHelper.getForegroundColour());
+            foregroundCol = nvgColour(iemHelper.getForegroundColour());
+            flagCol = nvgColour(iemHelper.getForegroundColour());
 
             input.setColour(Label::textColourId, iemHelper.getForegroundColour());
             input.setColour(Label::textWhenEditingColourId, iemHelper.getBackgroundColour().contrasting());
@@ -55,9 +55,9 @@ public:
 
         input.onInteraction = [this](bool const isFocused) {
             if (isFocused)
-                input.setColour(Label::textColourId, convertColour(backgroundCol).contrasting());
+                input.setColour(Label::textColourId, iemHelper.getBackgroundColour().contrasting());
             else
-                input.setColour(Label::textColourId, convertColour(foregroundCol));
+                input.setColour(Label::textColourId, iemHelper.getForegroundColour());
         };
 
         input.setEditableOnClick(false, false, true);
@@ -65,7 +65,7 @@ public:
             stopEdition();
         };
 
-        input.setBorderSize({ 1, 12, 2, 2 });
+        input.setBorderSize({ 1, 12, 1, 0 });
 
         addAndMakeVisible(input);
 
@@ -94,6 +94,7 @@ public:
         objectParameters.addParamFloat("Maximum", cGeneral, &max, 9.999999933815813e36);
         objectParameters.addParamBool("Logarithmic mode", cGeneral, &logMode, { "Off", "On" }, var(false));
         objectParameters.addParamInt("Logarithmic height", cGeneral, &logHeight, var(256), true, 1);
+        objectParameters.enableWhen(&logHeight, &logMode);
         objectParameters.addParamColourFG(&iemHelper.primaryColour);
         objectParameters.addParamColourBG(&iemHelper.secondaryColour);
         objectParameters.addParamReceiveSymbol(&iemHelper.receiveSymbol);
@@ -117,7 +118,7 @@ public:
             max = nbx->x_max;
             value = nbx->x_val;
         }
-        
+
         input.setValue(value, dontSendNotification, false);
         input.setMinimum(getValue<float>(min));
         input.setMaximum(getValue<float>(max));
@@ -125,7 +126,7 @@ public:
         input.setDragMode(getValue<bool>(logMode) ? DraggableNumber::Logarithmic : DraggableNumber::Regular);
 
         iemHelper.update();
-        
+
         auto const fontHeight = getValue<int>(iemHelper.labelHeight);
         input.setFont(Fonts::getTabularNumbersFont().withHeight(fontHeight + 3.0f));
         updateLabel();
@@ -157,7 +158,7 @@ public:
             return { x, y, calcFontWidth(std::max(nbx->x_numwidth, 1)) + 1, h + 1 };
         }
 
-        return {};
+        return { };
     }
 
     int getFontWidth() const
@@ -247,29 +248,12 @@ public:
             }
             break;
         }
-        case hash("range"): {
-            if (atoms.size() >= 2) {
-                if (auto nbx = ptr.get<t_my_numbox>()) {
-                    min = nbx->x_min;
-                    max = nbx->x_max;
-                }
-            }
-            break;
-        }
-        case hash("log"): {
-            setParameterExcludingListener(logMode, true);
-            input.setDragMode(DraggableNumber::Logarithmic);
-            break;
-        }
-        case hash("lin"): {
-            setParameterExcludingListener(logMode, false);
-            input.setDragMode(DraggableNumber::Regular);
-            break;
-        }
+        case hash("range"):
+        case hash("log"):
+        case hash("lin"):
         case hash("log_height"): {
-            auto const height = static_cast<int>(atoms[0].getFloat());
-            setParameterExcludingListener(logHeight, height);
-            input.setLogarithmicHeight(height);
+            updateProperties();
+            break;
         }
         default: {
             iemHelper.receiveObjectMessage(symbol, atoms);
@@ -304,7 +288,13 @@ public:
             else if (nbx->x_gui.x_fsf.x_font_style == 2)
                 f = 25;
 
-            return -(18.0f * (8.0f + nbx->x_gui.x_h - 2 * width)) / (nbx->x_gui.x_fontsize * f) + 1;
+            auto const numWidth = -(18.0f * (8.0f + nbx->x_gui.x_h - 2 * width)) / (nbx->x_gui.x_fontsize * f) + 1;
+
+            // Pd keeps x_numwidth at MINDIGITS (1) or more
+            if (!(numWidth >= 1.0f))
+                return 1;
+
+            return static_cast<int>(std::min<double>(numWidth, std::numeric_limits<int>::max()));
         }
         return 1;
     }
@@ -333,12 +323,12 @@ public:
         } else if (value.refersToSameSourceAs(min)) {
             input.setMinimum(getValue<float>(min));
             if (auto numbox = ptr.get<t_my_numbox>()) {
-                numbox->x_min = getValue<float>(min);
+                sendMessage("range", { getValue<float>(min), static_cast<float>(numbox->x_max) });
             }
         } else if (value.refersToSameSourceAs(max)) {
             input.setMaximum(getValue<float>(max));
             if (auto numbox = ptr.get<t_my_numbox>()) {
-                numbox->x_max = getValue<float>(max);
+                sendMessage("range", { static_cast<float>(numbox->x_min), getValue<float>(max) });
             }
         } else if (value.refersToSameSourceAs(logHeight)) {
             auto const height = getValue<int>(logHeight);
@@ -348,11 +338,9 @@ public:
 
             input.setLogarithmicHeight(height);
         } else if (value.refersToSameSourceAs(logMode)) {
-            auto const logarithmicDrag = getValue<bool>(logMode);
-            if (auto nbx = ptr.get<t_my_numbox>()) {
-                nbx->x_lin0_log1 = logarithmicDrag;
-            }
-            input.setDragMode(logarithmicDrag ? DraggableNumber::Logarithmic : DraggableNumber::Regular);
+            // Pd normalises the endpoints when entering logarithmic mode.
+            sendMessage(getValue<bool>(logMode) ? "log" : "lin");
+            updateProperties();
         } else if (value.refersToSameSourceAs(iemHelper.labelHeight)) {
             auto const fontHeight = getValue<int>(iemHelper.labelHeight);
             iemHelper.setFontHeight(fontHeight);
@@ -367,30 +355,32 @@ public:
 
     void render(NVGcontext* nvg) override
     {
+        auto const& colours = getThemeColours();
+
         auto const b = getLocalBounds().toFloat();
 
         bool const selected = object->isSelected() && !cnv->isGraph;
 
-        nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), backgroundCol, selected ? cnv->selectedOutlineCol : cnv->objectOutlineCol, Corners::objectCornerRadius);
+        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), backgroundCol, nvgColour(selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour), getPlugDataLook(*this).getObjectCornerRadius());
 
         constexpr float indent = 9.0f;
         Rectangle<float> const iconBounds = { (b.getX() + 4.0f), (b.getY() + 4.0f), (indent - 4.0f), (b.getHeight() - 8.0f) };
 
         auto const centreY = iconBounds.getCentreY();
         auto const leftX = iconBounds.getX();
-        nvgBeginPath(nvg);
-        nvgMoveTo(nvg, leftX, centreY + 5.0f);
-        nvgLineTo(nvg, iconBounds.getRight(), centreY);
-        nvgLineTo(nvg, leftX, centreY - 5.0f);
-        nvgClosePath(nvg);
+        nanovg::nvgBeginPath(nvg);
+        nanovg::nvgMoveTo(nvg, leftX, centreY + 5.0f);
+        nanovg::nvgLineTo(nvg, iconBounds.getRight(), centreY);
+        nanovg::nvgLineTo(nvg, leftX, centreY - 5.0f);
+        nanovg::nvgClosePath(nvg);
 
         bool const highlighted = hasKeyboardFocus(true) && getValue<bool>(object->locked);
-        auto const flagCol = highlighted ? cnv->selectedOutlineCol : cnv->guiObjectInternalOutlineCol;
+        auto const flagCol = highlighted ? nvgColour(colours.objectSelectedOutlineColour) : nvgColour(colours.guiObjectInternalOutlineColour);
 
-        nvgFillColor(nvg, flagCol);
-        nvgFill(nvg);
+        nanovg::nvgFillColor(nvg, flagCol);
+        nanovg::nvgFill(nvg);
 
-        input.render(nvg);
+        input.render(nvg, cnv->editor->getNanoLLGC());
     }
 
     std::unique_ptr<ComponentBoundsConstrainer> createConstrainer() override

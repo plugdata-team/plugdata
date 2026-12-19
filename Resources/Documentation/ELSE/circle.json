@@ -1,0 +1,194 @@
+{
+  "title": [
+    "circle"
+  ],
+  "description": "circular slider",
+  "origin": "ELSE",
+  "categories": [
+    "UI"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "outputs last values"
+        },
+        {
+          "type": "list",
+          "description": "sets x, y and outputs it"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "x/y values"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "-size <float>",
+      "description": "sets x/y size (default 127)"
+    },
+    {
+      "name": "-range <float, float>",
+      "description": "sets x and y range (default -1 1)"
+    },
+    {
+      "name": "-xrange <float, float>",
+      "description": "sets x range (default -1 1)"
+    },
+    {
+      "name": "-yrange <float, float>",
+      "description": "sets y range (default -1 1)"
+    },
+    {
+      "name": "-mode <float>",
+      "description": "0 for none, 1 for crosshair, 2 for line to center (default 1)"
+    },
+    {
+      "name": "-grid <float>",
+      "description": "nonzero sets grid visibility (default 1)"
+    },
+    {
+      "name": "-nogrid",
+      "description": "hides the grid"
+    },
+    {
+      "name": "-clip <float>",
+      "description": "nonzero clips inside the circle (default 1)"
+    },
+    {
+      "name": "-noclip",
+      "description": "doesn't clip inside the circle"
+    },
+    {
+      "name": "-jump <float>",
+      "description": "nonzero sets to jump on click mode (default 0)"
+    },
+    {
+      "name": "-savestate",
+      "description": "saves the position with the patch"
+    },
+    {
+      "name": "-bgcolor1 <symbol>",
+      "description": "sets the background square's color in hexadecimal"
+    },
+    {
+      "name": "-bgcolor2 <symbol>",
+      "description": "sets the circle's color in hexadecimal"
+    },
+    {
+      "name": "-bgcolor <symbol>",
+      "description": "sets both background colors in hexadecimal"
+    },
+    {
+      "name": "-fgcolor <symbol>",
+      "description": "sets foreground color in hexadecimal"
+    },
+    {
+      "name": "-theme",
+      "description": "uses Pd's theme colors"
+    },
+    {
+      "name": "-transparent <float>",
+      "description": "0 for none, 1 for the background, 2 for all; bare means 1 (default 0)"
+    },
+    {
+      "name": "-send <symbol>",
+      "description": "sets send symbol (default empty)"
+    },
+    {
+      "name": "-receive <symbol>",
+      "description": "sets receive symbol (default empty)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "set <float, float>",
+      "description": "sets x and y without output"
+    },
+    {
+      "type": "size <float>",
+      "description": "sets size"
+    },
+    {
+      "type": "range <float, float>",
+      "description": "sets x and y range"
+    },
+    {
+      "type": "xrange <float, float>",
+      "description": "sets x range"
+    },
+    {
+      "type": "yrange <float, float>",
+      "description": "sets y range"
+    },
+    {
+      "type": "mode <float>",
+      "description": "0 for none, 1 for crosshair, 2 for line to center"
+    },
+    {
+      "type": "grid <float>",
+      "description": "nonzero sets grid visibility"
+    },
+    {
+      "type": "clip <float>",
+      "description": "nonzero clips inside the circle"
+    },
+    {
+      "type": "jump <float>",
+      "description": "nonzero sets to jump on click mode"
+    },
+    {
+      "type": "savestate <float>",
+      "description": "nonzero saves the position with the patch"
+    },
+    {
+      "type": "bgcolor1 <anything>",
+      "description": "sets the background square's color as RGB list or symbol"
+    },
+    {
+      "type": "bgcolor2 <anything>",
+      "description": "sets the circle's color as RGB list or symbol"
+    },
+    {
+      "type": "bgcolor <anything>",
+      "description": "sets both background colors as RGB list or symbol"
+    },
+    {
+      "type": "fgcolor <anything>",
+      "description": "sets foreground color as RGB list or symbol"
+    },
+    {
+      "type": "colors <symbol, symbol>",
+      "description": "sets background and foreground colors as symbols"
+    },
+    {
+      "type": "theme <float>",
+      "description": "nonzero uses Pd's theme colors"
+    },
+    {
+      "type": "transparent <float>",
+      "description": "0 for none, 1 for the background, 2 for all"
+    },
+    {
+      "type": "send <symbol>",
+      "description": "sets send symbol"
+    },
+    {
+      "type": "receive <symbol>",
+      "description": "sets receive symbol"
+    }
+  ],
+  "body": "[circle] is a two dimensional slider GUI abstraction (see also [else/slider2d)."
+}

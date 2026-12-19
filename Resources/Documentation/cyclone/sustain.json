@@ -1,0 +1,93 @@
+{
+  "title": [
+    "sustain"
+  ],
+  "description": "sustain pedal emulator",
+  "origin": "cyclone",
+  "categories": [
+    "MIDI"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "pitch"
+        },
+        {
+          "type": "list",
+          "description": "a pair of pitch/velocity values from note message"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "velocity"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "sustain switch: 1 on, 0 off"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "the pitch value of a pitch-velocity pair"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "the velocity value of a pitch-velocity pair"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "@sustain <float>",
+      "description": "sustain switch: 1 on, 0 off (default 0)"
+    },
+    {
+      "name": "@repeatmode <float>",
+      "description": "0 historical, 1 re-trigger, 2 stop last (default 0)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "clear",
+      "description": "clears the memory (no note-off messages are output)"
+    },
+    {
+      "type": "flush",
+      "description": "outputs all held note-off messages"
+    },
+    {
+      "type": "sustain <float>",
+      "description": "sustain switch: 1 on, 0 off"
+    },
+    {
+      "type": "repeatmode <float>",
+      "description": "0 historical, 1 re-trigger, 2 stop last"
+    }
+  ],
+  "body": "[sustain] holds the note off messages while it is on and sends the held note off messages when it's switched off."
+}

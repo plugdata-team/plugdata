@@ -1,0 +1,70 @@
+{
+  "title": [
+    "pix_convolve"
+  ],
+  "description": "apply a convolution kernel to an image",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "scale factor for the kernel"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "the convolution kernel: rows times columns values"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "number of rows of the kernel (odd)",
+      "default": ""
+    },
+    {
+      "type": "float",
+      "description": "number of columns of the kernel (odd)",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "chroma <float>",
+      "description": "nonzero convolves the color channels too, not only luminance"
+    }
+  ],
+  "body": ""
+}

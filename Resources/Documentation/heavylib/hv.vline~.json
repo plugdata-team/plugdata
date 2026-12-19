@@ -1,0 +1,46 @@
+{
+  "title": [
+    "hv.vline~"
+  ],
+  "description": "[line~] based replacement for [vline~]",
+  "origin": "heavylib",
+  "categories": [
+    "Signal Generators",
+    "Envelopes and LFOs"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "jump to value"
+        },
+        {
+          "type": "list",
+          "description": "<target value, time interval in ms>"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "ramp output"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "stop",
+      "description": "freeze vline at its current value"
+    }
+  ],
+  "body": "[hv.vline~] is a [line~] based replacement for [vline~]. A float jumps to a value, a target and time pair ramps to it, and 'stop' freezes the output. It doesn't calculate block boundaries or interpolate, so its output can differ very slightly from [vline~]."
+}

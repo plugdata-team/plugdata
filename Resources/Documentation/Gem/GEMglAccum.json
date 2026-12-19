@@ -1,0 +1,65 @@
+{
+  "title": [
+    "GEMglAccum"
+  ],
+  "description": "operate on the accumulation buffer",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "accumulation buffer operation"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "floating-point value used in the accumulation buffer operation"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "accumulation buffer operation",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "floating-point value used in the accumulation buffer operation",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglAccum] calls glAccum() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glAccum in the OpenGL reference."
+}

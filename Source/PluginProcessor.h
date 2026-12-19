@@ -5,6 +5,7 @@
 */
 
 #pragma once
+#include <bitset>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_dsp/juce_dsp.h>
@@ -30,8 +31,9 @@ class Library;
 class PlugDataParameter;
 class Autosave;
 class InternalSynth;
+class Recorder;
 class SettingsFile;
-class StatusbarSource;
+class ToolbarSource;
 struct PlugDataLook;
 class PluginEditor;
 class ConnectionMessageDisplay;
@@ -58,7 +60,6 @@ public:
     void updateAllEditorsLNF();
 
     void flushMessageQueue();
-    void doubleFlushMessageQueue();
 
 #ifndef JucePlugin_PreferredChannelConfigurations
     bool isBusesLayoutSupported(BusesLayout const& layouts) const override;
@@ -86,7 +87,7 @@ public:
 
     void getStateInformation(MemoryBlock& destData) override;
     void setStateInformation(void const* data, int sizeInBytes) override;
-        
+
     String findLostPatch(String const& name) const;
 
     pd::Patch::Ptr findPatchInPluginMode(int editorIndex);
@@ -107,9 +108,9 @@ public:
     void clearTextEditor(uint64_t ptr) override;
     bool isTextEditorDialogShown(uint64_t ptr) override;
 
-    void updateConsole(int numMessages, bool newWarning) override;
+    void updateConsole(SmallString const& message, bool isWarning, int numMessages, bool newWarning) override;
 
-    void reloadAbstractions(File changedPatch, t_glist* except) override;
+    void reloadAbstractions(File changedPatch, pd::WeakReference const& except) override;
 
     void processConstant(dsp::AudioBlock<float>);
     void processVariable(dsp::AudioBlock<float>, MidiBuffer& midiBuffer);
@@ -127,9 +128,11 @@ public:
         return nbus > 0;
     }
 
+    void settingsChanged(String const& name, var const& value) override;
     void settingsFileReloaded() override;
 
-    static bool initialiseFilesystem();
+    static String initialiseFilesystem();
+    static void createLink(File const& linkPath, File const& targetPath, String& errors);
 #if JUCE_IOS
     static void syncDirectoryFiles(File const& sourceDir, File const& targetDir, Time lastInitTime = Time(), bool deleteIfNotExists = false);
 #endif
@@ -164,15 +167,20 @@ public:
 
     void runBackupLoop();
 
-    int lastUIWidth = 1000, lastUIHeight = 650;
+    bool toggleRecording(PluginEditor* editor);
+
+    // Written from PluginEditor::resized() on the message thread, but read from
+    // getStateInformation(), which the host can call from any thread
+    AtomicValue<int> lastUIWidth = 1000, lastUIHeight = 660;
 
     AtomicValue<float>* volume;
-    ValueTree pluginModeTheme;
+    DynamicObject::Ptr pluginModeTheme;
     float pluginModeScale = 1.0f;
 
     String currentThemeName;
+    bool appliedIoletSpacingEdge = false;
 
-    SettingsFile* settingsFile;
+    SettingsFile* settingsFile = nullptr;
 
     std::unique_ptr<pd::Library> objectLibrary;
 
@@ -180,7 +188,7 @@ public:
 
     Value commandLocked = Value(var(false));
 
-    std::unique_ptr<StatusbarSource> statusbarSource;
+    std::unique_ptr<ToolbarSource> toolbarSource;
 
     Value tailLength = Value(0.0f);
 
@@ -230,7 +238,7 @@ private:
     AudioProcessLoadMeasurer cpuLoadMeasurer;
 
     bool midiByteIsSysex = false;
-    uint8 midiByteBuffer[512] = {};
+    uint8 midiByteBuffer[512] = { };
     size_t midiByteIndex = 0;
 
     SmallArray<pd::Atom> atoms_playhead;
@@ -247,10 +255,10 @@ private:
     std::unique_ptr<perfetto::TracingSession> tracingSession;
 #endif
 
-    static inline String const else_version = "ELSE v1.0-rc13";
-    static inline String const cyclone_version = "cyclone v0.9-2";
-    static inline String const heavylib_version = "heavylib v0.4.1";
-    static inline String const gem_version = "Gem v0.94";
+    static inline String const else_version = "ELSE v1.0-rc15";
+    static inline String const cyclone_version = "cyclone v0.9-6";
+    static inline String const heavylib_version = "heavylib v0.5.0";
+    static inline String const gem_version = "Gem v0.95";
     // this gets updated with live version data later
     static String pdlua_version;
 
@@ -265,17 +273,25 @@ private:
         {
             if (ProjectInfo::isStandalone)
                 return;
+
+            // iOS and VST3 don't like this async, whereas some DAWs (Logic) seem to dislike it synchronous...
 #if JUCE_IOS
-            handleAsyncUpdate(); // iOS doesn't like it if we do this asynchronously
+            bool const synchronous = true;
 #else
-            triggerAsyncUpdate();
+            bool const synchronous = processor.wrapperType == AudioProcessor::wrapperType_VST3 && MessageManager::existsAndIsCurrentThread();
 #endif
+            if (synchronous) {
+                cancelPendingUpdate();
+                handleAsyncUpdate();
+            } else {
+                triggerAsyncUpdate();
+            }
         }
 
     private:
         void handleAsyncUpdate() override
         {
-            auto const details = AudioProcessorListener::ChangeDetails {}.withParameterInfoChanged(true);
+            auto const details = AudioProcessorListener::ChangeDetails { }.withParameterInfoChanged(true);
             processor.updateHostDisplay(details);
         }
 
@@ -284,9 +300,12 @@ private:
 
     HostInfoUpdater hostInfoUpdater;
 
-    int backupRunLoopInterval;
+    int backupRunLoopInterval = 24;
     TimedCallback backupRunLoop = TimedCallback([this] { runBackupLoop(); });
     CriticalSection backupLoopLock;
-    std::atomic<bool> isProcessingAudio;
+    AtomicValue<bool> isProcessingAudio;
+    AtomicValue<double> backupLoopClock = Time::getMillisecondCounterHiRes(); // Wall-clock ms that Pd's clock has caught up with
+    std::array<std::bitset<128>, 16> backupLoopNoteOffs;                      // Per channel: notes released while the backup loop ran, which the DAW didn't get
+    std::unique_ptr<Recorder> recorder;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

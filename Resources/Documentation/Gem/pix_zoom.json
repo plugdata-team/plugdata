@@ -1,0 +1,56 @@
+{
+  "title": [
+    "pix_zoom"
+  ],
+  "description": "zooms in on an image",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "zoom x, zoom y"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "zoom factor in x (and y)",
+      "default": "1"
+    },
+    {
+      "type": "float",
+      "description": "zoom factor in y",
+      "default": "same as x"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "Gem marks [pix_zoom] as deprecated (it says so when created): use [pix_coordinate] or a shader instead."
+}

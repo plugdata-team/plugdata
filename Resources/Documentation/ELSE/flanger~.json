@@ -1,0 +1,105 @@
+{
+  "title": [
+    "flanger~"
+  ],
+  "description": "flanger effect",
+  "origin": "ELSE",
+  "categories": [
+    "Effects"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "flanger input"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "rate in Hz"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "depth (ms)"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "coefficient for feedforward/feedback lines"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "flanger output"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "rate in Hz",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "depth in ms",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "coefficient",
+      "default": "0"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-tri",
+      "description": "sets waveform to triangular (default sine)"
+    },
+    {
+      "name": "-width <float>",
+      "description": "set delay width/amplitude (default 10)"
+    },
+    {
+      "name": "-delay <float>",
+      "description": "set minimum delay (default 1)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "width <float>",
+      "description": "set delay width/amplitude"
+    },
+    {
+      "type": "delay <float>",
+      "description": "set minimum delay"
+    },
+    {
+      "type": "tri <float>",
+      "description": "nonzero sets triangular waveform"
+    }
+  ],
+  "body": "[flanger~] is a simple flanger FX object."
+}

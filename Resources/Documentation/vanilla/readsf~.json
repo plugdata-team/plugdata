@@ -1,0 +1,83 @@
+{
+  "title": [
+    "readsf~"
+  ],
+  "description": "read a soundfile",
+  "origin": "vanilla",
+  "categories": [
+    "File Management",
+    "Buffers"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "nonzero starts playback, zero stops"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "channel output of a given file"
+        }
+      ],
+      "repeat": true
+    },
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "when finishing playing file"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "sets number of output channels",
+      "default": "1"
+    },
+    {
+      "type": "float",
+      "description": "per channel buffer size in bytes",
+      "default": "262144"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-m",
+      "description": "creates a multichannel signal with number of input channels given as the 1st argument"
+    }
+  ],
+  "methods": [
+    {
+      "type": "open <list>",
+      "description": "sets a filename, an onset in samples, header size to skip, number of channels, bytes per sample, and endianness"
+    },
+    {
+      "type": "channels <float>",
+      "description": "sets number of output channels when invoked with the -m flag"
+    },
+    {
+      "type": "start",
+      "description": "start playback"
+    },
+    {
+      "type": "stop",
+      "description": "stop playback"
+    },
+    {
+      "type": "print",
+      "description": "prints information on Pd's terminal window"
+    }
+  ],
+  "body": "[readsf~] plays a soundfile from disk into its signal outputs. Open the file with the 'open' message a couple of seconds before you need it, then start playback with 'start' or a nonzero float."
+}

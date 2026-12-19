@@ -1,0 +1,170 @@
+{
+  "title": [
+    "sfont~"
+  ],
+  "description": "soundfont synthesizer",
+  "origin": "ELSE",
+  "categories": [
+    "MIDI"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "raw MIDI input"
+        },
+        {
+          "type": "list",
+          "description": "same as \"note\" message"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "left output signal of stereo output"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "right output signal of stereo output"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "preset and scale name"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "soundfont file to load",
+      "default": "none"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-v",
+      "description": "set to verbosity mode"
+    },
+    {
+      "name": "-ch <float>",
+      "description": "set the number of channels (default 16)"
+    },
+    {
+      "name": "-g <float>",
+      "description": "set the gain, 0-1 (default 0.4)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "open <symbol>",
+      "description": "loads soundfont file (.sf2/.sf3 extensions implied)"
+    },
+    {
+      "type": "note <float, float, float>",
+      "description": "key, velocity, channel"
+    },
+    {
+      "type": "list",
+      "description": "same as note"
+    },
+    {
+      "type": "ctl <float, float, float>",
+      "description": "controller number, value, channel"
+    },
+    {
+      "type": "bend <float, float>",
+      "description": "pitch bend value, channel"
+    },
+    {
+      "type": "touch <float, float>",
+      "description": "value, channel"
+    },
+    {
+      "type": "polytouch <float, float, float>",
+      "description": "key, value, channel"
+    },
+    {
+      "type": "pgm <float, float>",
+      "description": "program number, channel"
+    },
+    {
+      "type": "bank <float, float>",
+      "description": "bank number, channel"
+    },
+    {
+      "type": "transp <float, float>",
+      "description": "cents, channel"
+    },
+    {
+      "type": "pan <float, float>",
+      "description": "pan value, channel"
+    },
+    {
+      "type": "sysex <list>",
+      "description": "sysex message"
+    },
+    {
+      "type": "panic",
+      "description": "resets synth and clears hanging notes"
+    },
+    {
+      "type": "version",
+      "description": "prints version info on terminal"
+    },
+    {
+      "type": "info",
+      "description": "prints soundfont info on terminal"
+    },
+    {
+      "type": "dump",
+      "description": "outputs soundfont information on rightmost outlet"
+    },
+    {
+      "type": "verbose <float>",
+      "description": "nonzero sets verbose mode"
+    },
+    {
+      "type": "remap <list>",
+      "description": "list of 128 pitches in MIDI remaps all keys"
+    },
+    {
+      "type": "scale <list>",
+      "description": "scale in cents to retune (12-tone temperament if no list)"
+    },
+    {
+      "type": "base <float>",
+      "description": "base MIDI pitch"
+    },
+    {
+      "type": "set-tuning <list>",
+      "description": "sets tuning <bank, program, channel & name> for a scale"
+    },
+    {
+      "type": "sel-tuning <list>",
+      "description": "selects tuning <bank, program, channel> for a scale"
+    },
+    {
+      "type": "unsel-tuning <list>",
+      "description": "unselects tuning <bank, program, channel> for a scale"
+    }
+  ],
+  "body": "[sfont~] is a sampler synthesizer that plays SoundFont files. It is based on FluidSynth."
+}

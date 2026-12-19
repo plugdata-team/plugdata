@@ -1,0 +1,57 @@
+{
+  "title": [
+    "switch~"
+  ],
+  "description": "set block size and on/off control for DSP",
+  "origin": "vanilla",
+  "categories": [
+    "Audio I/O",
+    "Analysis"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "nonzero turns DSP on, zero turns DSP off"
+        },
+        {
+          "type": "bang",
+          "description": "when turned off, computes just one DSP cycle"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "set block size",
+      "default": "64"
+    },
+    {
+      "type": "float",
+      "description": "set overlap for FFT",
+      "default": "1"
+    },
+    {
+      "type": "float",
+      "description": "up/down-sampling factor",
+      "default": "1"
+    },
+    {
+      "type": "float",
+      "description": "DSP computation offset in samples",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "set <list>",
+      "description": "set argument values (size, overlap, up/downsampling)"
+    }
+  ],
+  "body": "[switch~] sets the block size, overlap and up/downsampling of the window it is in, like [block~], and can also switch DSP on and off for that window: a nonzero float turns it on and 0 off. While it is off, a bang computes one DSP cycle."
+}

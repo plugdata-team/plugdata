@@ -1,0 +1,72 @@
+{
+  "title": [
+    "pix_multiblob"
+  ],
+  "description": "blob detector (for multiple blobs)",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        },
+        {
+          "type": "float",
+          "description": "nonzero turns processing on (default 1)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "matrix describing k detected blobs"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "max number N of blobs to detect",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "threshold <float>",
+      "description": "minimum luminance of a pixel to be considered part of a blob"
+    },
+    {
+      "type": "blobSize <float>",
+      "description": "minimum relative size of a blob"
+    },
+    {
+      "type": "blobs <float>",
+      "description": "maximum number of blobs to detect"
+    },
+    {
+      "type": "thresh <float>",
+      "description": "luminance threshold for blob pixels, 0 to 1"
+    }
+  ],
+  "body": ""
+}

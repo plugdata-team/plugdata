@@ -1,0 +1,45 @@
+{
+  "title": [
+    "GEMglLoadMatrixd"
+  ],
+  "description": "replace the current matrix with the specified matrix",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "list of 16 values, the matrix in column-major order"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglLoadMatrixd] calls glLoadMatrixd() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glLoadMatrix in the OpenGL reference."
+}

@@ -6,10 +6,10 @@
 #pragma once
 #include "Components/ColourPicker.h"
 
-class ColourPickerObject final : public TextBase {
+class ColourPickerObject final : public TextObjectBase {
 public:
-    ColourPickerObject(pd::WeakReference ptr, Object* object)
-        : TextBase(ptr, object)
+    ColourPickerObject(pd::WeakReference const& ptr, Object* object)
+        : TextObjectBase(ptr, object)
     {
     }
 
@@ -34,7 +34,7 @@ public:
             sscanf(colors->x_color, "#%02x%02x%02x", &red, &green, &blue);
         }
 
-        ColourPicker::getInstance().show(findParentComponentOfClass<PluginEditor>(), getTopLevelComponent(), true, Colour(red, green, blue), Rectangle<int>(1, 1).withPosition(Desktop::getInstance().getMousePosition()), [_this = SafePointer(this)](Colour const c) {
+        ColourPicker::getInstance()->show(findParentComponentOfClass<PluginEditor>(), getTopLevelComponent(), true, Colour(red, green, blue), Rectangle<int>(1, 1).withPosition(Desktop::getInstance().getMousePosition()), [_this = SafePointer(this)](Colour const c) {
             if (!_this)
                 return;
 

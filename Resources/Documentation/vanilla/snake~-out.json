@@ -1,0 +1,43 @@
+{
+  "title": [
+    "snake_out~"
+  ],
+  "description": "split multichannel signals into mono signals",
+  "origin": "vanilla",
+  "categories": [
+    "Mixing and Routing",
+    "Audio I/O"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "a multichannel signal to break into mono tracks"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "mono outputs"
+        }
+      ],
+      "repeat": true
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "number of channels",
+      "default": "2"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[snake~ out] splits a multichannel signal into mono signals, one per outlet. The argument sets the number of channels."
+}

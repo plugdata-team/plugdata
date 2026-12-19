@@ -1,0 +1,26 @@
+{
+  "title": [
+    "gemmanager"
+  ],
+  "description": "interact with the global gemstate",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [],
+      "repeat": false
+    }
+  ],
+  "outlets": [],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "dimen <float, float>",
+      "description": "set the global window dimensions (width, height)"
+    }
+  ],
+  "body": ""
+}

@@ -1,0 +1,121 @@
+{
+  "title": [
+    "mono"
+  ],
+  "description": "monophonic voice manager",
+  "origin": "ELSE",
+  "categories": [
+    "MIDI"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "MIDI note message (note, velocity)"
+        },
+        {
+          "type": "float",
+          "description": "note values"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "velocity values"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "note values"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "velocity values"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "trigger / retrigger"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "glide time in ms",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "nonzero sets to legato mode",
+      "default": ""
+    },
+    {
+      "type": "float",
+      "description": "nonzero normalizes velocity",
+      "default": ""
+    }
+  ],
+  "flags": [
+    {
+      "name": "-last",
+      "description": "sets mode to \"last"
+    },
+    {
+      "name": "-high",
+      "description": "sets mode to \"high"
+    },
+    {
+      "name": "-low",
+      "description": "sets mode to \"low"
+    }
+  ],
+  "methods": [
+    {
+      "type": "glide <float>",
+      "description": "set glide time in ms"
+    },
+    {
+      "type": "mode <float>",
+      "description": "priority mode (0: last, 1: high, 2: low)"
+    },
+    {
+      "type": "legato <float>",
+      "description": "nonzero - legato mode, zero - restores default"
+    },
+    {
+      "type": "norm <float>",
+      "description": "nonzero normalizes velocity"
+    },
+    {
+      "type": "flush",
+      "description": "sends a note off for the hanging note and clears memory"
+    },
+    {
+      "type": "clear",
+      "description": "clears memory"
+    }
+  ],
+  "body": "[mono] takes note messages and handles them to emulate monophonic synth behavior. Its internal memory can remember up to the last 10 input voices *and pitches need to be >= 0)."
+}

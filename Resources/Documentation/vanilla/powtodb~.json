@@ -1,0 +1,36 @@
+{
+  "title": [
+    "powtodb~"
+  ],
+  "description": "power units to dB",
+  "origin": "vanilla",
+  "categories": [
+    "Converters"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "incoming value to be converted"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "converted value"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[powtodb~] converts a signal in power units (the square of the \"RMS\" amplitude) to dB, sample by sample, so that a power of 1 corresponds to 100 dB and 1e-10 to 0 dB. Values below 1e-10 are clipped to 0 dB."
+}

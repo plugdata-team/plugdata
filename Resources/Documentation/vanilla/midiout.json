@@ -1,0 +1,39 @@
+{
+  "title": [
+    "midiout"
+  ],
+  "description": "MIDI output",
+  "origin": "vanilla",
+  "categories": [
+    "MIDI"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "raw MIDI byte by byte"
+        },
+        {
+          "type": "list",
+          "description": "MIDI packets"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "MIDI channel/port"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[midiout] sends raw MIDI output, byte by byte or as packet lists, so it can send any MIDI message, including real-time and sysex ones. The right inlet sets the port number."
+}

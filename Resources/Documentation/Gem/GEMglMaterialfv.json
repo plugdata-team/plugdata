@@ -1,0 +1,69 @@
+{
+  "title": [
+    "GEMglMaterialfv"
+  ],
+  "description": "specify material parameters for the lighting model",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "which face or faces are being updated"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "material parameter to set, e.g. GL_SHININESS or GL_DIFFUSE"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "list of values for the material parameter"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "list",
+      "description": "list of values for the material parameter",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglMaterialfv] calls glMaterialfv() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. GL constants are numbers here: [GLdefine] turns a name like GL_LINES into its value. See glMaterial in the OpenGL reference."
+}

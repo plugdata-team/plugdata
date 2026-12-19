@@ -1,120 +1,66 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
-// #include "Utility/ZoomableDragAndDropContainer.h"
 #include "Utility/OfflineObjectRenderer.h"
 #include "PluginEditor.h"
 #include "Canvas.h"
 
-class ObjectDragAndDrop : public Component {
-public:
-    explicit ObjectDragAndDrop(PluginEditor* e)
-        : editor(e)
-    {
-    }
-
-    virtual String getObjectString() = 0;
-
-    virtual String getPatchStringName() { return String(); }
-
-    virtual void dismiss(bool withAnimation) { }
-
-    void lookAndFeelChanged() override
-    {
-        resetDragAndDropImage();
-    }
-
-    MouseCursor getMouseCursor() override
-    {
-        if (editor && editor->isDragAndDropActive())
-            return MouseCursor::DraggingHandCursor;
-
-        return MouseCursor::PointingHandCursor;
-    }
-
-    void resetDragAndDropImage()
-    {
-        dragImage.image = Image();
-        errorImage.image = Image();
-    }
-
-    void setIsReordering(bool const isReordering)
-    {
-        reordering = isReordering;
-    }
-
-    void mouseDrag(MouseEvent const& e) override
-    {
-#if JUCE_IOS
-        OSUtils::ScrollTracker::setAllowOneFingerScroll(false);
-#endif
-        if (reordering || e.getDistanceFromDragStart() < 5)
-            return;
-
-        if (!editor || editor->isDragAndDropActive())
-            return;
-
-        constexpr auto scale = 3.0f;
-        if (dragImage.image.isNull() || errorImage.image.isNull()) {
-            dragImage = OfflineObjectRenderer::patchToMaskedImage(getObjectString(), scale);
-            errorImage = OfflineObjectRenderer::patchToMaskedImage(getObjectString(), scale, true);
-        }
-
-        dismiss(true);
-
-        VarArray palettePatchWithOffset;
-        palettePatchWithOffset.add(var(dragImage.offset.getX()));
-        palettePatchWithOffset.add(var(dragImage.offset.getY()));
-        palettePatchWithOffset.add(var(getObjectString()));
-        palettePatchWithOffset.add(var(getPatchStringName()));
-        editor->startDragging(palettePatchWithOffset, this, ScaledImage(dragImage.image, scale), ScaledImage(errorImage.image, scale), nullptr, nullptr, true);
-    }
-
-private:
-    bool reordering = false;
-    PluginEditor* editor;
-    ImageWithOffset dragImage;
-    ImageWithOffset errorImage;
-    friend class ObjectClickAndDrop;
-};
-
-class ObjectClickAndDrop final : public Component
+class ObjectDragAndDrop final : public Component
     , public Timer {
-    String objectString;
-    String objectName;
+
+    static inline std::unique_ptr<ObjectDragAndDrop> instance = nullptr;
     PluginEditor* editor;
+
+    String object;
     Image dragImage;
     Image dragInvalidImage;
     float scale = 0.5f;
     float animatedScale = 0.0f;
     ImageComponent imageComponent;
 
-    static inline std::unique_ptr<ObjectClickAndDrop> instance = nullptr;
-
     bool dropState = false;
+    bool startedWithDrag = false;
 
-    ComponentAnimator animator;
+    Point<int> lastMousePos;
+
+    Rectangle<int> animationStartBounds, animationEndBounds;
+    VBlankAnimatorUpdater updater { this };
+    Animator zoomAnimator = ValueAnimatorBuilder { }
+                                .withDurationMs(150)
+                                .withEasing(Easings::createEaseInOut())
+                                .withValueChangedCallback([this](float v) {
+                                    auto start = std::make_tuple(animationStartBounds.getX(), animationStartBounds.getY(), animationStartBounds.getWidth(), animationStartBounds.getHeight());
+                                    auto end = std::make_tuple(animationEndBounds.getX(), animationEndBounds.getY(), animationEndBounds.getWidth(), animationEndBounds.getHeight());
+                                    auto [x, y, w, h] = makeAnimationLimits(start, end).lerp(v);
+                                    imageComponent.setBounds(x, y, w, h);
+                                    if (imageComponent.getAlpha() < 1.0f)
+                                        imageComponent.setAlpha(v);
+                                })
+                                .build();
     Canvas* canvas = nullptr;
 
 public:
-    explicit ObjectClickAndDrop(ObjectDragAndDrop* target)
-        : editor(target->editor)
+    explicit ObjectDragAndDrop(PluginEditor* editor, String const& objectName)
+        : editor(editor)
+        , object(objectName)
     {
+        startedWithDrag = Desktop::getInstance().getMainMouseSource().isDragging();
         setWantsKeyboardFocus(true);
 
-        objectString = target->getObjectString();
-        objectName = target->getPatchStringName();
-
-        addToDesktop(ComponentPeer::windowIsTemporary, OSUtils::getDesktopParentPeer(editor));
+        // While dragging, the mouse has to stay on the window that the drag started in, otherwise Wayland ends the drag
+        addToDesktop(ComponentPeer::windowIsTemporary | (startedWithDrag ? ComponentPeer::windowIgnoresMouseClicks : 0), OSUtils::getDesktopParentPeer(editor));
 
         setAlwaysOnTop(true);
 
-        // FIXME: we should only ask a new mask image when the theme has changed so it's the correct colour
-        dragImage = OfflineObjectRenderer::patchToMaskedImage(target->getObjectString(), 3.0f).image;
-        dragInvalidImage = OfflineObjectRenderer::patchToMaskedImage(target->getObjectString(), 3.0f, true).image;
+        dragImage = OfflineObjectRenderer::patchToMaskedImage(editor->getPlugDataLook(), objectName, 3.0f).image;
+        dragInvalidImage = OfflineObjectRenderer::patchToMaskedImage(editor->getPlugDataLook(), objectName, 3.0f, true).image;
 
-        // we set the size of this component / window 3x larger to match the max zoom of canavs (300%)
-        setSize(dragImage.getWidth(), dragImage.getHeight());
+        if (ProjectInfo::canUseSemiTransparentWindows()) {
+            // Make it larger so we don't accidentally lose track
+            setSize(std::max(80, dragImage.getWidth() * 3), std::max(80, dragImage.getHeight() * 3));
+        } else {
+            setSize(dragImage.getWidth(), dragImage.getHeight());
+        }
 
         addAndMakeVisible(imageComponent);
         imageComponent.setInterceptsMouseClicks(false, false);
@@ -126,10 +72,11 @@ public:
 
         auto const screenPos = Desktop::getMousePosition();
         setCentrePosition(screenPos);
-        startTimerHz(60);
+        startTimerHz(90);
         setVisible(true);
 
         setOpaque(false);
+        updater.addAnimator(zoomAnimator);
     }
 
     bool keyPressed(KeyPress const& key) override
@@ -148,18 +95,29 @@ public:
         return MouseCursor::StandardCursorType::DraggingHandCursor;
     }
 
-    static void attachToMouse(ObjectDragAndDrop* parent)
+    // Calling this on mouseDown/mouseDrag will attach the object in drag mode, it will be pasted on mouseup
+    // Calling this on mouseUp will attach the object in click mode, it won't be pasted until the user clicks again
+    static void attachToMouse(PluginEditor* parent, String const& object)
     {
-        instance = std::make_unique<ObjectClickAndDrop>(parent);
+        if (instance)
+            return;
+
+        instance = std::make_unique<ObjectDragAndDrop>(parent, object);
         instance->grabKeyboardFocus();
+    }
+
+    // Drops the object that is attached to the mouse when its editor goes away, so the timer
+    // doesn't reach a deleted editor, and the static instance isn't left for shutdown to clean up
+    static void dismiss(PluginEditor const* parent)
+    {
+        if (instance && instance->editor == parent)
+            instance.reset(nullptr);
     }
 
     void timerCallback() override
     {
         auto const screenPos = Desktop::getMousePosition();
-
         Component* underMouse = editor->getComponentAt(editor->getLocalPoint(nullptr, screenPos));
-
         Canvas* foundCanvas = nullptr;
 
         if (!underMouse) {
@@ -193,27 +151,48 @@ public:
             animatedScale = scale;
             auto const newWidth = dragImage.getWidth() / 3.0f * animatedScale;
             auto const newHeight = dragImage.getHeight() / 3.0f * animatedScale;
-            auto const animatedBounds = getLocalBounds().withSizeKeepingCentre(newWidth, newHeight);
-            animator.animateComponent(&imageComponent, animatedBounds, 1.0f, 150, false, 3.0f, 0.0f);
+            animationStartBounds = imageComponent.getBounds();
+            animationEndBounds = getLocalBounds().withSizeKeepingCentre(newWidth, newHeight);
+            zoomAnimator.start();
         }
 
         setCentrePosition(screenPos);
+
+        auto mms = Desktop::getInstance().getMainMouseSource();
+        if (auto* draggedComponent = mms.getComponentUnderMouse()) {
+            draggedComponent->setMouseCursor(MouseCursor::StandardCursorType::DraggingHandCursor);
+        }
+
+        if(mms.isDragging()) {
+            lastMousePos = screenPos;
+        }
+        if (startedWithDrag && !mms.isDragging()) {
+            paste(lastMousePos);
+        }
+    }
+
+    void mouseDown(MouseEvent const& e) override
+    {
+        editor->grabKeyboardFocus();
     }
 
     void mouseUp(MouseEvent const& e) override
     {
-        // This is nicer, but also makes sure that getComponentAt doesn't return this object
-        setVisible(false);
-        // We don't need to check getSplitAtScreenPosition() here because we have set this component to invisible!
+        // Drop the object where we're showing it. The event position can be outdated on Wayland, because we move under the mouse
+        paste(getBounds().getCentre());
+    }
 
-        if (auto* underMouse = editor->getComponentAt(editor->getLocalPoint(nullptr, e.getScreenPosition()))) {
+    void paste(Point<int> screenPosition)
+    {
+        setVisible(false);
+        if (auto* underMouse = editor->getComponentAt(editor->getLocalPoint(nullptr, screenPosition))) {
             auto const width = dragImage.getWidth() / 3.0f;
             auto const height = dragImage.getHeight() / 3.0f;
 
             if (auto* cnv = dynamic_cast<Canvas*>(underMouse)) {
-                cnv->dragAndDropPaste(objectString, e.getEventRelativeTo(cnv).getPosition() - cnv->canvasOrigin, width, height, objectName);
+                cnv->dragAndDropPaste(object, cnv->getLocalPoint(nullptr, screenPosition) - cnv->canvasOrigin, width, height);
             } else if (auto* cnv = underMouse->findParentComponentOfClass<Canvas>()) {
-                cnv->dragAndDropPaste(objectString, e.getEventRelativeTo(cnv).getPosition() - cnv->canvasOrigin, width, height, objectName);
+                cnv->dragAndDropPaste(object, cnv->getLocalPoint(nullptr, screenPosition) - cnv->canvasOrigin, width, height);
             }
         }
 

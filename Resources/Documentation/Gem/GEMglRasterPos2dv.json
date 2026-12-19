@@ -1,0 +1,56 @@
+{
+  "title": [
+    "GEMglRasterPos2dv"
+  ],
+  "description": "specify the raster position for pixel operations",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "list of the raster position's 2 coordinates (x and y)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "x coordinate of the raster position",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "y coordinate of the raster position",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglRasterPos2dv] calls glRasterPos2dv() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glRasterPos in the OpenGL reference."
+}

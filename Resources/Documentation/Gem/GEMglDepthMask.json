@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglDepthMask"
+  ],
+  "description": "enable or disable writing into the depth buffer",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "whether the depth buffer is enabled for writing"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "whether the depth buffer is enabled for writing",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglDepthMask] calls glDepthMask() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glDepthMask in the OpenGL reference."
+}

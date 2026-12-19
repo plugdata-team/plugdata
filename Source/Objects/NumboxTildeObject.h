@@ -24,12 +24,20 @@ class NumboxTildeObject final : public ObjectBase
     Value primaryColour = SynchronousValue();
     Value secondaryColour = SynchronousValue();
     Value sizeProperty = SynchronousValue();
+    Value useTheme = SynchronousValue();
+    Value transparent = SynchronousValue();
 
 public:
-    NumboxTildeObject(pd::WeakReference obj, Object* parent)
+    NumboxTildeObject(pd::WeakReference const& obj, Object* parent)
         : ObjectBase(obj, parent)
         , input(false)
     {
+
+        input.onEditorShow = [this]() {
+            input.setColour(Label::textWhenEditingColourId, getForegroundColour());
+            input.setColour(TextEditor::outlineColourId, Colours::transparentBlack);
+        };
+
         input.onEditorHide = [this] {
             sendFloatValue(input.getText().getFloatValue());
         };
@@ -55,37 +63,63 @@ public:
         objectParameters.addParamFloat("Interval (ms)", cGeneral, &interval, 100.0f, true, 1);
         objectParameters.addParamFloat("Ramp time (ms)", cGeneral, &ramp, 10.0f, true, 1);
         objectParameters.addParamFloat("Initial value", cGeneral, &init, 0.0f);
+        objectParameters.addParamBool("Use theme", cAppearance, &useTheme, { "No", "Yes" }, 0);
         objectParameters.addParamColourFG(&primaryColour);
+        objectParameters.addParamBool("Transparent", cAppearance, &transparent, { "No", "Yes" }, 0);
         objectParameters.addParamColourBG(&secondaryColour);
+        objectParameters.disableWhen(&primaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &useTheme);
+        objectParameters.disableWhen(&secondaryColour, &transparent);
+    }
+
+    Colour getForegroundColour() const
+    {
+        return ::getValue<bool>(useTheme) ? getThemeColours().canvasTextColour : ::getValue<Colour>(primaryColour);
+    }
+
+    void updateColours()
+    {
+        input.setColour(Label::textColourId, getForegroundColour());
+        repaint();
+    }
+
+    void setUseTheme(bool const theme)
+    {
+        if (auto numbox = ptr.get<t_fake_numbox>())
+            numbox->x_theme = theme;
+        setParameterExcludingListener(useTheme, theme);
+        updateColours();
+    }
+
+    void lookAndFeelChanged() override
+    {
+        updateColours();
     }
 
     void update() override
     {
-        if (input.isShowing())
+        if (input.isBeingEdited())
             return;
 
         input.setText(input.formatNumber(getValue()), dontSendNotification);
-
         min = getMinimum();
         max = getMaximum();
-        
-        input.setMinimum(::getValue<float>(min));
-        input.setMaximum(::getValue<float>(max));
+
+        updateDragRange();
 
         if (auto object = ptr.get<t_fake_numbox>()) {
             interval = object->x_rate;
             ramp = object->x_ramp_ms;
             init = object->x_set_val;
-            primaryColour = "ff" + String::fromUTF8(object->x_fg->s_name + 1);
-            secondaryColour = "ff" + String::fromUTF8(object->x_bg->s_name + 1);
+            primaryColour = colourToVar(Colour::fromString(String::fromUTF8(object->x_fg->s_name).replace("#", "ff")));
+            secondaryColour = colourToVar(Colour::fromString(String::fromUTF8(object->x_bg->s_name).replace("#", "ff")));
             mode = object->x_outmode;
             sizeProperty = VarArray { var(object->x_width), var(object->x_height) };
+            useTheme = object->x_theme;
+            transparent = object->x_transparent;
         }
 
-        auto const fg = Colour::fromString(primaryColour.toString());
-        getLookAndFeel().setColour(Label::textColourId, fg);
-        getLookAndFeel().setColour(Label::textWhenEditingColourId, fg);
-        getLookAndFeel().setColour(TextEditor::textColourId, fg);
+        updateColours();
     }
 
     Rectangle<int> getPdBounds() override
@@ -98,7 +132,7 @@ public:
             return { x, y, w, h };
         }
 
-        return {};
+        return { };
     }
 
     void updateSizeProperty() override
@@ -136,9 +170,8 @@ public:
                 bool const isStretchingBottom,
                 bool const isStretchingRight) override
             {
-                auto* nbx = reinterpret_cast<t_fake_numbox*>(object->getPointer());
-
-                nbx->x_fontsize = object->gui->getHeight() - 4;
+                if (auto nbx = object->gui->ptr.get<t_fake_numbox>())
+                    nbx->x_fontsize = object->gui->getHeight() - 4;
 
                 BorderSize<int> const border(Object::margin);
                 border.subtractFrom(bounds);
@@ -214,9 +247,17 @@ public:
                 nbx->x_set_val = ::getValue<float>(init);
             }
         } else if (value.refersToSameSourceAs(primaryColour)) {
-            setForegroundColour(primaryColour.toString());
+            setForegroundColour(::getValue<Colour>(primaryColour).toString());
+            setUseTheme(false);
         } else if (value.refersToSameSourceAs(secondaryColour)) {
-            setBackgroundColour(secondaryColour.toString());
+            setBackgroundColour(::getValue<Colour>(secondaryColour).toString());
+            setUseTheme(false);
+        } else if (value.refersToSameSourceAs(useTheme)) {
+            setUseTheme(::getValue<bool>(useTheme));
+        } else if (value.refersToSameSourceAs(transparent)) {
+            if (auto numbox = ptr.get<t_fake_numbox>())
+                numbox->x_transparent = ::getValue<bool>(transparent);
+            repaint();
         }
     }
 
@@ -226,12 +267,6 @@ public:
         if (auto numbox = ptr.get<t_fake_numbox>()) {
             numbox->x_fg = pd->generateSymbol("#" + colour.substring(2));
         }
-
-        auto const col = Colour::fromString(colour);
-        getLookAndFeel().setColour(Label::textColourId, col);
-        getLookAndFeel().setColour(Label::textWhenEditingColourId, col);
-        getLookAndFeel().setColour(TextEditor::textColourId, col);
-
         repaint();
     }
 
@@ -246,17 +281,19 @@ public:
 
     void render(NVGcontext* nvg) override
     {
-        auto const b = getLocalBounds().toFloat();
-        auto const backgroundColour = Colour::fromString(secondaryColour.toString());
-        bool const selected = object->isSelected() && !cnv->isGraph;
-        auto const outlineColour = cnv->editor->getLookAndFeel().findColour(selected ? PlugDataColour::objectSelectedOutlineColourId : PlugDataColour::objectOutlineColourId);
+        auto const& colours = getThemeColours();
 
-        nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), convertColour(backgroundColour), convertColour(outlineColour), Corners::objectCornerRadius);
+        auto const b = getLocalBounds().toFloat();
+        auto const backgroundColour = ::getValue<bool>(transparent) ? Colours::transparentBlack : ::getValue<bool>(useTheme) ? colours.guiObjectBackgroundColour : ::getValue<Colour>(secondaryColour);
+        bool const selected = object->isSelected() && !cnv->isGraph;
+        auto const outlineColour = selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
+
+        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), nvgColour(backgroundColour), nvgColour(outlineColour), getPlugDataLook(*this).getObjectCornerRadius());
 
         {
             NVGScopedState scopedState(nvg);
-            nvgTranslate(nvg, input.getX(), input.getY());
-            input.render(nvg);
+            nanovg::nvgTranslate(nvg, input.getX(), input.getY());
+            input.render(nvg, cnv->editor->getNanoLLGC());
         }
     }
 
@@ -284,6 +321,27 @@ public:
         return 0.0f;
     }
 
+    void receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms) override
+    {
+        switch (symbol) {
+        case hash("size"):
+        case hash("width"):
+        case hash("range"):
+        case hash("ramp"):
+        case hash("rate"):
+        case hash("load"):
+        case hash("fgcolor"):
+        case hash("bgcolor"):
+        case hash("colors"):
+        case hash("theme"):
+        case hash("transparent"):
+            updateProperties();
+            break;
+        default:
+            break;
+        }
+    }
+
     float getMinimum() const
     {
         if (auto nbx = ptr.get<t_fake_numbox>()) {
@@ -308,7 +366,7 @@ public:
             nbx->x_lower = minValue;
         }
 
-        input.setMinimum(minValue);
+        updateDragRange();
     }
 
     void setMaximum(float const maxValue)
@@ -317,6 +375,14 @@ public:
             nbx->x_upper = maxValue;
         }
 
-        input.setMaximum(maxValue);
+        updateDragRange();
+    }
+
+    void updateDragRange()
+    {
+        auto const lower = ::getValue<float>(min);
+        auto const upper = ::getValue<float>(max);
+        // ELSE's numbox_clip accepts the endpoints in either order.
+        input.setRange(std::min(lower, upper), std::max(lower, upper));
     }
 };

@@ -1,0 +1,87 @@
+{
+  "title": [
+    "zl.nth"
+  ],
+  "description": "get an element of a list, counting from 1",
+  "origin": "cyclone",
+  "categories": [
+    "Data Management"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "performs the operation again on the last received list"
+        },
+        {
+          "type": "anything",
+          "description": "list to take the element from"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "index, optionally followed by a replacement element"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "the element at the index"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "the other elements, with the replacement in its place if one is set"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "index of the element, counting from 1",
+      "default": "0"
+    },
+    {
+      "type": "anything",
+      "description": "replacement for the element in the right outlet's list (optional)",
+      "default": ""
+    }
+  ],
+  "flags": [
+    {
+      "name": "@zlmaxsize <float>",
+      "description": "maximum list size, 1 to 32767 (default 256)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "mode <symbol>",
+      "description": "changes the mode, as in [zl]"
+    },
+    {
+      "type": "zlclear",
+      "description": "clears the mode's arguments and the data received in both inlets"
+    },
+    {
+      "type": "zlmaxsize <float>",
+      "description": "sets the maximum list size, 1 to 32767"
+    }
+  ],
+  "body": "[zl.nth] outputs the element at an index, counting from 1, through the left outlet, and the remaining elements through the right outlet. If a replacement is set, it takes the element's place in the right outlet's list. With an index of 0 (the default) or out of range, all elements go to the right outlet. [zl.mth] counts from 0 instead."
+}

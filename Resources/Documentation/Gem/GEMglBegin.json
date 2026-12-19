@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglBegin"
+  ],
+  "description": "delimit the vertices of a primitive or a group of like primitives",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "primitive to build from the vertices, e.g. GL_LINES or GL_TRIANGLES"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float/symbol",
+      "description": "primitive to build from the vertices, e.g. GL_LINES or GL_TRIANGLES",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglBegin] calls glBegin() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. Its creation arguments also take GL constants by name; its inlets only take their values. See glBegin in the OpenGL reference."
+}

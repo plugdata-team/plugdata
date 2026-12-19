@@ -41,12 +41,17 @@ public:
         setAlwaysOnTop(true);
         setVisible(true);
 
-        auto const menuMargin = getLookAndFeel().getPopupMenuBorderSize();
+        // The menu's border includes a transparent margin for its shadow, which doesn't count towards its placement
+        auto const shadowMargin = getLookAndFeel().getPopupMenuShadowMarginWithOptions(PopupMenu::Options());
+        auto const menuMargin = getLookAndFeel().getPopupMenuBorderSize() - shadowMargin;
 
         // Apply a slight offset to the menu, so we have enough space for the arrow
         // change offset if arrow should be top/bottom or left/right
         if (direction == ArrowDirection::TopBottom) {
-            menuToAttachTo->setBounds(menuToAttachTo->getBounds().translated(-15, menuMargin - 3));
+            auto bounds = menuToAttachTo->getBounds().translated(-15, menuMargin - 3);
+            if (menuParent)
+                bounds.setX(jmax(menuMargin - shadowMargin, bounds.getX()));
+            menuToAttachTo->setBounds(bounds);
         } else {
             menuToAttachTo->setBounds(menuToAttachTo->getBounds().translated(30, -40));
         }
@@ -54,6 +59,8 @@ public:
 
     void paint(Graphics& g) override
     {
+        auto const& colours = getThemeColours(*this);
+
         auto const targetArea = getLocalArea(targetComponent, targetComponent->getLocalBounds());
 
         auto constexpr arrowHeight = 12;
@@ -63,7 +70,9 @@ public:
         Rectangle<float> arrowBounds;
         Rectangle<float> extensionBounds;
         bool isBottom = true;
-        int const verticalMargin = Desktop::canUseSemiTransparentWindows() ? 6 : 1;
+        // Distance from the menu window's edge to the visible menu
+        auto const shadowMargin = getLookAndFeel().getPopupMenuShadowMarginWithOptions(PopupMenu::Options());
+        int const verticalMargin = Desktop::canUseSemiTransparentWindows() ? 6 + shadowMargin : 1;
         // Check if we need to draw an arrow top-bottom, or left-right
         if (direction == ArrowDirection::TopBottom) {
             if (targetArea.getY() <= menuBounds.getY()) {
@@ -93,7 +102,7 @@ public:
             }
         } else {
             // draw arrow to the left (hardcode for left only for now)
-            arrowBounds = Rectangle<float>(menuBounds.getX() - verticalMargin, targetArea.getCentreY() - arrowWidth * 0.5f, arrowHeight, arrowWidth);
+            arrowBounds = Rectangle<float>(menuBounds.getX() + shadowMargin - 6, targetArea.getCentreY() - arrowWidth * 0.5f, arrowHeight, arrowWidth);
 
             extensionBounds = arrowBounds;
             extensionBounds = extensionBounds.removeFromRight(1).withTrimmedLeft(-2).reduced(0, 1);
@@ -117,20 +126,19 @@ public:
             } else
                 g.reduceClipRegion(getLocalBounds().withTrimmedRight(getWidth() - arrow.getBounds().getRight()));
 
-            auto shadowOffset = Point<int>(0, targetArea.getY() <= menuBounds.getY() ? 1 : -1);
-            if (direction == ArrowDirection::LeftRight)
-                shadowOffset = Point<int>(1, 0);
+            // Keep the shadow off the button the arrow points at
+            g.excludeClipRegion(targetArea);
 
-            StackShadow::renderDropShadow(hash("arrow_popup_menu"), g, arrow, Colour(0, 0, 0).withAlpha(0.3f), 8, shadowOffset);
+            StackShadow::drawShadowForPath(g, hash("arrow_popup_menu"), arrow, StackShadow::Popup);
 
             g.restoreState();
         }
 
-        g.setColour(findColour(PlugDataColour::popupMenuBackgroundColourId));
+        g.setColour(colours.popupMenuBackgroundColour);
         g.fillRect(extensionBounds);
         g.fillPath(arrow);
 
-        g.setColour(findColour(PlugDataColour::outlineColourId));
+        g.setColour(colours.outlineColour);
         g.strokePath(arrowOutline, PathStrokeType(1.0f));
     }
 

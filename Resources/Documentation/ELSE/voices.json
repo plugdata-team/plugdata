@@ -1,0 +1,111 @@
+{
+  "title": [
+    "voices"
+  ],
+  "description": "polyphonic voice allocator",
+  "origin": "ELSE",
+  "categories": [
+    "Data Management",
+    "MIDI"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "MIDI note and velocity pair"
+        },
+        {
+          "type": "anything",
+          "description": "other cutom messages to route to active voices"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "release time in ms"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "note messages"
+        }
+      ],
+      "repeat": true
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "sets number of voices",
+      "default": "1"
+    },
+    {
+      "type": "float",
+      "description": "nonzero sets voice stealing",
+      "default": "0"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-n <float>",
+      "description": "sets number of voices (default 1)"
+    },
+    {
+      "name": "-rel <float>",
+      "description": "sets release time in ms (default: 0)"
+    },
+    {
+      "name": "-retrig",
+      "description": "sets to retrigger mode <0, 1 or 2> (default 0)"
+    },
+    {
+      "name": "-offset <float>",
+      "description": "sets index offset (default 0)"
+    },
+    {
+      "name": "-steal",
+      "description": "sets to voice stealing mode (default no stealing)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "noteoff <float, float>",
+      "description": "sets a note off with note off release"
+    },
+    {
+      "type": "rel <float>",
+      "description": "sets release time in ms"
+    },
+    {
+      "type": "offset <float>",
+      "description": "sets index offset (in the context of \"list\" mode)"
+    },
+    {
+      "type": "retrig <float>",
+      "description": "nonzero sets to retrigger mode"
+    },
+    {
+      "type": "clear",
+      "description": "clears memory without output"
+    },
+    {
+      "type": "flush",
+      "description": "clears memory and output hanging notes"
+    },
+    {
+      "type": "n <float>",
+      "description": "sets number of voices (in list mode only)"
+    }
+  ],
+  "body": "[voices] is used to implement polyphonic synths. It's like Pd Vanilla's [poly] object, but with more functionalities. By default, it routes the voices to different outlets, but it also has a list mode similar to [poly]."
+}

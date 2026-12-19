@@ -1,0 +1,79 @@
+{
+  "title": [
+    "GEMglTexGenf"
+  ],
+  "description": "control the generation of texture coordinates",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "texture coordinate"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "symbolic name of the texture-coordinate generation function"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "texture generation mode, e.g. GL_OBJECT_LINEAR or GL_SPHERE_MAP"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "texture coordinate",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "symbolic name of the texture-coordinate generation function",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "texture generation mode, e.g. GL_OBJECT_LINEAR or GL_SPHERE_MAP",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglTexGenf] calls glTexGenf() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. GL constants are numbers here: [GLdefine] turns a name like GL_LINES into its value. See glTexGen in the OpenGL reference."
+}

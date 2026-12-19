@@ -1,0 +1,36 @@
+{
+  "title": [
+    "dbtorms~"
+  ],
+  "description": "dB to linear RMS amplitude",
+  "origin": "vanilla",
+  "categories": [
+    "Converters"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "incoming value to be converted"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "converted value"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[dbtorms~] converts a signal in dB to linear (\"RMS\") amplitude, sample by sample, so that 100 dB corresponds to an RMS of 1. It outputs true zero for 0 dB and less."
+}

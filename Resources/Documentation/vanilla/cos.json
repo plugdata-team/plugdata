@@ -1,0 +1,36 @@
+{
+  "title": [
+    "cos"
+  ],
+  "description": "cosine function",
+  "origin": "vanilla",
+  "categories": [
+    "Data Math"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "input value"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "the result of the operation"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[cos] outputs the cosine of its input, an angle in radians. Unlike the signal object [cos~], which takes its input in cycles (0 to 1), the control-rate trigonometric functions use radians."
+}

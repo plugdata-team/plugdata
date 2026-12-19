@@ -1,0 +1,27 @@
+{
+  "title": [
+    "outlet"
+  ],
+  "description": "control outlet",
+  "origin": "vanilla",
+  "categories": [
+    "UI",
+    "Mixing and Routing"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "any message to send to parent patch"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[outlet] creates an outlet on the box of the subpatch or abstraction it is in, and sends out the messages it receives. Outlets are ordered from left to right by their position."
+}

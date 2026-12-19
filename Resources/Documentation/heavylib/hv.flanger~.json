@@ -1,0 +1,63 @@
+{
+  "title": [
+    "hv.flanger~"
+  ],
+  "description": "mono flanger effect unit",
+  "origin": "heavylib",
+  "categories": [
+    "Effects"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "input signal"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "mix <float>",
+          "description": "dry/wet (0 to 1)"
+        },
+        {
+          "type": "feedback <float>",
+          "description": "-1 to 1"
+        },
+        {
+          "type": "speed <float>",
+          "description": "0 to 20 Hz"
+        },
+        {
+          "type": "intensity <float>",
+          "description": "0 to 1"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "flanger output"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "delay time",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[hv.flanger~] is a mono flanger. Its right inlet takes messages that set the dry/wet mix, feedback, speed and intensity, and the argument sets the delay time."
+}

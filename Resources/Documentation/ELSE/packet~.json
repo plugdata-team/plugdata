@@ -1,0 +1,79 @@
+{
+  "title": [
+    "packet~"
+  ],
+  "description": "wave packet oscillator",
+  "origin": "ELSE",
+  "categories": [
+    "Signal Generators"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "list/signals",
+          "description": "fundamental frequency (f0) in Hz"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "center/formant frequency in Hz"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "bandwidth as a ratio of the fundamental (minimum 1)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "wave packet oscillator signal(s)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "fundamental frequency in Hz",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "center/formant frequency in Hz",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "bandwidth as a ratio of the fundamental (minimum 1)",
+      "default": "1"
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "cf <list>",
+      "description": "list of center frequencies in Hz"
+    },
+    {
+      "type": "bw <list>",
+      "description": "list of bandwidths"
+    }
+  ],
+  "body": "[packet~] is a formant oscillator where you specify the fundamental (f0) frequency, the center (or formant) frequency (both in Hz) and the bandwidth as a ratio of the fundamental. The object has support for multichannels."
+}

@@ -1,0 +1,45 @@
+{
+  "title": [
+    "file split"
+  ],
+  "description": "split a path into components",
+  "origin": "vanilla",
+  "categories": [
+    "File Management"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "symbol",
+          "description": "file or directory name to split"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "list of split components"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "bang/symbol",
+          "description": "'/' if the input ends with '/', bang otherwise"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[file split] splits a path into a list of its components. No checks are made on whether the path is valid or exists. It always outputs symbols, even if a component looks like a number: that makes them harder to [route], but keeps zero-padded numbers intact (think \"2020/01/01/0042.wav\")."
+}

@@ -1,0 +1,151 @@
+{
+  "title": [
+    "mtx.ctl"
+  ],
+  "description": "matrix control GUI",
+  "origin": "ELSE",
+  "categories": [
+    "UI",
+    "Mixing and Routing"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "sets and outputs column, row and status"
+        },
+        {
+          "type": "bang",
+          "description": "same as 'flush'"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "column, row, status"
+        },
+        {
+          "type": "export <list>",
+          "description": "all cell statuses row by row, after an 'export' message"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "-n <float, float>",
+      "description": "number of columns and rows (default 3 3)"
+    },
+    {
+      "name": "-size <float>",
+      "description": "cell size in pixels (default 20)"
+    },
+    {
+      "name": "-embed",
+      "description": "saves the cell contents with the patch"
+    },
+    {
+      "name": "-cols <float>",
+      "description": "number of columns (default 3)"
+    },
+    {
+      "name": "-rows <float>",
+      "description": "number of rows (default 3)"
+    },
+    {
+      "name": "-bgcolor <symbol>",
+      "description": "background color in hexadecimal (default #FFFFFF)"
+    },
+    {
+      "name": "-fgcolor <symbol>",
+      "description": "active cell color in hexadecimal (default #80809F)"
+    },
+    {
+      "name": "-gridcolor <symbol>",
+      "description": "grid line color in hexadecimal (default #000000)"
+    },
+    {
+      "name": "-theme",
+      "description": "uses Pd's theme colors"
+    },
+    {
+      "name": "-transparent",
+      "description": "makes the background transparent"
+    }
+  ],
+  "methods": [
+    {
+      "type": "set <float, float, float>",
+      "description": "sets column, row and status without output"
+    },
+    {
+      "type": "get <float, float>",
+      "description": "outputs the status of the cell at the given column and row"
+    },
+    {
+      "type": "clear",
+      "description": "clears active cells"
+    },
+    {
+      "type": "flush",
+      "description": "outputs the status of every cell"
+    },
+    {
+      "type": "export",
+      "description": "outputs all cell statuses as an 'export' message"
+    },
+    {
+      "type": "import <list>",
+      "description": "sets all cells from a list of statuses, row by row"
+    },
+    {
+      "type": "rows <float>",
+      "description": "sets number of rows"
+    },
+    {
+      "type": "columns <float>",
+      "description": "sets number of columns"
+    },
+    {
+      "type": "size <float>",
+      "description": "sets cell size in pixels"
+    },
+    {
+      "type": "embed <float>",
+      "description": "nonzero save internal contents with the object"
+    },
+    {
+      "type": "bgcolor <anything>",
+      "description": "sets background color as RGB list or symbol"
+    },
+    {
+      "type": "fgcolor <anything>",
+      "description": "sets active cell color as RGB list or symbol"
+    },
+    {
+      "type": "gridcolor <anything>",
+      "description": "sets grid line color as RGB list or symbol"
+    },
+    {
+      "type": "colors <symbol, symbol, symbol>",
+      "description": "sets background, grid and active cell colors as symbols"
+    },
+    {
+      "type": "theme <float>",
+      "description": "nonzero uses Pd's theme colors"
+    },
+    {
+      "type": "transparent <float>",
+      "description": "nonzero makes the background transparent"
+    }
+  ],
+  "body": "[mtx.ctl] provides a user matrix interface control. The cells in the grid can be either on or off. The output is a list with 3 floats that specify: column, row and status."
+}

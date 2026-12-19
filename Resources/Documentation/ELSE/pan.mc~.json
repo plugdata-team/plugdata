@@ -1,0 +1,105 @@
+{
+  "title": [
+    "pan.mc~"
+  ],
+  "description": "circular panning over given number of channels",
+  "origin": "ELSE",
+  "categories": [
+    "Mixing and Routing"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "signal input"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "gain parameter"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "pan position from 0 to 1"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "spread parameter, minimum 0.1"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "equal power panned output"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "number of output channels (min 2, max 4096)",
+      "default": "2"
+    },
+    {
+      "type": "float",
+      "description": "spread",
+      "default": "1"
+    },
+    {
+      "type": "float",
+      "description": "position offset from 0 to 1",
+      "default": "0"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-open",
+      "description": "set to open mode"
+    },
+    {
+      "name": "-cartesian",
+      "description": "set to cartesian mode"
+    }
+  ],
+  "methods": [
+    {
+      "type": "open <float>",
+      "description": "set to open mode"
+    },
+    {
+      "type": "cartesian <float>",
+      "description": "nonzero sets to cartesian mode"
+    },
+    {
+      "type": "offset <float>",
+      "description": "sets position offset from 0 to 1"
+    },
+    {
+      "type": "n <float>",
+      "description": "set number of output channels"
+    }
+  ],
+  "body": "[pan.mc~] pans an input signal to 'n' channels of a multichannel output, with equal power crossfading between adjacent channels according to a spread parameter. The speakers are assumed to be in a circle with equal angles between them, so the position input goes around the circle: it ranges from 0 to 1, where 1 is the same as 0."
+}

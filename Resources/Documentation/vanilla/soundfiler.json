@@ -1,0 +1,51 @@
+{
+  "title": [
+    "soundfiler"
+  ],
+  "description": "read and write tables to soundfiles",
+  "origin": "vanilla",
+  "categories": [
+    "Buffers",
+    "File Management",
+    "Arrays and Tables"
+  ],
+  "inlets": [
+    {
+      "messages": [],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "number of samples (when reading a file)"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "sample rate, header size, channels, bytes per sample, endianness"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "read <list>",
+      "description": "reads a file into one or more arrays, one per channel; optional flags: -wave, -aiff, -caf, -next, -skip <float>, -resize, -maxsize <float>, -ascii, -raw <list>"
+    },
+    {
+      "type": "write <list>",
+      "description": "writes one or more arrays to a file, one per channel; optional flags: -wave, -aiff, -caf, -next, -ascii, -big, -little, -skip <float>, -nframes <float>, -bytes <float>, -normalize, -rate <float>"
+    }
+  ],
+  "body": "The soundfiler object reads and writes floating point arrays to binary soundfiles which may contain uncompressed 2- or 3-byte integer (\"pcm\") or 4-byte floating point samples in wave, aiff, caf, next, or ascii text formats. The number of channels of the soundfile need not match the number of arrays given (extras are dropped and unsupplied channels are zeroed out).\n\nThe number of channels is limited to 64.\n\nFlags for 'read' messages:\n- -wave, -aiff, -caf, -next\n- -skip <sample frames to skip in file>\n- -resize (resizes arrays to the size of the sound file)\n- -maxsize <maximum number of samples we can resize to>\n- -raw <headersize> <channels> <bytespersample> <endianness>: ignores all header and type information, instead of letting soundfiler figure out which of the known soundfile formats the file belongs to. Endianness is \"l\" (\"little\") for Intel machines or \"b\" (\"big\") for older PPC Macintoshes. You can give \"n\" (natural) to take the byte order your machine prefers.\n- -ascii: reads a file containing ascii numbers. May be combined with -resize. Newlines in the file are ignored, and non-numeric fields are replaced by zero. If multiple arrays are specified, the first elements of each array should come first in the file, followed by all the second elements and so on (interleaved).\n\nFlags for 'write' messages:\n- -wave, -aiff, -caf, -next, -ascii\n- -big, -little (sample endianness)\n- -skip <number of sample frames to skip in array>\n- -nframes <maximum number to write>\n- -bytes <2, 3, or 4>\n- -normalize\n- -rate <sample rate>"
+}

@@ -1,0 +1,44 @@
+{
+  "title": [
+    "delread4~",
+    "vd~"
+  ],
+  "description": "read a delay line with 4-point interpolation",
+  "origin": "vanilla",
+  "categories": [
+    "Effects",
+    "Buffers"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "delay time in ms"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "delayed signal"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "delay line name",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[delread4~] implements a 4-point interpolating delay tap. The delay time in ms is set by an incoming signal, so it can vary continuously.\n\n[delread~] and [delread4~] read from a delay line allocated in a [delwrite~] object with the same name. More than one of them can read from the same [delwrite~]. If the delay time is longer than the delay line or less than zero, it is clipped to the length of the delay line. Delay names often use \"$0\" (the patch ID number) to keep them local to a patch.\n\nIn case the [delwrite~] runs later in the DSP loop than the [delread~] or [delread4~] objects, the delay is constrained below by one vector length (usually 64 samples)."
+}

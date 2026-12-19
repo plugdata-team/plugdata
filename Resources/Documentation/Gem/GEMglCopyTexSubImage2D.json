@@ -1,0 +1,149 @@
+{
+  "title": [
+    "GEMglCopyTexSubImage2D"
+  ],
+  "description": "copy a two-dimensional texture subimage",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "target texture"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "level-of-detail number"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "texel offset in the x direction within the texture array"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "texel offset in the y direction within the texture array"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "window x of the lower left corner of the region to copy"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "window y of the lower left corner of the region to copy"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "width of the texture subimage"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "height of the texture subimage"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "target texture",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "level-of-detail number",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "texel offset in the x direction within the texture array",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "texel offset in the y direction within the texture array",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "window x of the lower left corner of the region to copy",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "window y of the lower left corner of the region to copy",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "width of the texture subimage",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "height of the texture subimage",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglCopyTexSubImage2D] calls glCopyTexSubImage2D() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. GL constants are numbers here: [GLdefine] turns a name like GL_LINES into its value. See glCopyTexSubImage2D in the OpenGL reference."
+}

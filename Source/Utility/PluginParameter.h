@@ -39,7 +39,7 @@ public:
 
     int getNumSteps() const override
     {
-        auto const range = getNormalisableRange();
+        auto const range = getRange();
         if (mode == Integer) {
             return range.end - range.start + 1;
         }
@@ -50,7 +50,7 @@ public:
     void setRange(float const min, float const max)
     {
         rangeStart = min;
-        rangeEnd = max;
+        rangeEnd = std::max({ max, min + 0.000001f, std::nextafter(min, std::numeric_limits<float>::max()) });
     }
 
     void setMode(Mode const newMode, bool const notify = true)
@@ -86,9 +86,10 @@ public:
 
     void setName(SmallString const& newName)
     {
-        StackArray<char, 128> name = {};
-        std::copy_n(newName.data(), newName.length(), name.data());
-        parameterName.store(name);
+        StackArray<char, 128> name = { };
+        std::copy_n(newName.data(), std::min(newName.length(), name.size() - 1), name.data());
+        SpinLock::ScopedLockType lock(nameLock);
+        parameterName = name;
     }
 
     String getName(int const maximumStringLength) const override
@@ -103,7 +104,10 @@ public:
 
     SmallString getTitle() const
     {
-        return SmallString(parameterName.load().data());
+        nameLock.enter();
+        auto name = parameterName;
+        nameLock.exit();
+        return SmallString(name.data());
     }
 
     void setEnabled(bool const shouldBeEnabled)
@@ -113,9 +117,10 @@ public:
 
     NormalisableRange<float> const& getNormalisableRange() const override
     {
-        // Have to do this because RangedAudioParameter forces us to return a reference...
-        const_cast<PlugDataParameter*>(this)->normalisableRangeRet = NormalisableRange<float>(rangeStart, rangeEnd, rangeInterval, rangeSkew);
-        return normalisableRangeRet;
+        // RangedAudioParameter forces us to return a reference. This gets called from any thread, so the range can't be a member
+        static thread_local NormalisableRange<float> range;
+        range = getRange();
+        return range;
     }
 
     void notifyDAW()
@@ -132,7 +137,7 @@ public:
 
     void setUnscaledValueNotifyingHost(float const newValue)
     {
-        auto const range = getNormalisableRange();
+        auto const range = getRange();
         auto const oldValue = value.load();
         value = std::clamp(newValue, range.start, range.end);
         sendValueChangedMessageToListeners(getValue());
@@ -141,13 +146,13 @@ public:
 
     float getValue() const override
     {
-        auto const range = getNormalisableRange();
+        auto const range = getRange();
         return range.convertTo0to1(value);
     }
 
     void setValue(float const newValue) override
     {
-        auto const range = getNormalisableRange();
+        auto const range = getRange();
         auto const oldValue = value.load();
         value = range.convertFrom0to1(newValue);
         valueChanged = valueChanged || oldValue != value;
@@ -175,7 +180,7 @@ public:
 
     String getText(float const value, int const maximumStringLength) const override
     {
-        auto const range = getNormalisableRange();
+        auto const range = getRange();
         auto const mappedValue = range.convertFrom0to1(value);
 
         return maximumStringLength > 0 ? String(mappedValue).substring(0, maximumStringLength) : String(mappedValue, 6);
@@ -183,7 +188,7 @@ public:
 
     float getValueForText(String const& text) const override
     {
-        auto const range = getNormalisableRange();
+        auto const range = getRange();
         return range.convertTo0to1(text.getFloatValue());
     }
 
@@ -233,8 +238,8 @@ public:
             paramXml->setAttribute("id", String("param") + String(i));
 
             paramXml->setAttribute(String("name"), param->getTitle().toString());
-            paramXml->setAttribute(String("min"), param->getNormalisableRange().start);
-            paramXml->setAttribute(String("max"), param->getNormalisableRange().end);
+            paramXml->setAttribute(String("min"), param->getRange().start);
+            paramXml->setAttribute(String("max"), param->getRange().end);
             paramXml->setAttribute(String("enabled"), param->enabled);
 
             paramXml->setAttribute(String("value"), param->getValue());
@@ -302,9 +307,10 @@ public:
         }
     }
 
-    bool wasChanged() const
+    // Clears the flag before the value is read, so a value set meanwhile is sent next time instead of lost
+    bool consumeChanged()
     {
-        return valueChanged;
+        return valueChanged.exchange(false);
     }
 
     void setUnchanged()
@@ -347,10 +353,15 @@ public:
     }
 
 private:
+    NormalisableRange<float> getRange() const
+    {
+        return NormalisableRange<float>(rangeStart, rangeEnd, rangeInterval, rangeSkew);
+    }
+
     float defaultValue;
     bool loadedFromDAW = false;
 
-    AtomicValue<bool> valueChanged;
+    AtomicValue<bool, Sequential> valueChanged;
     AtomicValue<float> gestureState = 0.0f;
     AtomicValue<int> index;
     AtomicValue<float> value;
@@ -361,8 +372,9 @@ private:
     AtomicValue<float> rangeInterval = 0;
     AtomicValue<float> rangeSkew = 1;
 
-    AtomicValue<StackArray<char, 128>> parameterName;
-    NormalisableRange<float> normalisableRangeRet;
+    // Not an AtomicValue: std::atomic of this size needs libatomic on Linux
+    StackArray<char, 128> parameterName;
+    SpinLock nameLock;
 
     Mode mode;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PlugDataParameter)

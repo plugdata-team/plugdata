@@ -16,11 +16,12 @@ class KeyboardObject final : public ObjectBase
     Value sendSymbol = SynchronousValue();
     Value receiveSymbol = SynchronousValue();
     Value toggleMode = SynchronousValue();
+    Value fixedVelocity = SynchronousValue();
+    Value velocity = SynchronousValue(127);
     Value sizeProperty = SynchronousValue();
 
-    int lastKey = -1;
-    int clickedKey = -1;
-
+    UnorderedMap<int, int> lastKeys;
+    UnorderedMap<int, int> clickedKeys;
     UnorderedSet<int> heldKeys;
     UnorderedSet<int> toggledKeys;
 
@@ -28,16 +29,19 @@ class KeyboardObject final : public ObjectBase
     static constexpr uint8 blackNotes[] = { 1, 3, 6, 8, 10 };
 
 public:
-    KeyboardObject(pd::WeakReference ptr, Object* object)
+    KeyboardObject(pd::WeakReference const& ptr, Object* object)
         : ObjectBase(ptr, object)
     {
         objectParameters.addParamInt("Height", cDimensions, &sizeProperty, var(), true, 10);
-        objectParameters.addParamInt("Start octave", cGeneral, &lowC, 2, true, 0, 9);
-        objectParameters.addParamInt("Num. octaves", cGeneral, &octaves, 4, true, 1, 11);
-        objectParameters.addParamInt("Key width", cGeneral, &keyWidth, 16, true, 7);
+        objectParameters.addParamInt("Start octave", cGeneral, &lowC, 2, true, 0, 8);
+        objectParameters.addParamInt("Num. octaves", cGeneral, &octaves, 4, true, 1, 10);
+        objectParameters.addParamInt("Key width", cGeneral, &keyWidth, 17, true, 7);
         objectParameters.addParamBool("Toggle Mode", cGeneral, &toggleMode, { "Off", "On" }, 0);
+        objectParameters.addParamBool("Fixed velocity", cGeneral, &fixedVelocity, { "Off", "On" }, 0);
+        objectParameters.addParamInt("Velocity", cGeneral, &velocity, 127, true, 1, 127);
         objectParameters.addParamReceiveSymbol(&receiveSymbol);
         objectParameters.addParamSendSymbol(&sendSymbol);
+        objectParameters.enableWhen(&velocity, &fixedVelocity);
 
         startTimer(50);
     }
@@ -50,10 +54,13 @@ public:
     void update() override
     {
         if (auto obj = ptr.get<t_fake_keyboard>()) {
-            lowC.setValue(obj->x_low_c);
-            octaves.setValue(obj->x_octaves);
+            lowC.setValue(std::clamp(obj->x_low_c, 0, 8));
+            octaves.setValue(std::clamp(obj->x_octaves, 1, 10));
             keyWidth.setValue(obj->x_space);
             toggleMode.setValue(obj->x_toggle_mode);
+            fixedVelocity.setValue(obj->x_norm > 0);
+            if (obj->x_norm > 0)
+                velocity.setValue(obj->x_norm);
             sizeProperty.setValue(obj->x_height);
 
             auto sndSym = obj->x_snd_set ? String::fromUTF8(obj->x_snd_raw->s_name) : getBinbufSymbol(7);
@@ -61,7 +68,7 @@ public:
 
             sendSymbol = sndSym != "empty" ? sndSym : "";
             receiveSymbol = rcvSym != "empty" ? rcvSym : "";
-            
+
             updateMinimumSize();
 
             MessageManager::callAsync([_this = SafePointer(this)] {
@@ -75,19 +82,21 @@ public:
 
     void render(NVGcontext* nvg) override
     {
+        auto const& colours = getThemeColours();
+
         auto const b = getLocalBounds();
 
         bool const selected = object->isSelected() && !cnv->isGraph;
-        auto const outlineColour = convertColour(cnv->editor->getLookAndFeel().findColour(selected ? PlugDataColour::objectSelectedOutlineColourId : PlugDataColour::objectOutlineColourId));
+        auto const outlineColour = nvgColour(selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
 
-        auto const strokeColour = convertColour(cnv->editor->getLookAndFeel().findColour(PlugDataColour::guiObjectInternalOutlineColour));
-        auto const whiteKeyColour = nvgRGB(225, 225, 225);
-        auto const blackKeyColour = nvgRGB(90, 90, 90);
-        auto const activeKeyColour = cnv->editor->getLookAndFeel().findColour(PlugDataColour::dataColourId);
+        auto const strokeColour = nvgColour(colours.guiObjectInternalOutlineColour);
+        auto const whiteKeyColour = nanovg::nvgRGB(225, 225, 225);
+        auto const blackKeyColour = nanovg::nvgRGB(90, 90, 90);
+        auto const activeKeyColour = colours.dataColour;
 
-        nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), whiteKeyColour, outlineColour, Corners::objectCornerRadius);
+        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), whiteKeyColour, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
 
-        nvgStrokeColor(nvg, strokeColour);
+        nanovg::nvgStrokeColor(nvg, strokeColour);
 
         auto const whiteNoteWidth = getWhiteKeyWidth();
         auto const blackNoteWidth = whiteNoteWidth * 0.7f;
@@ -100,66 +109,63 @@ public:
 
         // Fill held white notes
         if (!heldKeys.empty()) {
-            nvgBeginPath(nvg);
+            nanovg::nvgBeginPath(nvg);
             for (auto& key : heldKeys) {
                 if (key < lowest || key >= highest)
                     continue;
                 auto pos = getKeyPosition(key - lowest, true);
                 if (!MidiMessage::isMidiNoteBlack(key)) {
-                    nvgRect(nvg, pos.getStart(), 1.0f, whiteNoteWidth, getHeight() - 2.0f);
+                    nanovg::nvgRect(nvg, pos.getStart(), 1.0f, whiteNoteWidth, getHeight() - 2.0f);
                 }
             }
-            nvgFillColor(nvg, convertColour(activeKeyColour));
-            nvgFill(nvg);
+            nanovg::nvgFillColor(nvg, nvgColour(activeKeyColour));
+            nanovg::nvgFill(nvg);
         }
 
         // Draw outlines for white notes
-        nvgBeginPath(nvg);
+        nanovg::nvgBeginPath(nvg);
         for (int i = 1; i < numWhiteNotes; i++) {
-            nvgMoveTo(nvg, i * whiteNoteWidth, 1.0f);
-            nvgLineTo(nvg, i * whiteNoteWidth, getHeight() - 1.0f);
+            nanovg::nvgMoveTo(nvg, i * whiteNoteWidth, 1.0f);
+            nanovg::nvgLineTo(nvg, i * whiteNoteWidth, getHeight() - 1.0f);
         }
-        nvgStroke(nvg);
+        nanovg::nvgStroke(nvg);
 
         // Fill black notes
-        nvgBeginPath(nvg);
+        nanovg::nvgBeginPath(nvg);
         for (int i = 0; i < numBlackNotes; i++) {
             auto const octave = i / 5 * 12;
             auto pos = getKeyPosition(blackNotes[i % 5] + octave, true);
-            nvgRect(nvg, pos.getStart(), 1.0f, blackNoteWidth, blackKeyHeight);
+            nanovg::nvgRect(nvg, pos.getStart(), 1.0f, blackNoteWidth, blackKeyHeight);
         }
 
-        nvgFillColor(nvg, blackKeyColour);
-        nvgFill(nvg);
+        nanovg::nvgFillColor(nvg, blackKeyColour);
+        nanovg::nvgFill(nvg);
 
         // Fill held black notes
         if (!heldKeys.empty()) {
-            nvgBeginPath(nvg);
+            nanovg::nvgBeginPath(nvg);
             for (auto& key : heldKeys) {
                 if (key < lowest || key >= highest)
                     continue;
                 auto pos = getKeyPosition(key - lowest, true);
                 if (MidiMessage::isMidiNoteBlack(key)) {
-                    nvgRect(nvg, pos.getStart(), 1.0f, blackNoteWidth, blackKeyHeight);
+                    nanovg::nvgRect(nvg, pos.getStart(), 1.0f, blackNoteWidth, blackKeyHeight);
                 }
             }
-            nvgFillColor(nvg, convertColour(activeKeyColour.darker(0.5f)));
-            nvgFill(nvg);
+            nanovg::nvgFillColor(nvg, nvgColour(activeKeyColour.darker(0.5f)));
+            nanovg::nvgFill(nvg);
         }
 
         // Draw octave numbers
         if (!cnv->locked.getValue() && !cnv->editor->isInPluginMode()) {
-            nvgFillColor(nvg, nvgRGB(90, 90, 90));
-            nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
             auto const fontSizeScaled = b.getHeight() - 2 < 60 ? 13.0f * (b.getHeight() - 2) / 60.0f : 13;
-            nvgFontSize(nvg, jmax(4.0f, fontSizeScaled));
             auto const octaveNumHeight = whiteNoteWidth * 1.2f;
             auto const scaledHeight = jmin(13.0f, b.getHeight() - 2 < 60 ? octaveNumHeight * (b.getHeight() - 2.0f) / 60.0f : octaveNumHeight);
             for (int i = 0; i < getValue<int>(octaves); i++) {
                 auto const position = i * 7 * whiteNoteWidth;
                 auto text = String(i + startOctave);
                 auto rectangle = Rectangle<int>(position, b.getHeight() - scaledHeight, whiteNoteWidth, scaledHeight);
-                nvgText(nvg, rectangle.getCentreX(), rectangle.getCentreY(), text.toRawUTF8(), nullptr);
+                Fonts::drawText(cnv->editor->getNanoLLGC(), text, rectangle.toFloat(), Fonts::getDefaultFont().withHeight(jmax(4.0f, fontSizeScaled)), Colour(90, 90, 90), Justification::centred);
             }
         }
     }
@@ -182,7 +188,7 @@ public:
             return Rectangle<int>(x, y, obj->x_space * getNumWhiteKeys(), obj->x_height);
         }
 
-        return {};
+        return { };
     }
 
     void setPdBounds(Rectangle<int> const b) override
@@ -229,22 +235,22 @@ public:
             object->updateBounds();
         } else if (value.refersToSameSourceAs(sendSymbol)) {
             auto const symbol = sendSymbol.toString();
-            if (auto obj = ptr.get<void>())
-                pd->sendDirectMessage(obj.get(), "send", { pd->generateSymbol(symbol) });
+            sendMessage("send", { pd->generateSymbol(symbol) });
         } else if (value.refersToSameSourceAs(receiveSymbol)) {
             auto const symbol = receiveSymbol.toString();
-            if (auto obj = ptr.get<void>())
-                pd->sendDirectMessage(obj.get(), "receive", { pd->generateSymbol(symbol) });
+            sendMessage("receive", { pd->generateSymbol(symbol) });
         } else if (value.refersToSameSourceAs(toggleMode)) {
             auto const toggle = getValue<int>(toggleMode);
-            if (auto obj = ptr.get<void>())
-                pd->sendDirectMessage(obj.get(), "toggle", { static_cast<float>(toggle) });
+            sendMessage("toggle", { static_cast<float>(toggle) });
+        } else if (value.refersToSameSourceAs(fixedVelocity) || value.refersToSameSourceAs(velocity)) {
+            if (auto obj = ptr.get<t_fake_keyboard>())
+                obj->x_norm = getValue<bool>(fixedVelocity) ? std::clamp(getValue<int>(velocity), 1, 127) : 0;
         }
     }
 
     void updateValue()
     {
-        StackArray<int, 256> notes;
+        StackArray<int, 256> notes = { };
         if (auto obj = ptr.get<t_fake_keyboard>()) {
             memcpy(notes.data(), obj->x_tgl_notes + 12, 244 * sizeof(int));
         }
@@ -257,7 +263,16 @@ public:
                 heldKeys.insert(i);
                 repaint();
             }
-            if (!notes[i] && heldKeys.contains(i) && clickedKey != i && !getValue<bool>(toggleMode)) {
+
+            bool keyIsPressed = false;
+            for (auto const& [_, key] : clickedKeys) {
+                if (key == i) {
+                    keyIsPressed = true;
+                    break;
+                }
+            }
+
+            if (!notes[i] && heldKeys.contains(i) && !keyIsPressed) {
                 heldKeys.erase(i);
                 repaint();
             }
@@ -274,30 +289,47 @@ public:
         repaint();
     }
 
+    static bool getNoteFromAtom(pd::Atom const& atom, int& note)
+    {
+        auto const value = atom.getFloat();
+        if (!(value > -1.0f && value < 255.0f))
+            return false;
+
+        note = static_cast<int>(value);
+        return true;
+    }
+
     void receiveNotesOn(SmallArray<pd::Atom> const& atoms, bool const isOn)
     {
         for (int at = 0; at < atoms.size(); at++) {
+            int note = 0;
+            if (!getNoteFromAtom(atoms[at], note))
+                continue;
+
             if (isOn)
-                heldKeys.insert(atoms[at].getFloat() - 12);
+                heldKeys.insert(note - 12);
             else
-                heldKeys.erase(atoms[at].getFloat() - 12);
+                heldKeys.erase(note - 12);
         }
         repaint();
     }
 
     void receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms) override
     {
-        auto elseKeyboard = ptr.get<t_fake_keyboard>();
-
         switch (symbol) {
         case hash("float"): {
-            auto const note = std::clamp<int>(atoms[0].getFloat(), 0, 128);
-            receiveNoteOn(atoms[0].getFloat(), elseKeyboard->x_tgl_notes[note]);
+            int note = 0;
+            if (atoms.empty() || !getNoteFromAtom(atoms[0], note))
+                break;
+
+            if (auto elseKeyboard = ptr.get<t_fake_keyboard>())
+                receiveNoteOn(note, elseKeyboard->x_tgl_notes[note]);
             break;
         }
         case hash("list"): {
-            if (atoms.size() == 2) {
-                receiveNoteOn(atoms[0].getFloat(), atoms[1].getFloat() > 0);
+            int note = 0;
+            if (atoms.size() == 2 && atoms[0].isFloat() && atoms[1].isFloat() && getNoteFromAtom(atoms[0], note)) {
+                receiveNoteOn(note, atoms[1].getFloat() > 0);
             }
             break;
         }
@@ -313,49 +345,29 @@ public:
             receiveNotesOn(atoms, false);
             break;
         }
-        case hash("lowc"): {
-            if (atoms.size() >= 1)
-                setParameterExcludingListener(lowC, static_cast<int>(atoms[0].getFloat()));
+        case hash("lowc"):
+        case hash("width"):
+        case hash("height"):
+        case hash("oct"):
+        case hash("8ves"):
+        case hash("send"):
+        case hash("receive"):
+        case hash("toggle"):
+        case hash("norm"): {
+            updateProperties();
+            object->updateIolets();
             repaint();
             break;
         }
-        case hash("width"): {
-            if (atoms.size() >= 1)
-                setParameterExcludingListener(keyWidth, static_cast<int>(atoms[0].getFloat()));
-            object->updateBounds();
-            break;
-        }
-        case hash("oct"): {
-            if (atoms.size() >= 1)
-                setParameterExcludingListener(lowC, std::clamp<int>(getValue<int>(lowC) + static_cast<int>(atoms[0].getFloat()), -1, 9));
-            object->updateBounds();
-            break;
-        }
-        case hash("8ves"): {
-            if (atoms.size() >= 1)
-                setParameterExcludingListener(octaves, static_cast<int>(atoms[0].getFloat()));
-            object->updateBounds();
-            break;
-        }
-        case hash("send"): {
-            if (atoms.size() >= 1)
-                setParameterExcludingListener(sendSymbol, atoms[0].toString());
-            object->updateIolets();
-            break;
-        }
-        case hash("receive"): {
-            if (atoms.size() >= 1)
-                setParameterExcludingListener(receiveSymbol, atoms[0].toString());
-            object->updateIolets();
-            break;
-        }
-        case hash("toggle"): {
-            if (atoms.size() >= 1)
-                setParameterExcludingListener(toggleMode, atoms[0].getFloat());
-        }
         case hash("flush"): {
-
-            resetToggledKeys();
+            // ELSE only flushes notes up to 127
+            for (auto const key : toggledKeys) {
+                if (key + 12 > 127)
+                    sendNoteOff(key);
+            }
+            toggledKeys.clear();
+            repaint();
+            break;
         }
         default:
             break;
@@ -483,6 +495,9 @@ public:
 
     std::pair<int, int> positionToNoteAndVelocity(Point<float> const pos) const
     {
+        auto const velocityAt = [fixed = getValue<bool>(fixedVelocity) ? getValue<int>(velocity) : 0](float const depth) {
+            return fixed > 0 ? fixed : static_cast<int>(jmax(0.0f, depth) * 127);
+        };
         auto constexpr rangeStart = 0;
         auto const rangeEnd = getValue<int>(octaves) * 12;
         auto const whiteNoteLength = getHeight();
@@ -495,7 +510,7 @@ public:
 
                     if (rangeStart <= note && note <= rangeEnd) {
                         if (getKeyPosition(note, true).contains(pos.x)) {
-                            return { note, jmax(0.0f, pos.y / blackNoteLength) * 127 };
+                            return { note, velocityAt(pos.y / blackNoteLength) };
                         }
                     }
                 }
@@ -508,7 +523,7 @@ public:
 
                 if (note >= rangeStart && note <= rangeEnd) {
                     if (getKeyPosition(note, false).contains(pos.x)) {
-                        return { note, jmax(0.0f, pos.y / static_cast<float>(whiteNoteLength)) * 127 };
+                        return { note, velocityAt(pos.y / static_cast<float>(whiteNoteLength)) };
                     }
                 }
             }
@@ -521,11 +536,13 @@ public:
     {
         if (!e.mods.isLeftButtonDown())
             return;
-        
+
+        auto touchIndex = e.source.getIndex();
+
         auto [midiNoteNumber, midiNoteVelocity] = positionToNoteAndVelocity(e.position);
         midiNoteNumber += getValue<int>(lowC) * 12;
 
-        clickedKey = midiNoteNumber;
+        clickedKeys[touchIndex] = midiNoteNumber;
 
         if (e.mods.isShiftDown()) {
             if (toggledKeys.count(midiNoteNumber)) {
@@ -541,12 +558,12 @@ public:
                 sendNoteOff(midiNoteNumber);
             } else {
                 heldKeys.insert(midiNoteNumber);
-                lastKey = midiNoteNumber;
+                lastKeys[touchIndex] = midiNoteNumber;
                 sendNoteOn(midiNoteNumber, midiNoteVelocity);
             }
         } else {
             heldKeys.insert(midiNoteNumber);
-            lastKey = midiNoteNumber;
+            lastKeys[touchIndex] = midiNoteNumber;
 
             sendNoteOn(midiNoteNumber, midiNoteVelocity);
         }
@@ -554,34 +571,27 @@ public:
         repaint();
     }
 
-    void resetToggledKeys()
-    {
-        for (auto const key : toggledKeys) {
-            sendNoteOff(key);
-        }
-        toggledKeys.clear();
-        repaint();
-    }
-
     void mouseDrag(MouseEvent const& e) override
     {
         if (!e.mods.isLeftButtonDown())
             return;
-        
+
+        auto touchIndex = e.source.getIndex();
+
         auto [midiNoteNumber, midiNoteVelocity] = positionToNoteAndVelocity(e.position);
         midiNoteNumber += getValue<int>(lowC) * 12;
 
-        clickedKey = midiNoteNumber;
+        clickedKeys[touchIndex] = midiNoteNumber;
 
         if (!getValue<bool>(toggleMode) && !e.mods.isShiftDown() && !heldKeys.count(midiNoteNumber)) {
             for (auto& note : heldKeys) {
                 sendNoteOff(note);
             }
-            if (lastKey != midiNoteNumber) {
-                heldKeys.erase(lastKey);
+            if (lastKeys[touchIndex] != midiNoteNumber) {
+                heldKeys.erase(lastKeys[touchIndex]);
             }
 
-            lastKey = midiNoteNumber;
+            lastKeys[touchIndex] = midiNoteNumber;
 
             heldKeys.insert(midiNoteNumber);
             sendNoteOn(midiNoteNumber, midiNoteVelocity);
@@ -599,12 +609,13 @@ public:
     {
         if (!e.mods.isLeftButtonDown())
             return;
-        
-        clickedKey = -1;
+
+        auto touchIndex = e.source.getIndex();
+        clickedKeys.erase(touchIndex);
 
         if (!getValue<bool>(toggleMode) && !e.mods.isShiftDown()) {
-            heldKeys.erase(lastKey);
-            sendNoteOff(lastKey);
+            heldKeys.erase(lastKeys[touchIndex]);
+            sendNoteOff(lastKeys[touchIndex]);
         }
         repaint();
     }
@@ -620,7 +631,8 @@ public:
         if (auto obj = this->ptr.get<t_fake_keyboard>()) {
             obj->x_tgl_notes[note] = 1;
             outlet_list(obj->x_out, gensym("list"), 2, at.data());
-            if (obj->x_send != gensym("") && obj->x_send->s_thing)
+            // The outlet may have deleted the keyboard
+            if (obj.get() && obj->x_send != gensym("") && obj->x_send->s_thing)
                 pd_list(obj->x_send->s_thing, gensym("list"), 2, at.data());
         }
     }
@@ -635,7 +647,7 @@ public:
         if (auto obj = this->ptr.get<t_fake_keyboard>()) {
             obj->x_tgl_notes[note] = 0;
             outlet_list(obj->x_out, gensym("list"), 2, at.data());
-            if (obj->x_send != gensym("") && obj->x_send->s_thing)
+            if (obj.get() && obj->x_send != gensym("") && obj->x_send->s_thing)
                 pd_list(obj->x_send->s_thing, gensym("list"), 2, at.data());
         }
     }

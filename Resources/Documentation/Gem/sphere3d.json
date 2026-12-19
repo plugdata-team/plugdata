@@ -1,0 +1,103 @@
+{
+  "title": [
+    "sphere3d"
+  ],
+  "description": "renders a segmented sphere3d",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "size of the sphere"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "number of segments"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "size of the sphere",
+      "default": "1"
+    },
+    {
+      "type": "float",
+      "description": "number of slices",
+      "default": "10"
+    },
+    {
+      "type": "float",
+      "description": "number of stacks",
+      "default": "same as slices"
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "draw <symbol>",
+      "description": "drawing style: default, line, fill or point"
+    },
+    {
+      "type": "width <float>",
+      "description": "line width for the line drawing styles (default 1)"
+    },
+    {
+      "type": "blend <float>",
+      "description": "nonzero turns alpha blending on"
+    },
+    {
+      "type": "set <float, float, float, float, float>",
+      "description": "move a vertex: slice, stack, x, y, z"
+    },
+    {
+      "type": "setCartesian <float, float, float, float, float>",
+      "description": "same as 'set'"
+    },
+    {
+      "type": "setSph <float, float, float, float, float>",
+      "description": "move a vertex in spherical coordinates: slice, stack, radius, azimuth, elevation"
+    },
+    {
+      "type": "setSpherical <float, float, float, float, float>",
+      "description": "same as 'setSph'"
+    },
+    {
+      "type": "print",
+      "description": "print the vertex coordinates"
+    }
+  ],
+  "body": ""
+}

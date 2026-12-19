@@ -5,28 +5,20 @@
  */
 #pragma once
 
-class SubpatchObject final : public TextBase {
+class SubpatchObject final : public TextObjectBase {
 
     pd::Patch::Ptr subpatch;
     Value isGraphChild = SynchronousValue(var(false));
 
 public:
-    SubpatchObject(pd::WeakReference obj, Object* object)
-        : TextBase(obj, object)
+    SubpatchObject(pd::WeakReference const& obj, Object* object)
+        : TextObjectBase(obj, object)
         , subpatch(new pd::Patch(obj, cnv->pd, false))
     {
         objectParameters.addParamBool("Is graph", cGeneral, &isGraphChild, { "No", "Yes" });
 
         // There is a possibility that a donecanvasdialog message is sent inbetween the initialisation in pd and the initialisation of the plugdata object, making it possible to miss this message. This especially tends to happen if the messagebox is connected to a loadbang.
-        // By running another update call asynchrounously, we can still respond to the new state
-        MessageManager::callAsync([_this = SafePointer(this)] {
-            if (_this) {
-                _this->update();
-                _this->propertyChanged(_this->isGraphChild);
-            }
-        });
-
-        setRepaintsOnMouseActivity(true);
+        checkGraphState();
     }
 
     ~SubpatchObject() override
@@ -36,17 +28,31 @@ public:
         }
     }
 
-    void render(NVGcontext* nvg) override
+    void checkGraphState()
     {
-        TextBase::render(nvg);
+        MessageManager::callAsync([_this = SafePointer(this)] {
+            if (!_this)
+                return;
+            if (auto glist = _this->ptr.get<t_canvas>()) {
+                if (glist->gl_isgraph) {
+                    auto* object = _this->object;
+                    _this->setParameterExcludingListener(_this->isGraphChild, true); // for destructor check
+                    if (_this->cnv->getLassoSelection().isSelected(object)) {
+                        if (auto* s = object->editor->getSidebarForPanel(Sidebar::InspectorPanel))
+                            s->hideParameters();
+                    }
+                    _this->cnv->setSelected(object, false);
+                    object->setType(_this->getText().toString(), _this->ptr);
+                }
+            }
+        });
     }
 
     void update() override
     {
         // Change from subpatch to graph
-        if (auto canvas = ptr.get<t_canvas>()) {
-            isGraphChild = static_cast<bool>(canvas->gl_isgraph);
-        }
+        checkGraphState();
+        TextObjectBase::update();
     }
 
     void mouseDown(MouseEvent const& e) override
@@ -63,7 +69,7 @@ public:
             openSubpatch();
             return;
         }
-        TextBase::mouseDown(e);
+        TextObjectBase::mouseDown(e);
     }
 
     pd::Patch::Ptr getPatch() override
@@ -75,23 +81,18 @@ public:
     {
         if (v.refersToSameSourceAs(sizeProperty)) {
             // forward the value change to the text object
-            TextBase::propertyChanged(v);
+            TextObjectBase::propertyChanged(v);
         } else if (v.refersToSameSourceAs(isGraphChild)) {
             int const isGraph = getValue<bool>(isGraphChild);
             if (auto glist = ptr.get<t_glist>()) {
                 canvas_setgraph(glist.get(), isGraph + 2 * glist->gl_hidetext, 0);
+                // Saved in the abstraction's own file, not with this patch
+                if (canvas_isabstraction(glist.get()) && !glist->gl_dirty) {
+                    canvas_dirty(glist.get(), 1);
+                    pd->logWarning(String::fromUTF8(glist->gl_name->s_name) + ": changed from its parent, open and save it to keep the change");
+                }
             }
-
-            if (isGraph) {
-                MessageManager::callAsync([this, _this = SafePointer(this)] {
-                    if (!_this)
-                        return;
-
-                    _this->cnv->setSelected(object, false);
-                    _this->object->editor->sidebar->hideParameters();
-                    _this->object->setType(_this->getText(), ptr);
-                });
-            }
+            checkGraphState();
         }
     }
 

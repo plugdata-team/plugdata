@@ -1,0 +1,77 @@
+{
+  "title": [
+    "vco.m~"
+  ],
+  "description": "voltage controlled oscillator module",
+  "origin": "MERDA",
+  "categories": [
+    "Signal Generators"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "freq"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "fm"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "pm"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "pwm"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "sync"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "audio out"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "fine <float>",
+      "description": "sets fine tuning in cents (-100 to 100)"
+    }
+  ],
+  "body": "[vco.m~] is a MERDA voltage controlled oscillator module with a polyphonic MIDI pitch input (60 when nothing is connected) and CV inputs for frequency modulation, phase modulation and pulse width modulation (for the square and variable saw shapes), plus a sync input that takes impulses. A detune number box shifts the pitch in Hz, a transposition knob by up to 3 octaves, and a fine tune number box by up to 100 cents."
+}
