@@ -213,7 +213,7 @@ public:
     {
         addAndMakeVisible(menuButton);
         menuButton.onClick = [this]() {
-            auto* editor = findParentComponentOfClass<PluginEditor>();
+            auto editor = SafePointer(findParentComponentOfClass<PluginEditor>());
 
             auto addItem = [editor](PopupMenu& menu, String const& text, CommandID const commandID, std::function<void()> action) {
                 PopupMenu::Item item(text);
@@ -227,18 +227,18 @@ public:
             for (auto const& opt : StringArray { "25%", "50%", "75%", "100%", "125%", "150%", "175%", "200%", "250%", "300%" }) {
                 auto scale = opt.upToFirstOccurrenceOf("%", false, false).getIntValue() / 100.0f;
                 addItem(menu, opt, opt == "100%" ? CommandIDs::ZoomNormal : 0, [editor, scale] {
-                    if (auto* cnv = editor->getCurrentCanvas())
+                    if (auto* cnv = editor ? editor->getCurrentCanvas() : nullptr)
                         cnv->viewport->magnifyCentred(scale, true);
                 });
             }
 
             menu.addSeparator();
             addItem(menu, "Zoom to fit content", CommandIDs::ZoomToFitAll, [editor] {
-                if (auto* cnv = editor->getCurrentCanvas())
+                if (auto* cnv = editor ? editor->getCurrentCanvas() : nullptr)
                     cnv->zoomToFitAll();
             });
             addItem(menu, "Jump to Origin", CommandIDs::GoToOrigin, [editor] {
-                if (auto* cnv = editor->getCurrentCanvas())
+                if (auto* cnv = editor ? editor->getCurrentCanvas() : nullptr)
                     cnv->jumpToOrigin();
             });
 

@@ -1692,23 +1692,7 @@ bool PluginEditor::perform(InvocationInfo const& info)
         }
 
         if (auto* cnv = getCurrentCanvas()) {
-            MessageManager::callAsync([this, cnv = SafePointer(cnv)]() mutable {
-                if (cnv && cnv->patch.isDirty()) {
-                    Dialogs::showAskToSaveDialog(
-                        &openedDialog, this, cnv->patch.getTitle(),
-                        [this, cnv](int const result) mutable {
-                            if (!cnv)
-                                return;
-                            if (result == 2)
-                                cnv->save([this, cnv]() mutable { tabComponent.closeTab(cnv); });
-                            else if (result == 1)
-                                tabComponent.closeTab(cnv);
-                        },
-                        0, true);
-                } else {
-                    tabComponent.closeTab(cnv);
-                }
-            });
+            tabComponent.askToCloseTab(cnv);
             return true;
         }
 
