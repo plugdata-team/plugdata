@@ -604,7 +604,6 @@ juce_add_plugin(plugdata_standalone
                              			<key>UTTypeConformsTo</key>
                              			<array>
                                 				<string>public.data</string>
-                                				<string>public.archive</string>
                              			</array>
                              			<key>UTTypeDescription</key>
                              			<string>plugdata Package</string>

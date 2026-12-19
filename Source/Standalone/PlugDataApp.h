@@ -49,7 +49,13 @@
 class PlugDataApp final : public JUCEApplication {
 
 #if JUCE_IOS
-    static inline bool hasOpenFunction = OSUtils::addOpenURLMethodToDelegate();
+    static void openURL(URL const& url)
+    {
+        if (auto const* app = dynamic_cast<PlugDataApp*>(JUCEApplication::getInstance()))
+            app->fileOpened(url);
+    }
+
+    static inline bool hasOpenFunction = OSUtils::addOpenURLMethodToDelegate(openURL);
 #endif
 
 #if JUCE_LINUX || JUCE_BSD
@@ -90,15 +96,16 @@ public:
         return nullptr;
     }
 
-    void fileOpened(File const& file) const
+    void fileOpened(URL const& url) const
     {
+        auto const file = url.getLocalFile();
         auto* window = getFrontWindow();
         if (!window || !file.existsAsFile())
             return;
 
         if (auto* editor = dynamic_cast<PluginEditor*>(window->mainComponent->getEditor())) {
             if (file.hasFileExtension("pd"))
-                editor->getTabComponent().openPatch(URL(file));
+                editor->getTabComponent().openPatch(url);
             else if (file.hasFileExtension("plugdata"))
                 editor->installPackage(file);
         }
@@ -108,7 +115,7 @@ public:
     {
         auto const directory = File::getCurrentWorkingDirectory();
         for (auto const& arg : args)
-            fileOpened(directory.getChildFile(arg.unquoted()));
+            fileOpened(URL(directory.getChildFile(arg.unquoted())));
     }
 
     void anotherInstanceStarted(String const& commandLine) override
@@ -182,7 +189,7 @@ public:
             auto toOpen = File(String(nl->nl_string).unquoted());
             if (toOpen.existsAsFile() && toOpen.hasFileExtension("pd")) {
 
-                fileOpened(toOpen);
+                fileOpened(URL(toOpen));
                 openedPatches.add(toOpen.getFullPathName());
             }
         }

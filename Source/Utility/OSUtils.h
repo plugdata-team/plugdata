@@ -108,7 +108,7 @@ struct OSUtils {
     static juce::BorderSize<int> getSafeAreaInsets();
     static bool isIPad();
     static float getScreenCornerRadius();
-    static bool addOpenURLMethodToDelegate();
+    static bool addOpenURLMethodToDelegate(void (*callback)(juce::URL const&));
     static void startAccessingSecurityScopedURL(juce::URL const& url);
     static void showiOSNativeMenu(juce::ComponentPeer* peer, juce::String const& title, SmallArray<TouchPopupMenuItem> const& items, SmallArray<SmallArray<TouchPopupMenuItem>> const& sub, juce::Point<int> screenPosition);
 #endif

@@ -438,47 +438,53 @@ void OSUtils::showiOSNativeMenu(juce::ComponentPeer* peer, juce::String const& t
         presentMenu(viewController, view, peer, nsTitle, items, sub, screenPosition * globalScale);
 }
 
-// The method implementation that will be added to JuceAppStartupDelegate
-BOOL openURLImplementation(id self, SEL _cmd, UIApplication* app, NSURL* url, NSDictionary* options)
+static IMP originalSceneWillConnect = nullptr;
+static void (*openURLCallback)(juce::URL const&) = nullptr;
+
+static void openURLContexts(NSSet<UIOpenURLContext*>* contexts)
 {
-    if (url && url.isFileURL)
+    for (UIOpenURLContext* context in contexts)
     {
-        NSString *filePath = [url path];
-        juce::String juceFilePath = juce::String::fromUTF8([filePath UTF8String]);
+        NSURL* url = context.URL;
+        if (!url.isFileURL)
+            continue;
+
         [url startAccessingSecurityScopedResource];
-        
-        if (juce::JUCEApplicationBase::getInstance())
-        {
-            juce::MessageManager::callAsync([juceFilePath]()
-            {
-                if (auto* app = juce::JUCEApplicationBase::getInstance())
-                {
-                    app->anotherInstanceStarted(juceFilePath.quoted());
-                }
-            });
-        }
-        
-        return YES;
+
+        // The bookmark lets us access the file again after a restart, when it's opened from the recents
+        juce::URL fileURL(juce::File(juce::String::fromUTF8(url.path.UTF8String)));
+        if (NSData* bookmark = [url bookmarkDataWithOptions:0 includingResourceValuesForKeys:nil relativeToURL:nil error:nil])
+            fileURL.setBookmarkData(juce::Base64::toBase64(bookmark.bytes, bookmark.length));
+
+        juce::MessageManager::callAsync([fileURL] { openURLCallback(fileURL); });
     }
-    
-    return NO;
 }
 
-// Function to add the method to the existing delegate class
-bool OSUtils::addOpenURLMethodToDelegate()
+// Called when a file is opened while the app is running
+static void sceneOpenURLContexts(id self, SEL selector, UIScene* scene, NSSet<UIOpenURLContext*>* contexts)
 {
-    Class delegateClass = objc_getClass("JuceAppStartupDelegate");
-    if (delegateClass)
-    {
-        // Add the openURL:options: method
-        SEL selector = @selector(application:openURL:options:);
-        const char* types = "B@:@@@"; // Returns BOOL, takes id, SEL, UIApplication*, NSURL*, NSDictionary*
-        
-        class_addMethod(delegateClass, selector, (IMP)openURLImplementation, types);
-        return true;
-    }
-    
-    return false;
+    openURLContexts(contexts);
+}
+
+// When opening a file launches the app, the file is only passed in here
+static void sceneWillConnect(id self, SEL selector, UIScene* scene, UISceneSession* session, UISceneConnectionOptions* options)
+{
+    reinterpret_cast<void (*)(id, SEL, UIScene*, UISceneSession*, UISceneConnectionOptions*)>(originalSceneWillConnect)(self, selector, scene, session, options);
+    openURLContexts(options.URLContexts);
+}
+
+// Adds file opening to JUCE's scene delegate, which doesn't support it
+bool OSUtils::addOpenURLMethodToDelegate(void (*callback)(juce::URL const&))
+{
+    openURLCallback = callback;
+
+    Class delegateClass = objc_getClass("JuceAppSceneDelegate");
+    Method willConnect = class_getInstanceMethod(delegateClass, @selector(scene:willConnectToSession:options:));
+    if (!willConnect)
+        return false;
+
+    originalSceneWillConnect = method_setImplementation(willConnect, (IMP)sceneWillConnect);
+    return class_addMethod(delegateClass, @selector(scene:openURLContexts:), (IMP)sceneOpenURLContexts, "v@:@@");
 }
 
 @interface NVGMetalView : UIView
