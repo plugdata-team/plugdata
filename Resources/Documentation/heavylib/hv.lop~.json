@@ -1,0 +1,45 @@
+{
+  "title": [
+    "hv.lop~"
+  ],
+  "description": "lowpass variant of [rpole~] with signal-controlled cutoff",
+  "origin": "heavylib",
+  "categories": [
+    "Filters"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "input signal"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "frequency"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "filtered signal"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[hv.lop~] is a variant of [lop~] with a signal-controlled cutoff frequency. Like [lop~], it has no effect when the cutoff is above the sample rate divided by 2 pi."
+}

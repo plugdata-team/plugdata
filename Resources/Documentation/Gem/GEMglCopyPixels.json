@@ -1,0 +1,107 @@
+{
+  "title": [
+    "GEMglCopyPixels"
+  ],
+  "description": "copy pixels in the frame buffer",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "window x of the lower left corner of the region to copy"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "window y of the lower left corner of the region to copy"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "width of the region to copy"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "height of the region to copy"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "whether color values, depth values, or stencil values are to be copied"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "window x of the lower left corner of the region to copy",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "window y of the lower left corner of the region to copy",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "width of the region to copy",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "height of the region to copy",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "whether color values, depth values, or stencil values are to be copied",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglCopyPixels] calls glCopyPixels() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glCopyPixels in the OpenGL reference."
+}

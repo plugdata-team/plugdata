@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglGenProgramsARB"
+  ],
+  "description": "generate ARB program IDs",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "list of program IDs, written into by the call"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "list",
+      "description": "list of program IDs, written into by the call",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglGenProgramsARB] calls glGenProgramsARB() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets."
+}

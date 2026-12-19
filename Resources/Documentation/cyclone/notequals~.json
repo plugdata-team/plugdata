@@ -1,0 +1,53 @@
+{
+  "title": [
+    "notequals~",
+    "cyclone/!=~"
+  ],
+  "description": "signal not-equal-to comparison - deprecated",
+  "origin": "cyclone",
+  "categories": [
+    "Signal Math",
+    "Logic"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "value is compared to right inlet's or argument"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "value used for comparison with left inlet's input"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "1 or 0"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "value for comparison with left inlet's input",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[notequals~] or [cyclone/!=~] outputs a 1 signal when the left input is not-equal to the right input or argument and a 0 when it is equal to the right input or argument. Deprecated since Pd 0.57: use vanilla's [!=~] instead."
+}

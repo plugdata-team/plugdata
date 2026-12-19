@@ -1,0 +1,59 @@
+{
+  "title": [
+    "vertex_program"
+  ],
+  "description": "loads and applies an ARB (or NV) vertex shader",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "file to load the ARB vertex program from",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "open <symbol>",
+      "description": "load the ARB vertex program from the file with the given name"
+    },
+    {
+      "type": "param <float, float, float, float, float>",
+      "description": "set a program environment parameter: index and 4 values"
+    },
+    {
+      "type": "parameter <float, float, float, float, float>",
+      "description": "same as param"
+    },
+    {
+      "type": "print",
+      "description": "print information about ARB vertex program support"
+    }
+  ],
+  "body": ""
+}

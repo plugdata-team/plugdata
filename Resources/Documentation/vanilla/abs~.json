@@ -1,0 +1,36 @@
+{
+  "title": [
+    "abs~"
+  ],
+  "description": "calculates absolute value of signal",
+  "origin": "vanilla",
+  "categories": [
+    "Signal Math"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "input for absolute value"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "absolute value"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "The abs~ object passes nonnegative values unchanged, but replaces negative ones with their (positive) inverses."
+}

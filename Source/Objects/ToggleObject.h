@@ -16,7 +16,7 @@ class ToggleObject final : public ObjectBase {
     IEMHelper iemHelper;
 
 public:
-    ToggleObject(pd::WeakReference ptr, Object* object)
+    ToggleObject(pd::WeakReference const& ptr, Object* object)
         : ObjectBase(ptr, object)
         , iemHelper(ptr, object, this)
     {
@@ -30,7 +30,7 @@ public:
     {
         constrainer->setFixedAspectRatio(1);
     }
-    
+
     ResizeDirection getAllowedResizeDirections() const override
     {
         return DiagonalOnly;
@@ -76,17 +76,19 @@ public:
 
     void render(NVGcontext* nvg) override
     {
+        auto const& colours = getThemeColours();
+
         auto const b = getLocalBounds().toFloat();
 
         auto const bgColour = ::getValue<Colour>(iemHelper.secondaryColour);
 
-        auto const backgroundColour = convertColour(bgColour);
-        auto const toggledColour = convertColour(::getValue<Colour>(iemHelper.primaryColour));
-        auto const untoggledColour = convertColour(::getValue<Colour>(iemHelper.primaryColour).interpolatedWith(::getValue<Colour>(iemHelper.secondaryColour), 0.8f));
-        auto const selectedOutlineColour = convertColour(cnv->editor->getLookAndFeel().findColour(PlugDataColour::objectSelectedOutlineColourId));
-        auto const outlineColour = convertColour(cnv->editor->getLookAndFeel().findColour(PlugDataColour::objectOutlineColourId));
+        auto const backgroundColour = nvgColour(bgColour);
+        auto const toggledColour = nvgColour(::getValue<Colour>(iemHelper.primaryColour));
+        auto const untoggledColour = nvgColour(::getValue<Colour>(iemHelper.primaryColour).interpolatedWith(::getValue<Colour>(iemHelper.secondaryColour), 0.8f));
+        auto const selectedOutlineColour = nvgColour(colours.objectSelectedOutlineColour);
+        auto const outlineColour = nvgColour(colours.objectOutlineColour);
 
-        nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), backgroundColour, object->isSelected() ? selectedOutlineColour : outlineColour, Corners::objectCornerRadius);
+        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), backgroundColour, object->isSelected() ? selectedOutlineColour : outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
 
         auto const sizeReduction = std::min(1.0f, getWidth() / 20.0f);
         float const margin = (getWidth() * 0.08f + 4.5f) * sizeReduction;
@@ -95,14 +97,14 @@ public:
         auto const max = std::max(crossBounds.getWidth(), crossBounds.getHeight());
         auto const strokeWidth = std::max(max * 0.15f, 2.0f) * sizeReduction;
 
-        nvgBeginPath(nvg);
-        nvgMoveTo(nvg, crossBounds.getX(), crossBounds.getY());
-        nvgLineTo(nvg, crossBounds.getRight(), crossBounds.getBottom());
-        nvgMoveTo(nvg, crossBounds.getRight(), crossBounds.getY());
-        nvgLineTo(nvg, crossBounds.getX(), crossBounds.getBottom());
-        nvgStrokeColor(nvg, toggleState ? toggledColour : untoggledColour);
-        nvgStrokeWidth(nvg, strokeWidth);
-        nvgStroke(nvg);
+        nanovg::nvgBeginPath(nvg);
+        nanovg::nvgMoveTo(nvg, crossBounds.getX(), crossBounds.getY());
+        nanovg::nvgLineTo(nvg, crossBounds.getRight(), crossBounds.getBottom());
+        nanovg::nvgMoveTo(nvg, crossBounds.getRight(), crossBounds.getY());
+        nanovg::nvgLineTo(nvg, crossBounds.getX(), crossBounds.getBottom());
+        nanovg::nvgStrokeColor(nvg, toggleState ? toggledColour : untoggledColour);
+        nanovg::nvgStrokeWidth(nvg, strokeWidth);
+        nanovg::nvgStroke(nvg);
     }
 
     void toggleObject(Point<int> position) override
@@ -171,14 +173,14 @@ public:
         case hash("float"):
         case hash("list"):
         case hash("set"): {
-            if (atoms.size() >= 1) {
+            if (atoms.size() >= 1 && atoms[0].isFloat()) {
                 value = atoms[0].getFloat();
                 setToggleStateFromFloat(value);
             }
             break;
         }
         case hash("nonzero"): {
-            if (atoms.size() >= 1)
+            if (atoms.size() >= 1 && atoms[0].isFloat() && atoms[0].getFloat() != 0.0f)
                 setParameterExcludingListener(nonZero, atoms[0].getFloat());
             break;
         }
@@ -214,7 +216,11 @@ public:
         } else if (value.refersToSameSourceAs(nonZero)) {
             float const val = nonZero.getValue();
             if (auto toggle = ptr.get<t_toggle>()) {
-                toggle->x_nonzero = val;
+                toggle->x_nonzero = val != 0.0f ? val : 1.0f;
+                if (toggle->x_on != 0.0f)
+                    toggle->x_on = toggle->x_nonzero;
+                this->value = toggle->x_on;
+                setParameterExcludingListener(nonZero, toggle->x_nonzero);
             }
         } else {
             iemHelper.valueChanged(value);

@@ -1,0 +1,65 @@
+{
+  "title": [
+    "GEMglPolygonOffset"
+  ],
+  "description": "set the scale and units used to calculate depth values",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "scale factor for a variable depth offset per polygon"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "constant depth offset, in implementation-specific units"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "scale factor for a variable depth offset per polygon",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "constant depth offset, in implementation-specific units",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglPolygonOffset] calls glPolygonOffset() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glPolygonOffset in the OpenGL reference."
+}

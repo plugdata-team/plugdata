@@ -1,0 +1,88 @@
+{
+  "title": [
+    "GEMglProgramStringARB"
+  ],
+  "description": "load the source of an ARB program",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "GL_VERTEX_PROGRAM_ARB or GL_FRAGMENT_PROGRAM_ARB"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "format of the string, GL_PROGRAM_FORMAT_ASCII_ARB"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "length of the string"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "symbol",
+          "description": "program source"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "GL_VERTEX_PROGRAM_ARB or GL_FRAGMENT_PROGRAM_ARB",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "format of the string, GL_PROGRAM_FORMAT_ASCII_ARB",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "length of the string",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglProgramStringARB] calls glProgramStringARB() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. GL constants are numbers here: [GLdefine] turns a name like GL_LINES into its value."
+}

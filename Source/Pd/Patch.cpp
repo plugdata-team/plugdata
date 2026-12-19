@@ -33,10 +33,14 @@ Patch::Patch(pd::WeakReference patchPtr, Instance* parentInstance, bool const ow
     , canPatchRedo(false)
     , isPatchDirty(false)
     , currentFile(std::move(patchFile))
-    , ptr(patchPtr)
+    , ptr(std::move(patchPtr))
 {
     jassert(parentInstance);
     updateTitle();
+
+    // Otherwise object implementations only get created once an editor shows the patch
+    if (ownsPatch)
+        instance->updateObjectImplementations();
 }
 
 Patch::~Patch()
@@ -55,9 +59,10 @@ Patch::~Patch()
 Rectangle<int> Patch::getGraphBounds() const
 {
     if (auto cnv = ptr.get<t_canvas>()) {
+        ScopedCurrentCanvas scopedCurrent(cnv.get());
         if (cnv->gl_isgraph) {
-            cnv->gl_pixwidth = std::max(15, cnv->gl_pixwidth);
-            cnv->gl_pixheight = std::max(15, cnv->gl_pixheight);
+            cnv->gl_pixwidth = std::max(10, cnv->gl_pixwidth);
+            cnv->gl_pixheight = std::max(10, cnv->gl_pixheight);
             return { cnv->gl_xmargin, cnv->gl_ymargin, cnv->gl_pixwidth, cnv->gl_pixheight };
         }
     }
@@ -92,8 +97,19 @@ bool Patch::canRedo() const
 void Patch::savePatch(URL const& locationURL)
 {
     auto location = locationURL.getLocalFile();
+    auto url = locationURL;
+
+#if !JUCE_IOS
+    // The save dialog doesn't always add the extension for us (on Linux, or with JUCE's own file browser)
+    // Remember the file that actually gets written, otherwise the next save can't find it and asks for a location again
+    if (!location.hasFileExtension("pd")) {
+        location = location.getSiblingFile(location.getFileName() + ".pd");
+        url = URL(location);
+    }
+#endif
+
     String const fullPathname = location.getParentDirectory().getFullPathName();
-    String const filename = location.withFileExtension("pd").getFileName();
+    String const filename = location.getFileName();
 
     auto* dir = instance->generateSymbol(fullPathname.replace("\\", "/"));
     auto* file = instance->generateSymbol(filename);
@@ -104,23 +120,34 @@ void Patch::savePatch(URL const& locationURL)
         canvas_dirty(patch.get(), 0);
 
 #if JUCE_IOS
-        auto patchText = getCanvasContent();
-        auto outputStream = locationURL.createOutputStream();
-
         // on iOS, saving with pd's normal method doesn't work
         // we need to use an outputstream on a URL
-        outputStream->write(patchText.toRawUTF8(), patchText.getNumBytesAsUTF8());
-        outputStream->flush();
+        auto const patchText = getCanvasContent();
+        auto const outputStream = locationURL.createOutputStream();
+        auto* fileStream = dynamic_cast<FileOutputStream*>(outputStream.get());
 
-        instance->logMessage("saved to: " + location.getFullPathName());
+        // The stream opens an existing file for appending
+        bool saved = fileStream && fileStream->openedOk() && fileStream->setPosition(0) && fileStream->truncate().wasOk()
+            && fileStream->write(patchText.toRawUTF8(), patchText.getNumBytesAsUTF8());
+        if (saved) {
+            fileStream->flush();
+            saved = fileStream->getStatus().wasOk();
+        }
+
+        if (saved) {
+            instance->logMessage("saved to: " + location.getFullPathName());
+        } else {
+            canvas_dirty(patch.get(), 1);
+            instance->logError("Couldn't save patch to: " + location.getFullPathName());
+        }
         canvas_rename(patch.get(), file, dir);
 #else
         pd::Interface::saveToFile(patch.get(), file, dir);
 #endif
 
         currentFile = location;
-        currentURL = locationURL;
-        instance->reloadAbstractions(location, patch.get());
+        currentURL = url;
+        instance->reloadAbstractions(location, ptr);
     }
 }
 
@@ -164,6 +191,7 @@ void Patch::savePatch()
     auto* file = instance->generateSymbol(filename);
 
     if (auto patch = ptr.get<t_glist>()) {
+
         setTitle(filename);
         untitledPatchNum = 0;
         canvas_dirty(patch.get(), 0);
@@ -173,26 +201,23 @@ void Patch::savePatch()
 
     MessageManager::callAsync([instance = juce::WeakReference(this->instance), file = this->currentFile, ptr = this->ptr] {
         if (instance) {
-            if (auto patch = ptr.get<t_glist>()) {
-                instance->reloadAbstractions(file, patch.get());
+            if (ptr.isValid()) {
+                instance->reloadAbstractions(file, ptr);
             }
         }
     });
 }
 
-void Patch::setCurrent()
-{
-    if (auto patch = ptr.get<t_glist>()) {
-        // Ugly fix: plugdata needs gl_havewindow to always be true!
-        patch->gl_havewindow = true;
-        canvas_create_editor(patch.get());
-    }
-}
-
 void Patch::setVisible(bool const shouldVis)
 {
     if (auto patch = ptr.get<t_glist>()) {
-        patch->gl_mapped = shouldVis;
+        if (shouldVis != patch->gl_havewindow) {
+            t_atom vis { A_FLOAT, { .w_float = static_cast<float>(shouldVis) } };
+            pd_typedmess(patch.cast<t_pd>(), instance->generateSymbol("vis"), 1, &vis);
+            if (shouldVis) {
+                pd_typedmess(patch.cast<t_pd>(), instance->generateSymbol("map"), 1, &vis);
+            }
+        }
     }
 }
 
@@ -207,7 +232,7 @@ Connections Patch::getConnections() const
         linetraverser_start(&t, patch.get());
 
         while ((oc = linetraverser_next_nosize(&t))) {
-            connections.emplace_back(oc, t.tr_inno, t.tr_ob2, t.tr_outno, t.tr_ob);
+            connections.emplace_back(WeakReference(oc, instance), t.tr_inno, t.tr_ob2, t.tr_outno, t.tr_ob);
         }
     }
 
@@ -216,12 +241,10 @@ Connections Patch::getConnections() const
 
 HeapArray<pd::WeakReference> Patch::getObjects()
 {
-    setCurrent();
-
     HeapArray<pd::WeakReference> objects;
     if (auto patch = ptr.get<t_glist>()) {
         for (t_gobj* y = patch->gl_list; y; y = y->g_next) {
-            objects.add(pd::WeakReference(y, instance));
+            objects.emplace_back(y, instance);
         }
     }
 
@@ -235,6 +258,13 @@ t_gobj* Patch::createObject(int const x, int const y, String const& name)
     tokens.addTokens(name.replace("\\ ", "__%SPACE%__"), true); // Prevent "/ " from being tokenised
 
     ObjectThemeManager::get()->formatObject(tokens);
+
+    // Make sure empty arguments don't get removed, causing argument order to shift
+    if (tokens.contains("\\")) {
+        auto const protectedText = tokens.joinIntoString(" ").replace("\\ ", "__%SPACE%__");
+        tokens.clear();
+        tokens.addTokens(protectedText, true);
+    }
 
     if (tokens[0] == "garray") {
         if (auto patch = ptr.get<t_glist>()) {
@@ -305,7 +335,6 @@ t_gobj* Patch::createObject(int const x, int const y, String const& name)
     }
 
     if (auto patch = ptr.get<t_glist>()) {
-        setCurrent();
         return pd::Interface::createObject(patch.get(), typesymbol, argc, argv.data());
     }
 
@@ -317,12 +346,21 @@ t_gobj* Patch::renameObject(t_object* obj, String const& name)
     StringArray tokens;
     tokens.addTokens(name, false);
 
+    // These names make another kind of box, which Pd can't do by retyping an object
+    if (StringArray { "msg", "comment", "floatbox", "symbolbox", "listbox", "garray", "graph" }.contains(tokens[0])) {
+        int const x = obj->te_xpix, y = obj->te_ypix;
+        startUndoSequence("Retype");
+        removeObjects({ &obj->te_g });
+        finishRemove();
+        auto* newObject = createObject(x, y, name);
+        endUndoSequence("Retype");
+        return newObject;
+    }
+
     ObjectThemeManager::get()->formatObject(tokens);
     String const newName = tokens.joinIntoString(" ");
 
     if (auto patch = ptr.get<t_glist>()) {
-        setCurrent();
-
         pd::Interface::renameObject(patch.get(), &obj->te_g, newName.toRawUTF8(), newName.getNumBytesAsUTF8());
         return pd::Interface::getNewest(patch.get());
     }
@@ -446,7 +484,6 @@ void Patch::paste(Point<int> const position)
 void Patch::duplicate(SmallArray<t_gobj*> const& objects, t_outconnect const* connection)
 {
     if (auto patch = ptr.get<t_glist>()) {
-        setCurrent();
         pd::Interface::duplicateSelection(patch.get(), objects, connection);
     }
 }
@@ -480,16 +517,15 @@ bool Patch::canConnect(t_object* src, int const nout, t_object* sink, int const 
 void Patch::createConnection(t_object* src, int const nout, t_object* sink, int const nin)
 {
     if (auto patch = ptr.get<t_glist>()) {
-        setCurrent();
         pd::Interface::createConnection(patch.get(), src, nout, sink, nin);
     }
 }
 
-t_outconnect* Patch::createAndReturnConnection(t_object* src, int const nout, t_object* sink, int const nin)
+WeakReference Patch::createAndReturnConnection(t_object* src, int const nout, t_object* sink, int const nin)
 {
     if (auto patch = ptr.get<t_glist>()) {
-        setCurrent();
-        return pd::Interface::createConnection(patch.get(), src, nout, sink, nin);
+        if (auto* oc = pd::Interface::createConnection(patch.get(), src, nout, sink, nin))
+            return WeakReference(oc, instance);
     }
 
     return nullptr;
@@ -498,25 +534,20 @@ t_outconnect* Patch::createAndReturnConnection(t_object* src, int const nout, t_
 void Patch::removeConnection(t_object* src, int const nout, t_object* sink, int const nin, t_symbol* connectionPath)
 {
     if (auto patch = ptr.get<t_glist>()) {
-        setCurrent();
         pd::Interface::removeConnection(patch.get(), src, nout, sink, nin, connectionPath);
     }
 }
 
-t_outconnect* Patch::setConnctionPath(t_object* src, int const nout, t_object* sink, int const nin, t_symbol* oldConnectionPath, t_symbol* newConnectionPath)
+void Patch::setConnctionPath(t_outconnect* oc, t_object* src, int const nout, t_object* sink, int const nin, t_symbol* newConnectionPath)
 {
     if (auto patch = ptr.get<t_glist>()) {
-        setCurrent();
-        return pd::Interface::setConnectionPath(patch.get(), src, nout, sink, nin, oldConnectionPath, newConnectionPath);
+        pd::Interface::setConnectionPath(patch.get(), oc, src, nout, sink, nin, newConnectionPath);
     }
-
-    return nullptr;
 }
 
 void Patch::moveObjects(SmallArray<t_gobj*> const& objects, int const dx, int const dy)
 {
     if (auto patch = ptr.get<t_glist>()) {
-        setCurrent();
         pd::Interface::moveObjects(patch.get(), dx, dy, objects);
     }
 }
@@ -533,7 +564,6 @@ void Patch::moveObjectTo(t_gobj* object, int const x, int const y)
 void Patch::finishRemove()
 {
     if (auto patch = ptr.get<t_glist>()) {
-        setCurrent();
         pd::Interface::finishRemove(patch.get());
     }
 }
@@ -541,7 +571,6 @@ void Patch::finishRemove()
 void Patch::removeObjects(SmallArray<t_gobj*> const& objects)
 {
     if (auto patch = ptr.get<t_glist>()) {
-        setCurrent();
         pd::Interface::removeObjects(patch.get(), objects);
     }
 }
@@ -563,7 +592,6 @@ void Patch::endUndoSequence(String const& name)
 void Patch::undo()
 {
     if (auto patch = ptr.get<t_glist>()) {
-        setCurrent();
         auto const x = patch.get();
         glist_noselect(x);
 
@@ -574,7 +602,6 @@ void Patch::undo()
 void Patch::redo()
 {
     if (auto patch = ptr.get<t_glist>()) {
-        setCurrent();
         auto const x = patch.get();
         glist_noselect(x);
 
@@ -638,7 +665,6 @@ void Patch::setTitle(String const& newTitle)
     SETSYMBOL(&args[1], pathSym);
 
     if (auto patch = ptr.get<t_glist>()) {
-        setCurrent();
         pd_typedmess(patch.cast<t_pd>(), instance->generateSymbol("rename"), 2, args.data());
     }
 
@@ -692,20 +718,14 @@ void Patch::setCurrentFile(URL const& newURL)
 
 String Patch::getCanvasContent() const
 {
-    char* buf;
-    int bufsize;
-
+    t_binbuf* binbuf;
     if (auto patch = ptr.get<t_canvas>()) {
-        pd::Interface::getCanvasContent(patch.get(), &buf, &bufsize);
+        binbuf = pd::Interface::getCanvasBinbuf(patch.get());
     } else {
-        return {};
+        return { };
     }
 
-    auto content = String::fromUTF8(buf, static_cast<size_t>(bufsize));
-
-    freebytes(buf, static_cast<size_t>(bufsize) * sizeof(char));
-
-    return content;
+    return pd::Interface::getBinbufText(binbuf);
 }
 
 void Patch::reloadPatch(File const& changedPatch, t_glist* except)

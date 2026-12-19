@@ -8,12 +8,12 @@
 class ReversibleSlider final : public Slider
     , public NVGComponent {
 
-    bool isInverted = false;
-    bool isVertical = false;
-    bool shiftIsDown = false;
-
-    bool isZeroRange = false;
+    bool isInverted : 1 = false;
+    bool isVertical : 1 = false;
+    bool shiftIsDown : 1 = false;
+    bool isZeroRange : 1 = false;
     float zeroRangeValue = 0.0f;
+    NVGcolor trackColour;
 
 public:
     ReversibleSlider()
@@ -111,7 +111,7 @@ public:
     {
         if (!e.mods.isLeftButtonDown())
             return;
-        
+
         auto const snaps = getSliderSnapsToMousePosition();
         if (snaps && shiftIsDown)
             setSliderSnapsToMousePosition(false); // We disable this temporarily, otherwise it breaks high accuracy mode
@@ -124,7 +124,7 @@ public:
     {
         if (!e.mods.isLeftButtonDown())
             return;
-        
+
         setMouseDragSensitivity(std::max<int>(1, isVertical ? getHeight() : getWidth()));
         Slider::mouseUp(e);
         shiftIsDown = false;
@@ -149,12 +149,17 @@ public:
         return Slider::valueToProportionOfLength(value);
     }
 
+    void setTrackColour(Colour const& c)
+    {
+        trackColour = nvgColour(c);
+    }
+
     void render(NVGcontext* nvg) override
     {
         auto const b = getLocalBounds().toFloat().reduced(1.0f);
 
         constexpr auto thumbSize = 4.0f;
-        auto const cornerSize = Corners::objectCornerRadius / 2.0f;
+        auto const cornerSize = getPlugDataLook(*this).getObjectCornerRadius() / 2.0f;
 
         Rectangle<float> bounds;
         if (isHorizontal()) {
@@ -164,15 +169,15 @@ public:
             auto const sliderPos = jmap<float>(valueToProportionOfLength(getValue()), 1.0f, 0.0f, b.getY(), b.getHeight() - thumbSize);
             bounds = Rectangle<float>(b.getWidth(), thumbSize).translated(b.getX(), sliderPos);
         }
-        nvgFillColor(nvg, convertColour(getLookAndFeel().findColour(Slider::trackColourId)));
-        nvgFillRoundedRect(nvg, bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), cornerSize);
+        nanovg::nvgFillColor(nvg, trackColour);
+        nanovg::nvgFillRoundedRect(nvg, bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), cornerSize);
     }
-        
+
     std::unique_ptr<AccessibilityHandler> createAccessibilityHandler() override { return nullptr; };
 };
 
 class SliderObject final : public ObjectBase {
-    bool isVertical;
+    bool isVertical = false;
     Value isLogarithmic = SynchronousValue(var(false));
 
     ReversibleSlider slider;
@@ -184,14 +189,21 @@ class SliderObject final : public ObjectBase {
     Value steadyOnClick = SynchronousValue(false);
     Value sizeProperty = SynchronousValue();
 
+    NVGcolor backgroundColour;
+
     float value = 0.0f;
 
 public:
-    SliderObject(pd::WeakReference obj, Object* object)
+    SliderObject(pd::WeakReference const& obj, Object* object)
         : ObjectBase(obj, object)
         , iemHelper(obj, object, this)
     {
         addAndMakeVisible(slider);
+
+        iemHelper.iemColourChangedCallback = [this] {
+            backgroundColour = nvgColour(::getValue<Colour>(iemHelper.secondaryColour));
+            slider.setTrackColour(::getValue<Colour>(iemHelper.primaryColour));
+        };
 
         slider.onDragStart = [this] {
             startEdition();
@@ -212,7 +224,7 @@ public:
         objectParameters.addParamFloat("Minimum", cGeneral, &min, 0.0f);
         objectParameters.addParamFloat("Maximum", cGeneral, &max, 127.0f);
         objectParameters.addParamBool("Logarithmic", cGeneral, &isLogarithmic, { "Off", "On" }, 0);
-        objectParameters.addParamBool("Steady", cGeneral, &steadyOnClick, { "Jump on click", "Steady on click" }, 1);
+        objectParameters.addParamBool("Steady on click", cGeneral, &steadyOnClick, { "No", "Yes" }, 1);
         iemHelper.addIemParameters(objectParameters);
     }
 
@@ -255,8 +267,9 @@ public:
 
         iemHelper.update();
 
-        getLookAndFeel().setColour(Slider::backgroundColourId, Colour::fromString(iemHelper.secondaryColour.toString()));
-        getLookAndFeel().setColour(Slider::trackColourId, Colour::fromString(iemHelper.primaryColour.toString()));
+        backgroundColour = nvgColour(::getValue<Colour>(iemHelper.secondaryColour));
+        slider.setTrackColour(::getValue<Colour>(iemHelper.primaryColour));
+        repaint();
     }
 
     bool hideInlet() override
@@ -315,31 +328,21 @@ public:
         case hash("float"):
         case hash("list"):
         case hash("set"): {
-            value = atoms[0].getFloat();
-            slider.setCurrentValue(value);
-            break;
-        }
-        case hash("lin"): {
-            setParameterExcludingListener(isLogarithmic, false);
-            updateRange();
-            break;
-        }
-        case hash("log"): {
-            setParameterExcludingListener(isLogarithmic, true);
-            updateRange();
-            break;
-        }
-        case hash("range"): {
-            if (atoms.size() >= 2) {
-                slider.setRangeFlipped(atoms[0].getFloat() > atoms[1].getFloat());
-                setParameterExcludingListener(min, atoms[0].getFloat());
-                setParameterExcludingListener(max, atoms[1].getFloat());
-                updateRange();
+            if (atoms.size() >= 1 && atoms[0].isFloat()) {
+                auto const newValue = atoms[0].getFloat();
+                value = std::isfinite(newValue) ? newValue : 0.0f;
+                slider.setCurrentValue(value);
             }
             break;
         }
+        case hash("lin"):
+        case hash("log"):
+        case hash("range"): {
+            updateProperties();
+            break;
+        }
         case hash("steady"): {
-            if (atoms.size() >= 1) {
+            if (atoms.size() >= 1 && atoms[0].isFloat()) {
                 bool const steady = atoms[0].getFloat();
                 setParameterExcludingListener(steadyOnClick, steady);
                 slider.setSliderSnapsToMousePosition(!steady);
@@ -347,8 +350,9 @@ public:
             break;
         }
         case hash("orientation"): {
-            if (atoms.size() >= 1) {
-                isVertical = static_cast<bool>(atoms[0].getFloat());
+            if (atoms.size() >= 1 && atoms[0].isFloat()) {
+                if (auto obj = ptr.get<t_slider>())
+                    isVertical = obj->x_orientation;
                 slider.setOrientation(isVertical);
                 updateAspectRatio();
                 object->updateBounds();
@@ -357,8 +361,6 @@ public:
         }
         case hash("color"): {
             iemHelper.receiveObjectMessage(symbol, atoms);
-            getLookAndFeel().setColour(Slider::backgroundColourId, Colour::fromString(iemHelper.secondaryColour.toString()));
-            getLookAndFeel().setColour(Slider::trackColourId, Colour::fromString(iemHelper.primaryColour.toString()));
             object->repaint();
             break;
         }
@@ -371,13 +373,13 @@ public:
 
     void render(NVGcontext* nvg) override
     {
+        auto const& colours = getThemeColours();
+
         auto const b = getLocalBounds().toFloat();
         bool const selected = object->isSelected() && !cnv->isGraph;
-        auto const outlineColour = cnv->editor->getLookAndFeel().findColour(selected ? PlugDataColour::objectSelectedOutlineColourId : objectOutlineColourId);
+        auto const outlineColour = nvgColour(selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
 
-        auto const bgColour = getLookAndFeel().findColour(Slider::backgroundColourId);
-
-        nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), convertColour(bgColour), convertColour(outlineColour), Corners::objectCornerRadius);
+        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), backgroundColour, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
 
         slider.render(nvg);
     }
@@ -500,6 +502,7 @@ public:
             }
 
             object->updateBounds();
+            updateSizeProperty();
         } else if (value.refersToSameSourceAs(min)) {
             setMinimum(::getValue<float>(min));
             updateRange();

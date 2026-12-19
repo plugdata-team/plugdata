@@ -1,0 +1,57 @@
+{
+  "title": [
+    "selector~"
+  ],
+  "description": "select messages from an inlet",
+  "origin": "cyclone",
+  "categories": [
+    "Mixing and Routing",
+    "Data Management"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "sets which inlet is selected"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "signals to select from"
+        }
+      ],
+      "repeat": true
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "message from the selected inlet"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "set the 'n' number of channels (2-512)",
+      "default": "2"
+    },
+    {
+      "type": "float",
+      "description": "inlet initially selected",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[selector~] outputs the signal of one of its inputs, chosen by the left inlet. 0 selects no input and outputs silence."
+}

@@ -1,0 +1,73 @@
+{
+  "title": [
+    "spectrograph~"
+  ],
+  "description": "specrtal graph",
+  "origin": "ELSE",
+  "categories": [
+    "UI",
+    "Analysis"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "incoming signal to graph"
+        },
+        {
+          "type": "bang",
+          "description": "graphs when rate is 0"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "-size <float>",
+      "description": "FFT size (min 128) (default 1024)"
+    },
+    {
+      "name": "-db <float>",
+      "description": "nonzero sets to dB amp scale (default linear)"
+    },
+    {
+      "name": "-log <float>",
+      "description": "nonzero sets to log frequency scale (default linear)"
+    },
+    {
+      "name": "-dim <float, float>",
+      "description": "set horizontal/vertical dimensions (default 300 140)"
+    },
+    {
+      "name": "-rate <float>",
+      "description": "sets graph rate in ms (default 100)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "size <float>",
+      "description": "sets FFT size"
+    },
+    {
+      "type": "db <float>",
+      "description": "nonzero sets to dB amp scale"
+    },
+    {
+      "type": "log <float>",
+      "description": "nonzero sets to log frequency scale"
+    },
+    {
+      "type": "dim <float, float>",
+      "description": "set horizontal/vertical dimensions"
+    },
+    {
+      "type": "rate <float>",
+      "description": "sets graph rate in ms"
+    }
+  ],
+  "body": "[spectrograph~] is an abstraction for visualizing FFT amplitudes from 0 Hz to Nyquist. It uses a Hann table for the analysis."
+}

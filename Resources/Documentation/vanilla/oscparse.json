@@ -1,0 +1,50 @@
+{
+  "title": [
+    "oscparse"
+  ],
+  "description": "OSC messages to and from Pd lists",
+  "origin": "vanilla",
+  "categories": [
+    "Networking"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "OSC packet to convert to Pd list messages"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "Pd list messages from OSC packets"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "split point for address and message"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "-n",
+      "description": "interpret floats in addresses as floats"
+    }
+  ],
+  "methods": [],
+  "body": "[oscparse] takes lists of numbers, interpreting them as the bytes of an OSC (Open Sound Control) message, and outputs a list with first the symbols making up the OSC address, then the numbers and symbols in the message.\n\nThere's no way to tell floats from integers, nor to see blobs unambiguously. If it receives a bundle, it parses all the messages in it in the order they appear, and ignores the bundle's time tag."
+}

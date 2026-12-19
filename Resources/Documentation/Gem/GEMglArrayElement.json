@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglArrayElement"
+  ],
+  "description": "render a vertex using the specified vertex array element",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "index into the enabled vertex data arrays"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "index into the enabled vertex data arrays",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglArrayElement] calls glArrayElement() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glArrayElement in the OpenGL reference."
+}

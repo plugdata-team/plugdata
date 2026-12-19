@@ -6,6 +6,9 @@
 
 #pragma once
 
+#include <regex>
+#include "Utility/OSUtils.h"
+
 struct Spinner final : public Component
     , public Timer {
 
@@ -28,7 +31,7 @@ struct Spinner final : public Component
 
     void paint(Graphics& g) override
     {
-        getLookAndFeel().drawSpinningWaitAnimation(g, findColour(PlugDataColour::panelTextColourId), 3, 3, getWidth() - 6, getHeight() - 6);
+        getLookAndFeel().drawSpinningWaitAnimation(g, getThemeColours(*this).panelTextColour, 3, 3, getWidth() - 6, getHeight() - 6);
     }
 };
 
@@ -68,7 +71,7 @@ struct PackageSorter {
 
     static int compareElements(ValueTree const& first, ValueTree const& second)
     {
-        return first.getType().toString().compare(second.getType().toString());
+        return first.getProperty("Name").toString().compare(second.getProperty("Name").toString());
     }
 };
 
@@ -96,7 +99,13 @@ public:
                     .withConnectionTimeoutMs(10000)
                     .withStatusCode(&statusCode));
 
-            if (instream != nullptr && statusCode == 200) {
+            bool downloadOk = instream != nullptr && statusCode == 200;
+#if ENABLE_TESTING
+            // Local file:// archives used by the test suite don't report an
+            // HTTP status, so accept any readable stream while testing
+            downloadOk = instream != nullptr;
+#endif
+            if (downloadOk) {
                 startThread();
             } else {
                 finish(Result::fail("Failed to start download"));
@@ -155,6 +164,11 @@ public:
                 return;
             }
 
+            // juce::ZipFile::uncompressTo() does not restore the file permissions stored
+            // in the archive, which leaves helper executables inside a package (for
+            // example vstplugin~'s "host" plugin scanner) without their executable bit
+            OSUtils::restoreExecutablePermissionsFromZip(zip, filesystem);
+
             // Tell deken about the newly installed package
             manager.addPackageToRegister(packageInfo, extractedPath);
 
@@ -191,14 +205,21 @@ public:
             filesystem.createDirectory();
         }
 
-        if (pkgInfo.existsAsFile()) {
-            auto const newTree = ValueTree::fromXml(pkgInfo.loadFileAsString());
-            if (newTree.isValid() && newTree.getType() == Identifier("pkg_info")) {
-                packageState = newTree;
-            }
+        if (auto const savedState = loadPackageInfo(pkgInfo); savedState.isValid()) {
+            packageState = savedState;
         }
 
         packageState.addListener(this);
+    }
+
+    // Older versions used each package's name as its XML tag. Names like "freeverb~" aren't valid XML, so
+    // those registries failed to load. Rewrite such tags to <package Name="..."> before parsing.
+    static ValueTree loadPackageInfo(File const& file)
+    {
+        static const std::regex oldEntryTag(R"(<(?![?!/]|(?:pkg_info|package)[\s/>])([^\s/>]+))");
+        auto const xml = std::regex_replace(file.loadFileAsString().toStdString(), oldEntryTag, "<package Name=\"$1\"");
+        auto const state = ValueTree::fromXml(String::fromUTF8(xml.c_str()));
+        return state.hasType("pkg_info") ? state : ValueTree();
     }
 
     ~PackageManager() override
@@ -228,24 +249,37 @@ public:
 
     PackageList getAvailablePackages()
     {
-
-        // plugdata's deken servers, hosted on GitHub
-        // This will pre-parse the deken repo information to a faster and smaller format
-        // This saves a lot of work that plugdata would have to do on startup!
-
-        auto const triplet = os + "-" + machine + "-" + floatsize;
-        auto const repoForArchitecture = "https://raw.githubusercontent.com/plugdata-team/plugdata-deken/main/bin/" + triplet + ".bin";
-
-        webstream = std::make_unique<WebInputStream>(URL(repoForArchitecture), false);
-        webstream->connect(nullptr);
-
-        if (webstream->isError()) {
-            sendActionMessage("Failed to connect to server");
-            return {};
-        }
-
         MemoryBlock block;
-        webstream->readIntoMemoryBlock(block);
+
+#if ENABLE_TESTING
+        // The test suite injects a serialised package tree (or forces a failure)
+        // here, so no network request is made during testing
+        if (mockShouldFail) {
+            sendActionMessage("Failed to connect to server");
+            return { };
+        }
+        if (mockPackageData.getSize() > 0) {
+            block = mockPackageData;
+        } else
+#endif
+        {
+            // plugdata's deken servers, hosted on GitHub
+            // This will pre-parse the deken repo information to a faster and smaller format
+            // This saves a lot of work that plugdata would have to do on startup!
+
+            auto const triplet = os + "-" + machine + "-" + floatsize;
+            auto const repoForArchitecture = "https://raw.githubusercontent.com/plugdata-team/plugdata-deken/main/bin/" + triplet + ".bin";
+
+            webstream = std::make_unique<WebInputStream>(URL(repoForArchitecture), false);
+            webstream->connect(nullptr);
+
+            if (webstream->isError()) {
+                sendActionMessage("Failed to connect to server");
+                return { };
+            }
+
+            webstream->readIntoMemoryBlock(block);
+        }
 
         // Parse tree that was downloaded
         auto const tree = ValueTree::readFromData(block.getData(), block.getSize());
@@ -310,7 +344,9 @@ public:
 
     void addPackageToRegister(PackageInfo const& info, String const& path)
     {
-        auto pkgEntry = ValueTree(info.name);
+        // Don't use the name as the type: it becomes the XML tag, and names like "freeverb~" aren't valid XML
+        auto pkgEntry = ValueTree("package");
+        pkgEntry.setProperty("Name", info.name, nullptr);
         pkgEntry.setProperty("ID", info.packageId, nullptr);
         pkgEntry.setProperty("Author", info.author, nullptr);
         pkgEntry.setProperty("Timestamp", info.timestamp, nullptr);
@@ -345,7 +381,15 @@ public:
 
     PackageList allPackages;
 
+#if ENABLE_TESTING
+    // The test suite installs into a temp dir and injects mock catalog data,
+    // so neither the network nor the user's real Externals folder is touched
+    static inline File filesystem = ProjectInfo::appDataDir.getChildFile("Externals");
+    static inline MemoryBlock mockPackageData;
+    static inline bool mockShouldFail = false;
+#else
     static inline File const filesystem = ProjectInfo::appDataDir.getChildFile("Externals");
+#endif
 
     // Package info file
     File pkgInfo = filesystem.getChildFile(".pkg_info");
@@ -409,7 +453,9 @@ public:
     JUCE_DECLARE_SINGLETON(PackageManager, false)
 };
 
+#ifndef PLUGDATA_TEST_TRANSLATION_UNIT // implemented in Dialogs.cpp's TU
 JUCE_IMPLEMENT_SINGLETON(PackageManager)
+#endif
 
 class Deken final : public Component
     , public ListBoxModel
@@ -418,13 +464,15 @@ class Deken final : public Component
 public:
     Deken()
     {
+        auto const& colours = getThemeColours(*this);
+
         setInterceptsMouseClicks(false, true);
 
         listBox.setModel(this);
 
-        input.setTextToShowWhenEmpty("Type to search for objects or libraries", findColour(PlugDataColour::panelTextColourId).withAlpha(0.5f));
+        input.setTextToShowWhenEmpty("Type to search for objects or libraries", colours.panelTextColour.withAlpha(0.5f));
         input.setColour(TextEditor::backgroundColourId, Colours::transparentBlack);
-        input.setColour(TextEditor::textColourId, findColour(PlugDataColour::panelTextColourId));
+        input.setColour(TextEditor::textColourId, colours.panelTextColour);
         input.setJustification(Justification::centredLeft);
         input.setBorder({ 0, 3, 5, 1 });
         input.setEnabled(false);
@@ -529,7 +577,9 @@ public:
 
     void paint(Graphics& g) override
     {
-        g.setColour(findColour(PlugDataColour::panelBackgroundColourId));
+        auto const& colours = getThemeColours(*this);
+
+        g.setColour(colours.panelBackgroundColour);
         g.fillRoundedRectangle(getLocalBounds().toFloat(), Corners::windowCornerRadius);
 
         auto const titlebarBounds = getLocalBounds().removeFromTop(40).toFloat();
@@ -537,12 +587,12 @@ public:
         Path p;
         p.addRoundedRectangle(titlebarBounds.getX(), titlebarBounds.getY(), titlebarBounds.getWidth(), titlebarBounds.getHeight(), Corners::windowCornerRadius, Corners::windowCornerRadius, true, true, false, false);
 
-        g.setColour(findColour(PlugDataColour::toolbarBackgroundColourId));
+        g.setColour(colours.toolbarBackgroundColour);
         g.fillPath(p);
 
         if (searchResult.empty()) {
             auto const message = installedButton.getToggleState() ? "No externals installed" : "Couldn't find any externals";
-            Fonts::drawText(g, message, getLocalBounds(), findColour(PlugDataColour::panelTextColourId), 14, Justification::centred);
+            Fonts::drawText(g, message, getLocalBounds(), colours.panelTextColour, 14, Justification::centred);
         }
     }
 
@@ -552,7 +602,7 @@ public:
             Fonts::drawText(g, errorMessage, getLocalBounds().removeFromTop(100).withTrimmedLeft(28).translated(0, 2), Colours::red);
         }
 
-        g.setColour(findColour(PlugDataColour::toolbarOutlineColourId));
+        g.setColour(getThemeColours(*this).toolbarOutlineColour);
         g.drawLine(0, 40, getWidth(), 40);
     }
 
@@ -596,7 +646,7 @@ public:
             PackageSorter::sort(packageManager->packageState);
 
             for (auto child : packageManager->packageState) {
-                auto const name = child.getType().toString();
+                auto const name = child.getProperty("Name").toString();
                 auto const description = child.getProperty("Description").toString();
                 auto const timestamp = child.getProperty("Timestamp").toString();
                 auto const url = child.getProperty("URL").toString();
@@ -712,7 +762,8 @@ private:
                     onClick();
                 };
 
-                warningButton.setSize(300, 30);
+                // 26px tall leaves room in the 40px header for the card shadow below it
+                warningButton.setSize(300, 26);
                 warningButton.setColour(ComboBox::outlineColourId, Colours::transparentBlack);
 
                 addAndMakeVisible(warningButton);
@@ -722,11 +773,7 @@ private:
 
             void paint(Graphics& g) override
             {
-                auto const bounds = warningButton.getBounds().reduced(2);
-
-                Path shadowPath;
-                shadowPath.addRoundedRectangle(bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), Corners::largeCornerRadius);
-                StackShadow::renderDropShadow(hash("plugin_external_warning"), g, shadowPath, Colour(0, 0, 0).withAlpha(0.4f), 7, { 0, 1 });
+                StackShadow::drawShadowForRect(g, warningButton.getBounds(), Corners::defaultCornerRadius, StackShadow::Card);
             }
 
             void resized() override
@@ -779,8 +826,8 @@ private:
             }
             listBox.setBounds(bounds.reduced(20, 18).withHeight(listHeight));
 
-            // Update the overall size
-            setSize(getWidth(), totalHeight + 32);
+            // Update the overall size, leaving 8px below the card for its shadow
+            setSize(getWidth(), totalHeight + 36);
         }
 
         void setModel(ListBoxModel* model)
@@ -794,17 +841,9 @@ private:
             if (!model || !model->getNumRows())
                 return;
 
-            auto const bounds = getLocalBounds();
-            auto constexpr margin = 30;
-
-            auto const shadowY = 30 + headerHeight;
-            auto const shadowX = bounds.getX() + margin;
-            auto const shadowWidth = bounds.getWidth() - margin * 2;
-            auto const shadowHeight = model->getNumRows() * listBox.getRowHeight() - 5;
-
-            Path shadowPath;
-            shadowPath.addRoundedRectangle(shadowX, shadowY, shadowWidth, shadowHeight, Corners::largeCornerRadius);
-            StackShadow::renderDropShadow(hash("deken_dialog"), g, shadowPath, Colour(0, 0, 0).withAlpha(0.4f), 7, { 0, 1 });
+            // The rows draw the card, inset by 8px, with the last row ending 1px short
+            auto const card = listBox.getBounds().reduced(8, 0).withHeight(model->getNumRows() * listBox.getRowHeight() - 1);
+            StackShadow::drawShadowForRect(g, card, Corners::largeCornerRadius, StackShadow::Card);
         }
 
         ListBox listBox;
@@ -822,11 +861,11 @@ private:
     // Current search result
     PackageList searchResult;
 
-    MainToolbarButton searchButton = MainToolbarButton(Icons::Search);
+    MainToolbarButton searchButton = MainToolbarButton(Icons::SearchFilled);
     MainToolbarButton refreshButton = MainToolbarButton(Icons::Refresh);
 
     SettingsToolbarButton installedButton = SettingsToolbarButton(Icons::Checkmark, "Installed");
-    SettingsToolbarButton exploreButton = SettingsToolbarButton(Icons::Sparkle, "Explore");
+    SettingsToolbarButton exploreButton = SettingsToolbarButton(Icons::SparkleFilled, "Explore");
 
     PackageManager* packageManager = PackageManager::getInstance();
 
@@ -862,7 +901,7 @@ private:
             addChildComponent(uninstallButton);
             addChildComponent(addToPathButton);
 
-            auto const backgroundColour = findColour(PlugDataColour::panelForegroundColourId);
+            auto const backgroundColour = getThemeColours(*this).panelForegroundColour;
             installButton.setColour(TextButton::buttonColourId, backgroundColour.contrasting(0.05f));
             installButton.setColour(TextButton::buttonOnColourId, backgroundColour.contrasting(0.1f));
             installButton.setColour(ComboBox::outlineColourId, Colours::transparentBlack);
@@ -893,6 +932,7 @@ private:
             addToPathButton.onClick = [this] {
                 auto state = packageState.getChildWithProperty("ID", packageInfo.packageId);
                 state.setProperty("AddToPath", var(addToPathButton.getToggleState()), nullptr);
+                SettingsFile::getInstance()->triggerSettingsChange("paths");
             };
 
             addToPathButton.setClickingTogglesState(true);
@@ -950,21 +990,23 @@ private:
 
         void paint(Graphics& g) override
         {
+            auto const& colours = getThemeColours(*this);
+
             auto const b = getLocalBounds().toFloat().reduced(8.0f, 0.0f).withTrimmedBottom(-1.0f);
 
             Path p;
             p.addRoundedRectangle(b.getX(), b.getY(), b.getWidth(), isLast ? b.getHeight() - 2.0f : b.getHeight(), Corners::largeCornerRadius, Corners::largeCornerRadius, isFirst, isFirst, isLast, isLast);
 
-            g.setColour(findColour(PlugDataColour::panelForegroundColourId));
+            g.setColour(colours.panelForegroundColour);
             g.fillPath(p);
 
-            g.setColour(findColour(PlugDataColour::toolbarOutlineColourId));
+            g.setColour(colours.toolbarOutlineColour);
             g.strokePath(p, PathStrokeType(1.0f));
 
             Fonts::drawStyledText(g, packageInfo.name, 64, 8, 200, 25, findColour(ComboBox::textColourId), Semibold, 15);
-            Fonts::drawIcon(g, Icons::Externals, Rectangle<int>(16, 14, 38, 38), findColour(ComboBox::textColourId));
+            Fonts::drawIcon(g, Icons::ExternalsFilled, Rectangle<int>(16, 14, 38, 38), findColour(ComboBox::textColourId));
 
-            Fonts::drawFittedText(g, "Uploaded " + getRelativeTimeDescription(packageInfo.timestamp) + " by " + packageInfo.author, getWidth() - 418, 6, 400, 25, findColour(PlugDataColour::panelTextColourId), 1, 0.8f, 13.5f, Justification::centredRight);
+            Fonts::drawFittedText(g, "Uploaded " + getRelativeTimeDescription(packageInfo.timestamp) + " by " + packageInfo.author, getWidth() - 418, 6, 400, 25, colours.panelTextColour, 1, 0.8f, 13.5f, Justification::centredRight);
 
             // draw progressbar
             if (deken.packageManager->getDownloadForPackage(packageInfo)) {
@@ -977,14 +1019,14 @@ private:
                 Path fullPath;
                 fullPath.addLineSegment({ 70, 42, width, 42 }, 1.0f);
 
-                g.setColour(findColour(PlugDataColour::panelTextColourId));
+                g.setColour(colours.panelTextColour);
                 g.strokePath(fullPath, PathStrokeType(11.0f, PathStrokeType::JointStyle::curved, PathStrokeType::EndCapStyle::rounded));
 
-                g.setColour(findColour(PlugDataColour::panelActiveBackgroundColourId));
+                g.setColour(colours.panelActiveBackgroundColour);
                 g.strokePath(downloadPath, PathStrokeType(8.0f, PathStrokeType::JointStyle::curved, PathStrokeType::EndCapStyle::rounded));
             } else {
-                Fonts::drawFittedText(g, packageInfo.version, 64, 31, 400, 25, findColour(PlugDataColour::panelTextColourId), 1, 0.8f, 15);
-                // Fonts::drawFittedText(g, packageInfo.timestamp, 435, 0, 200, getHeight(), findColour(PlugDataColour::panelTextColourId));
+                Fonts::drawFittedText(g, packageInfo.version, 64, 31, 400, 25, colours.panelTextColour, 1, 0.8f, 15);
+                // Fonts::drawFittedText(g, packageInfo.timestamp, 435, 0, 200, getHeight(), getThemeColours(*this).panelTextColour);
             }
         }
 

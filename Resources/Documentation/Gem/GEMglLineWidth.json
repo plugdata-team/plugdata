@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglLineWidth"
+  ],
+  "description": "specify the width of rasterized lines",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "width of rasterized lines"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "width of rasterized lines",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglLineWidth] calls glLineWidth() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glLineWidth in the OpenGL reference."
+}

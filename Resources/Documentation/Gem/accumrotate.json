@@ -1,0 +1,84 @@
+{
+  "title": [
+    "accumrotate"
+  ],
+  "description": "rotate a gemlist by accumulated rotation steps",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "rotation step around the x axis, in degrees"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "rotation step around the y axis, in degrees"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "rotation step around the z axis, in degrees"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "initial rotation around the x axis, in degrees",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "initial rotation around the y axis, in degrees",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "initial rotation around the z axis, in degrees",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "reset",
+      "description": "reset the accumulated rotation to 0"
+    }
+  ],
+  "body": ""
+}

@@ -1,0 +1,79 @@
+{
+  "title": [
+    "GEMglTranslatef"
+  ],
+  "description": "multiply the current matrix by a translation matrix",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "x coordinate of the translation vector"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "y coordinate of the translation vector"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "z coordinate of the translation vector"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "x coordinate of the translation vector",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "y coordinate of the translation vector",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "z coordinate of the translation vector",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglTranslatef] calls glTranslatef() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glTranslate in the OpenGL reference."
+}

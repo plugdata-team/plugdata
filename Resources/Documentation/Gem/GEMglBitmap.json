@@ -1,0 +1,93 @@
+{
+  "title": [
+    "GEMglBitmap"
+  ],
+  "description": "draw a bitmap",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "x origin in the bitmap image, from its lower left corner"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "y origin in the bitmap image, from its lower left corner"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "x offset added to the raster position after drawing"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "y offset added to the raster position after drawing"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "x origin in the bitmap image, from its lower left corner",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "y origin in the bitmap image, from its lower left corner",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "x offset added to the raster position after drawing",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "y offset added to the raster position after drawing",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglBitmap] calls glBitmap() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glBitmap in the OpenGL reference."
+}

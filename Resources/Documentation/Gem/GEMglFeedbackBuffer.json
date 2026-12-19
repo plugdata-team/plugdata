@@ -1,0 +1,65 @@
+{
+  "title": [
+    "GEMglFeedbackBuffer"
+  ],
+  "description": "controls feedback mode",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "maximum number of values that can be written into buffer"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "what is returned for each vertex, e.g. GL_3D"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "maximum number of values that can be written into buffer",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "what is returned for each vertex, e.g. GL_3D",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglFeedbackBuffer] calls glFeedbackBuffer() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glFeedbackBuffer in the OpenGL reference."
+}

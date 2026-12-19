@@ -1,0 +1,27 @@
+{
+  "title": [
+    "inlet"
+  ],
+  "description": "control inlet",
+  "origin": "vanilla",
+  "categories": [
+    "UI",
+    "Mixing and Routing"
+  ],
+  "inlets": [],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "any message from parent patch"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[inlet] creates an inlet on the box of the subpatch or abstraction it is in, and outputs the messages that come into it. Inlets are ordered from left to right by their position."
+}

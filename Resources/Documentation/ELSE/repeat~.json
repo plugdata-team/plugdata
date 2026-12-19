@@ -1,0 +1,46 @@
+{
+  "title": [
+    "repeat~"
+  ],
+  "description": "copy an input signal to multiple channels",
+  "origin": "ELSE",
+  "categories": [
+    "Mixing and Routing"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "input signal to be repeated"
+        },
+        {
+          "type": "float",
+          "description": "sets 'n' times to repeat"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "repeated signal"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "number of times to repeat the input",
+      "default": "1"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[repeat~] takes an input signal of any channel size and repeats it 'n' times."
+}

@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglActiveTexture"
+  ],
+  "description": "select active texture unit",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "texture unit to make active, e.g. GL_TEXTURE0"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "list",
+      "description": "texture unit to make active, e.g. GL_TEXTURE0",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglActiveTexture] calls glActiveTexture() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glActiveTexture in the OpenGL reference."
+}

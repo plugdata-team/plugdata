@@ -1,0 +1,82 @@
+{
+  "title": [
+    "scales"
+  ],
+  "description": "generate scales",
+  "origin": "ELSE",
+  "categories": [
+    "Tuning"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "generates scale"
+        },
+        {
+          "type": "list",
+          "description": "degree start point, tonic and optional scale name"
+        },
+        {
+          "type": "anything",
+          "description": "note name, optionally followed by a scale name and its degree (default 1)"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "sets octave number if the note name doesn't have one"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "scale as note names or MIDI pitches"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "sets octave number to start from",
+      "default": "4"
+    },
+    {
+      "type": "list",
+      "description": "sets scale",
+      "default": "major"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-pitch",
+      "description": "sets to MIDI pitch output mode"
+    }
+  ],
+  "methods": [
+    {
+      "type": "scale <list>",
+      "description": "sets scale as a list of steps in semitones"
+    },
+    {
+      "type": "cents <list>",
+      "description": "sets scale as a list of intervals in cents"
+    },
+    {
+      "type": "pitch <float>",
+      "description": "nonzero sets to MIDI pitch output mode"
+    }
+  ],
+  "body": "[scales] generates scales as note names (default) or MIDI pitches. The scale can be set as a list of semitone steps, as a list of intervals in cents, or by name. If no scale name is given, the last one is kept."
+}

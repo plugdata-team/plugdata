@@ -1,0 +1,70 @@
+{
+  "title": [
+    "xfade.mc~"
+  ],
+  "description": "multichannel crossfade",
+  "origin": "ELSE",
+  "categories": [
+    "Mixing and Routing"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "multichannel input (A)"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "multichannel input (B)"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "mix value from -1 (A) to 1 (B)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "crossfaded output"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "initial mix value",
+      "default": "0"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-lin",
+      "description": "sets crossfade to linear"
+    }
+  ],
+  "methods": [
+    {
+      "type": "lin <float>",
+      "description": "nonzero sets to linear crossfade"
+    }
+  ],
+  "body": "[xfade.mc~] performs an equal power crossfade between two multichannel sources."
+}

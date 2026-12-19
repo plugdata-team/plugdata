@@ -1,0 +1,93 @@
+{
+  "title": [
+    "GEMglClearAccum"
+  ],
+  "description": "specify clear values for the accumulation buffer",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "red value used to clear the accumulation buffer"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "green value used to clear the accumulation buffer"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "blue value used to clear the accumulation buffer"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "alpha value used to clear the accumulation buffer"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "red value used to clear the accumulation buffer",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "green value used to clear the accumulation buffer",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "blue value used to clear the accumulation buffer",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "alpha value used to clear the accumulation buffer",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglClearAccum] calls glClearAccum() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glClearAccum in the OpenGL reference."
+}

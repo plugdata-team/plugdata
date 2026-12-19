@@ -1,0 +1,70 @@
+{
+  "title": [
+    "part_sink"
+  ],
+  "description": "sets up a sink for the particles within the system",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "symbol",
+          "description": "domain: point, line, triangle, plane, box, sphere, cylinder, cone, blob, disc or rectangle"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "up to 9 floats defining the specified domain"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "domain: point, line, triangle, plane, box, sphere, cylinder, cone, blob, disc or rectangle",
+      "default": ""
+    },
+    {
+      "type": "list",
+      "description": "up to 9 floats defining the specified domain",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "kill <float>",
+      "description": "nonzero kills the particles that enter the domain"
+    }
+  ],
+  "body": ""
+}

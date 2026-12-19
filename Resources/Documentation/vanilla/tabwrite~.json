@@ -1,0 +1,49 @@
+{
+  "title": [
+    "tabwrite~"
+  ],
+  "description": "write a signal in an array",
+  "origin": "vanilla",
+  "categories": [
+    "Arrays and Tables"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "signal to write to an array"
+        },
+        {
+          "type": "bang",
+          "description": "starts recording into the array"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "sets table name with the sample",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "start <float>",
+      "description": "starts recording at given sample"
+    },
+    {
+      "type": "stop",
+      "description": "stops recording into the array"
+    },
+    {
+      "type": "set <symbol>",
+      "description": "set the table name"
+    }
+  ],
+  "body": "[tabwrite~] records a signal into an array. A bang writes from the beginning to the end of the array, 'start' with a number starts at that index, and 'stop' stops recording. 'set' changes the array."
+}

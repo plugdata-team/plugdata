@@ -24,13 +24,15 @@ public:
 
     void paint(Graphics& g) override
     {
+        auto const& colours = getThemeColours(*this);
+
         auto const bounds = getLocalBounds();
         auto textBounds = bounds;
         auto const iconBounds = textBounds.removeFromLeft(textBounds.getHeight());
 
-        auto const colour = findColour(PlugDataColour::panelTextColourId);
+        auto const colour = colours.panelTextColour;
         if (mouseIsOver) {
-            g.setColour(findColour(PlugDataColour::panelActiveBackgroundColourId));
+            g.setColour(colours.panelActiveBackgroundColour);
 
             Path p;
             p.addRoundedRectangle(bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), Corners::largeCornerRadius, Corners::largeCornerRadius, roundTop, roundTop, true, true);
@@ -55,9 +57,9 @@ public:
 
     void mouseUp(MouseEvent const& e) override
     {
-        if (!e.mods.isLeftButtonDown())
+        if (!isRealClickEvent(e))
             return;
-        
+
         onClick();
     }
 
@@ -70,6 +72,9 @@ class SearchPathPanel final : public Component
     , public FileDragAndDropTarget
     , private ListBoxModel {
 public:
+    static constexpr int rowHeight = PropertiesPanelProperty::defaultHeight;
+    static constexpr int listY = 94;
+
     std::unique_ptr<Dialog> confirmationDialog;
 
     std::function<void()> onChange = [] { };
@@ -78,7 +83,7 @@ public:
     SearchPathPanel()
     {
         listBox.setOutlineThickness(0);
-        listBox.setRowHeight(32);
+        listBox.setRowHeight(rowHeight);
 
         listBox.setModel(this);
         addAndMakeVisible(listBox);
@@ -111,11 +116,11 @@ public:
         addChildComponent(editor);
         editor.addListener(this);
 
-        editor.setColour(TextEditor::backgroundColourId, findColour(PlugDataColour::panelActiveBackgroundColourId));
+        editor.setColour(TextEditor::backgroundColourId, getThemeColours(*this).panelActiveBackgroundColour);
         editor.setColour(TextEditor::focusedOutlineColourId, Colours::transparentBlack);
         editor.setColour(TextEditor::outlineColourId, Colours::transparentBlack);
 
-        editor.setFont(Font(15));
+        editor.setFont(Font(FontOptions(15)));
 
         addAndMakeVisible(resetButton);
         resetButton.onClick = [this] {
@@ -154,40 +159,40 @@ public:
 
     void paint(Graphics& g) override
     {
+        auto const& colours = getThemeColours(*this);
+
         auto [x, width] = getContentXAndWidth();
-        int const height = (getNumRows() + 1) * 32;
+        int const height = (getNumRows() + 1) * rowHeight;
 
         // Draw area behind reset button
-        auto const resetButtonBounds = resetButton.getBounds().toFloat();
+        auto const resetButtonBounds = resetButton.getBounds();
 
-        Path p;
-        p.addRoundedRectangle(resetButtonBounds.reduced(3.0f), Corners::largeCornerRadius);
-        StackShadow::renderDropShadow(hash("search_panel_reset_button"), g, p, Colour(0, 0, 0).withAlpha(0.4f), 7);
+        StackShadow::drawShadowForRect(g, resetButtonBounds, Corners::largeCornerRadius, StackShadow::Card);
 
-        g.setColour(findColour(PlugDataColour::panelForegroundColourId));
-        g.fillRoundedRectangle(resetButtonBounds, Corners::largeCornerRadius);
+        g.setColour(colours.panelForegroundColour);
+        g.fillRoundedRectangle(resetButtonBounds.toFloat(), Corners::largeCornerRadius);
 
-        g.setColour(findColour(PlugDataColour::toolbarOutlineColourId));
-        g.drawRoundedRectangle(resetButtonBounds, Corners::largeCornerRadius, 1.0f);
+        g.setColour(colours.toolbarOutlineColour);
+        g.drawRoundedRectangle(resetButtonBounds.toFloat(), Corners::largeCornerRadius, 1.0f);
 
         // Draw area behind properties
-        auto const propertyBounds = Rectangle<float>(x, 90.0f, width, height);
+        auto const propertyBounds = Rectangle<int>(x, listY, width, height);
 
-        p = Path();
-        p.addRoundedRectangle(propertyBounds.reduced(3.0f), Corners::largeCornerRadius);
-        StackShadow::renderDropShadow(hash("search_path_panel"), g, p, Colour(0, 0, 0).withAlpha(0.4f), 7);
+        StackShadow::drawShadowForRect(g, propertyBounds, Corners::largeCornerRadius, StackShadow::Card);
 
-        g.setColour(findColour(PlugDataColour::panelForegroundColourId));
-        g.fillRoundedRectangle(propertyBounds, Corners::largeCornerRadius);
+        g.setColour(colours.panelForegroundColour);
+        g.fillRoundedRectangle(propertyBounds.toFloat(), Corners::largeCornerRadius);
 
-        g.setColour(findColour(PlugDataColour::toolbarOutlineColourId));
-        g.drawRoundedRectangle(propertyBounds, Corners::largeCornerRadius, 1.0f);
+        g.setColour(colours.toolbarOutlineColour);
+        g.drawRoundedRectangle(propertyBounds.toFloat(), Corners::largeCornerRadius, 1.0f);
 
         Fonts::drawStyledText(g, "Search paths", x, 0, width - 4, 36.0f, findColour(PropertyComponent::labelTextColourId), Semibold, 15.0f);
     }
 
     void paintListBoxItem(int const rowNumber, Graphics& g, int const width, int const height, bool const rowIsSelected) override
     {
+        auto const& colours = getThemeColours(*this);
+
         auto [x, newWidth] = getContentXAndWidth();
 
         if (rowIsSelected) {
@@ -196,14 +201,14 @@ public:
             Path p;
             p.addRoundedRectangle(x, 0.0f, newWidth, height, Corners::largeCornerRadius, Corners::largeCornerRadius, roundTop, roundTop, false, false);
 
-            g.setColour(findColour(PlugDataColour::panelActiveBackgroundColourId));
+            g.setColour(colours.panelActiveBackgroundColour);
             g.fillPath(p);
         }
 
-        g.setColour(findColour(PlugDataColour::toolbarOutlineColourId).withAlpha(0.5f));
+        g.setColour(colours.toolbarOutlineColour.withAlpha(0.5f));
         g.drawHorizontalLine(height - 1.0f, x, x + newWidth);
 
-        Fonts::drawText(g, paths[rowNumber], x + 12, 0, width - 9, height, findColour(PlugDataColour::panelTextColourId), 15);
+        Fonts::drawText(g, paths[rowNumber], x + 12, 0, width - 9, height, colours.panelTextColour, 15);
     }
 
     void deleteKeyPressed(int const row) override
@@ -242,10 +247,10 @@ public:
 
     void resized() override
     {
-        listBox.setBounds(0, 90, getWidth(), getHeight() - 90);
+        listBox.setBounds(0, listY, getWidth(), getHeight() - listY);
 
         auto [x, width] = getContentXAndWidth();
-        resetButton.setBounds(x, 39, width, 32.0f);
+        resetButton.setBounds(x, 39, width, rowHeight);
 
         if (editor.isVisible()) {
             auto const selectionBounds = listBox.getRowPosition(listBox.getSelectedRow(), true) + listBox.getPosition();
@@ -276,10 +281,10 @@ private:
     {
         paths.clear();
 
-        for (auto child : SettingsFile::getInstance()->getPathsTree()) {
-            if (child.hasType("Path")) {
-                paths.addIfNotAlreadyThere(child.getProperty("Path").toString());
-            }
+        for (auto& child : SettingsFile::getInstance()->getProperty<VarArray>("paths")) {
+            auto path = child.toString();
+            if (path.isNotEmpty())
+                paths.add(path);
         }
 
         listBox.updateContent();
@@ -289,15 +294,13 @@ private:
     }
     void internalChange()
     {
-        auto pathsTree = SettingsFile::getInstance()->getPathsTree();
-        pathsTree.removeAllChildren(nullptr);
+        auto& pathsTree = SettingsFile::getInstance()->getProperty<VarArray>("paths");
+        pathsTree.clear();
 
         for (auto const& path : paths) {
             auto dir = File(path);
             if (dir.isDirectory()) {
-                auto newPath = ValueTree("Path");
-                newPath.setProperty("Path", dir.getFullPathName(), nullptr);
-                pathsTree.appendChild(newPath, nullptr);
+                pathsTree.add(dir.getFullPathName());
             }
         }
 
@@ -337,7 +340,7 @@ private:
 
         auto [x, width] = getContentXAndWidth();
 
-        auto const addButtonBounds = Rectangle<int>(x, 90.0f + getNumRows() * 32, width, 32);
+        auto const addButtonBounds = Rectangle<int>(x, listY + getNumRows() * rowHeight, width, rowHeight);
         addButton.setBounds(addButtonBounds);
     }
 
@@ -440,13 +443,15 @@ class LibraryLoadPanel final : public Component
     , private ListBoxModel {
 
 public:
+    static constexpr int rowHeight = PropertiesPanelProperty::defaultHeight;
+
     std::unique_ptr<Dialog> confirmationDialog;
     std::function<void()> onChange = [] { };
 
     LibraryLoadPanel()
     {
         listBox.setOutlineThickness(0);
-        listBox.setRowHeight(32);
+        listBox.setRowHeight(rowHeight);
 
         listBox.setModel(this);
         addAndMakeVisible(listBox);
@@ -469,11 +474,11 @@ public:
         addChildComponent(editor);
         editor.addListener(this);
 
-        editor.setColour(TextEditor::backgroundColourId, findColour(PlugDataColour::panelActiveBackgroundColourId));
+        editor.setColour(TextEditor::backgroundColourId, getThemeColours(*this).panelActiveBackgroundColour);
         editor.setColour(TextEditor::focusedOutlineColourId, Colours::transparentBlack);
         editor.setColour(TextEditor::outlineColourId, Colours::transparentBlack);
 
-        editor.setFont(Font(15));
+        editor.setFont(Font(FontOptions(15)));
 
         listBox.getViewport()->setScrollBarsShown(false, false, false, false);
 
@@ -488,20 +493,20 @@ public:
 
     void paint(Graphics& g) override
     {
+        auto const& colours = getThemeColours(*this);
+
         auto [x, width] = getContentXAndWidth();
-        int const height = (getNumRows() + 1) * 32;
+        int const height = (getNumRows() + 1) * rowHeight;
 
-        auto const propertyBounds = Rectangle<float>(x, 40.0f, width, height);
+        auto const propertyBounds = Rectangle<int>(x, 40.0f, width, height);
 
-        Path p;
-        p.addRoundedRectangle(propertyBounds.reduced(3.0f), Corners::largeCornerRadius);
-        StackShadow::renderDropShadow(hash("libraries_panel"), g, p, Colour(0, 0, 0).withAlpha(0.4f), 7);
+        StackShadow::drawShadowForRect(g, propertyBounds, Corners::largeCornerRadius, StackShadow::Card);
 
-        g.setColour(findColour(PlugDataColour::panelForegroundColourId));
-        g.fillRoundedRectangle(propertyBounds, Corners::largeCornerRadius);
+        g.setColour(colours.panelForegroundColour);
+        g.fillRoundedRectangle(propertyBounds.toFloat(), Corners::largeCornerRadius);
 
-        g.setColour(findColour(PlugDataColour::toolbarOutlineColourId));
-        g.drawRoundedRectangle(propertyBounds, Corners::largeCornerRadius, 1.0f);
+        g.setColour(colours.toolbarOutlineColour);
+        g.drawRoundedRectangle(propertyBounds.toFloat(), Corners::largeCornerRadius, 1.0f);
 
         Fonts::drawStyledText(g, "Libraries to load", x, 0, width - 4, 36.0f, findColour(PropertyComponent::labelTextColourId), Semibold, 15.0f);
     }
@@ -515,22 +520,23 @@ public:
 
     void paintListBoxItem(int const rowNumber, Graphics& g, int const width, int const height, bool const rowIsSelected) override
     {
+        auto const& colours = getThemeColours(*this);
+
         auto [x, newWidth] = getContentXAndWidth();
 
         if (rowIsSelected) {
-
             bool const roundTop = rowNumber == 0;
             Path p;
             p.addRoundedRectangle(x, 0.0f, newWidth, height, Corners::largeCornerRadius, Corners::largeCornerRadius, roundTop, roundTop, false, false);
 
-            g.setColour(findColour(PlugDataColour::panelActiveBackgroundColourId));
+            g.setColour(colours.panelActiveBackgroundColour);
             g.fillPath(p);
         }
 
-        g.setColour(findColour(PlugDataColour::toolbarOutlineColourId).withAlpha(0.5f));
+        g.setColour(colours.toolbarOutlineColour.withAlpha(0.5f));
         g.drawHorizontalLine(height - 1.0f, x, x + newWidth);
 
-        Fonts::drawText(g, librariesToLoad[rowNumber], x + 12, 0, width - 9, height, findColour(PlugDataColour::panelTextColourId), 15);
+        Fonts::drawText(g, librariesToLoad[rowNumber], x + 12, 0, width - 9, height, colours.panelTextColour, 15);
     }
 
     void deleteKeyPressed(int const row) override
@@ -583,10 +589,10 @@ public:
     {
         librariesToLoad.clear();
 
-        for (auto child : SettingsFile::getInstance()->getLibrariesTree()) {
-            if (child.hasType("Library")) {
-                librariesToLoad.addIfNotAlreadyThere(child.getProperty("Name").toString());
-            }
+        for (auto& child : SettingsFile::getInstance()->getProperty<VarArray>("libraries")) {
+            auto library = child.toString();
+            if (library.isNotEmpty())
+                librariesToLoad.add(library);
         }
 
         listBox.updateContent();
@@ -596,14 +602,12 @@ public:
     }
     void internalChange()
     {
-        auto librariesTree = SettingsFile::getInstance()->getLibrariesTree();
-        librariesTree.removeAllChildren(nullptr);
+        auto& librariesTree = SettingsFile::getInstance()->getProperty<VarArray>("libraries");
+        librariesTree.clear();
 
         for (auto const& name : librariesToLoad) {
             if (name.isNotEmpty()) {
-                auto newLibrary = ValueTree("Library");
-                newLibrary.setProperty("Name", name, nullptr);
-                librariesTree.appendChild(newLibrary, nullptr);
+                librariesTree.add(name);
             }
         }
 
@@ -633,7 +637,7 @@ public:
 
         auto [x, width] = getContentXAndWidth();
 
-        auto const addButtonBounds = Rectangle<int>(x, 40 + getNumRows() * 32, width, 32);
+        auto const addButtonBounds = Rectangle<int>(x, 40 + getNumRows() * rowHeight, width, rowHeight);
 
         addButton.setBounds(addButtonBounds);
     }
@@ -695,6 +699,45 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LibraryLoadPanel)
 };
 
+class EnableGemToggle : public Component {
+public:
+    EnableGemToggle()
+        : boolComponent("Enable GEM", SettingsFile::getInstance()->getPropertyAsValue("enable_gem"), { "No", "Yes" })
+    {
+        addAndMakeVisible(boolComponent);
+    }
+
+private:
+    void paint(Graphics& g) override
+    {
+        auto const& colours = getThemeColours(*this);
+
+        Fonts::drawStyledText(g, "GEM", 4, 0, getWidth() - 4, 26, colours.panelTextColour, Semibold, 14.5f);
+
+        auto b = getCardBounds();
+        StackShadow::drawShadowForRect(g, b, Corners::largeCornerRadius, StackShadow::Card);
+
+        g.setColour(colours.panelForegroundColour);
+        g.fillRoundedRectangle(b.toFloat(), Corners::largeCornerRadius);
+
+        g.setColour(colours.toolbarOutlineColour);
+        g.drawRoundedRectangle(b.toFloat(), Corners::largeCornerRadius, 1.0f);
+    }
+
+    void resized() override
+    {
+        boolComponent.setBounds(getCardBounds());
+    }
+
+    // Leaves room below the card for its shadow
+    Rectangle<int> getCardBounds() const
+    {
+        return getLocalBounds().withTrimmedTop(30).withTrimmedBottom(8).reduced(4, 0);
+    }
+
+    PropertiesPanel::BoolComponent boolComponent;
+};
+
 class PathsSettingsPanel final : public SettingsDialogPanel
     , public ComponentListener {
 public:
@@ -702,13 +745,18 @@ public:
     {
         container.addAndMakeVisible(searchPathsPanel);
         container.addAndMakeVisible(libraryLoadPanel);
+#if ENABLE_GEM
+        container.addAndMakeVisible(enableGemToggle);
+#endif
 
         searchPathsPanel.onChange = [this] {
             updateBounds();
+            SettingsFile::getInstance()->triggerSettingsChange("paths");
         };
 
         libraryLoadPanel.onChange = [this] {
             updateBounds();
+            SettingsFile::getInstance()->triggerSettingsChange("libraries");
         };
 
         container.setVisible(true);
@@ -723,10 +771,25 @@ public:
 private:
     void updateBounds()
     {
-        searchPathsPanel.setSize(getWidth(), 96.0f + (searchPathsPanel.getNumRows() + 1) * 32.0f);
-        libraryLoadPanel.setBounds(libraryLoadPanel.getX(), searchPathsPanel.getBottom() + 4.0f, getWidth(), 52.0f + (libraryLoadPanel.getNumRows() + 1) * 32.0f);
+        int topY = 0;
 
-        container.setBounds(getLocalBounds().getUnion(searchPathsPanel.getBounds()).getUnion(libraryLoadPanel.getBounds()));
+    #if ENABLE_GEM
+        auto toggleArea = getLocalBounds().withTrimmedTop(4).removeFromTop(86);
+        enableGemToggle.setBounds(toggleArea.reduced(41, 6));
+        topY = toggleArea.getBottom() - 12; // preserves the 78px offset when enabled (90 - 12 = 78)
+    #endif
+
+        const int searchPathsHeight = SearchPathPanel::listY + 10
+            + (searchPathsPanel.getNumRows() + 1) * SearchPathPanel::rowHeight;
+        searchPathsPanel.setBounds(0, topY, getWidth(), searchPathsHeight);
+
+        const int libraryLoadHeight = 52
+            + (libraryLoadPanel.getNumRows() + 1) * LibraryLoadPanel::rowHeight;
+        libraryLoadPanel.setBounds(libraryLoadPanel.getX(), searchPathsPanel.getBottom(), getWidth(), libraryLoadHeight);
+
+        container.setBounds(getLocalBounds()
+            .getUnion(searchPathsPanel.getBounds())
+            .getUnion(libraryLoadPanel.getBounds()));
     }
 
     void resized() override
@@ -734,6 +797,9 @@ private:
         viewport.setBounds(getLocalBounds());
         updateBounds();
     }
+#if ENABLE_GEM
+    EnableGemToggle enableGemToggle;
+#endif
 
     SearchPathPanel searchPathsPanel;
     LibraryLoadPanel libraryLoadPanel;

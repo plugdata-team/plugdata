@@ -1,0 +1,77 @@
+{
+  "title": [
+    "zl.group"
+  ],
+  "description": "group elements into lists of a given size",
+  "origin": "cyclone",
+  "categories": [
+    "Data Management"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "outputs and clears the remaining stored elements"
+        },
+        {
+          "type": "anything",
+          "description": "elements to group"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "group size"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "a full group"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "group size",
+      "default": "0"
+    }
+  ],
+  "flags": [
+    {
+      "name": "@zlmaxsize <float>",
+      "description": "maximum list size, 1 to 32767 (default 256)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "mode <symbol>",
+      "description": "changes the mode, as in [zl]"
+    },
+    {
+      "type": "zlclear",
+      "description": "clears the mode's arguments and the data received in both inlets"
+    },
+    {
+      "type": "zlmaxsize <float>",
+      "description": "sets the maximum list size, 1 to 32767"
+    }
+  ],
+  "body": "[zl.group] collects incoming elements into lists of 'n' elements, where 'n' can't be larger than the maximum list size. Each time a group is full it goes out the left outlet, and the remaining elements are kept for the next one. A bang outputs and clears what's stored. The argument or the right inlet sets the group size."
+}

@@ -1,0 +1,61 @@
+{
+  "title": [
+    "GEMglColor3fv"
+  ],
+  "description": "set the current color",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "list of red, green and blue values of the current color"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "red value of the current color",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "green value of the current color",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "blue value of the current color",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglColor3fv] calls glColor3fv() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glColor in the OpenGL reference."
+}

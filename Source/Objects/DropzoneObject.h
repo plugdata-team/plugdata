@@ -13,7 +13,7 @@ class DropzoneObject final : public ObjectBase
     Value sizeProperty = SynchronousValue();
 
 public:
-    DropzoneObject(pd::WeakReference ptr, Object* object)
+    DropzoneObject(pd::WeakReference const& ptr, Object* object)
         : ObjectBase(ptr, object)
     {
         objectParameters.addParamSize(&sizeProperty);
@@ -23,18 +23,20 @@ public:
 
     void render(NVGcontext* nvg) override
     {
+        auto const& colours = getThemeColours();
+
         auto const b = getLocalBounds().toFloat();
-        auto const fillColour = Colours::transparentBlack;
-        auto const outlineColour = cnv->editor->getLookAndFeel().findColour(object->isSelected() && !cnv->isGraph ? PlugDataColour::objectSelectedOutlineColourId : PlugDataColour::outlineColourId);
-        nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), convertColour(fillColour), convertColour(outlineColour), Corners::objectCornerRadius);
+        auto const fillColour = nvgColour(Colours::transparentBlack);
+        auto const outlineColour = nvgColour(object->isSelected() && !cnv->isGraph ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), fillColour, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
 
         if (isDraggingOver) {
             auto const hoverBounds = getLocalBounds().reduced(1.5f).toFloat();
-            nvgBeginPath(nvg);
-            nvgRoundedRect(nvg, hoverBounds.getX(), hoverBounds.getY(), hoverBounds.getWidth(), hoverBounds.getHeight(), Corners::objectCornerRadius);
-            nvgStrokeWidth(nvg, 3.0f);
-            nvgStrokeColor(nvg, convertColour(outlineColour));
-            nvgStroke(nvg);
+            nanovg::nvgBeginPath(nvg);
+            nanovg::nvgRoundedRect(nvg, hoverBounds.getX(), hoverBounds.getY(), hoverBounds.getWidth(), hoverBounds.getHeight(), getPlugDataLook(*this).getObjectCornerRadius());
+            nanovg::nvgStrokeWidth(nvg, 3.0f);
+            nanovg::nvgStrokeColor(nvg, outlineColour);
+            nanovg::nvgStroke(nvg);
         }
     }
 
@@ -63,7 +65,7 @@ public:
             return { x, y, w + 1, h + 1 };
         }
 
-        return {};
+        return { };
     }
 
     void update() override
@@ -149,7 +151,7 @@ public:
     void fileDragExit(StringArray const& files) override
     {
         if (auto gobj = ptr.get<t_gobj>()) {
-            pd->sendMessage("__else_dnd_rcv", "_drag_leave", {});
+            pd->sendMessage("__else_dnd_rcv", "_drag_leave", { });
         }
         isDraggingOver = false;
         repaint();
@@ -194,7 +196,7 @@ public:
     void textDragExit(String const& text) override
     {
         if (auto gobj = ptr.get<t_gobj>()) {
-            pd->sendMessage("__else_dnd_rcv", "_drag_leave", {});
+            pd->sendMessage("__else_dnd_rcv", "_drag_leave", { });
         }
         isDraggingOver = false;
         repaint();

@@ -1,0 +1,51 @@
+{
+  "title": [
+    "list"
+  ],
+  "description": "manipulate lists",
+  "origin": "vanilla",
+  "categories": [
+    "Data Management"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "first list: output with the second appended, a bang is empty"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "second list to append, a bang clears it"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "the concatenated list"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "function of [list]: append, prepend, store, split, trim, length, fromsymbol or tosymbol",
+      "default": "append"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[list] on its own is [list append]. Its first argument selects another function: append, prepend, store, split, trim, length, fromsymbol or tosymbol."
+}

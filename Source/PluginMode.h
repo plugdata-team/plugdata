@@ -16,19 +16,20 @@ public:
     explicit PluginMode(PluginEditor* editor, pd::Patch::Ptr patch)
         : NVGComponent(this)
         , patchPtr(patch)
+        , pluginModeLnf(createPluginModeLookAndFeel(editor))
         , cnv(std::make_unique<Canvas>(editor, patch, this))
         , editor(editor)
         , desktopWindow(editor->getPeer())
         , windowBounds(editor->getBounds().withPosition(editor->getTopLevelComponent()->getPosition()))
     {
         setAccessible(false); // Having accessibility enabled seems to cause crashes in Ableton
-        
+
         editor->pd->initialiseIntoPluginmode = false;
 #if !JUCE_IOS
         if (ProjectInfo::isStandalone) {
             // If the window is already maximised, unmaximise it to prevent problems
 #    if JUCE_LINUX || JUCE_BSD
-            OSUtils::maximiseX11Window(desktopWindow->getNativeHandle(), false);
+            OSUtils::maximiseLinuxWindow(desktopWindow, false);
 #    else
             if (desktopWindow->isFullScreen()) {
                 desktopWindow->setFullScreen(false);
@@ -42,18 +43,13 @@ public:
 #endif
 
         auto const& pluginModeTheme = editor->pd->pluginModeTheme;
-        if (pluginModeTheme.isValid()) {
-            pluginModeLnf = std::make_unique<PlugDataLook>();
-            lastTheme = PlugDataLook::currentTheme;
-            pluginModeLnf->setTheme(pluginModeTheme);
-            editor->setLookAndFeel(pluginModeLnf.get());
+        if (pluginModeTheme) {
+            setLookAndFeel(pluginModeLnf.get());
+            cnv->setLookAndFeel(pluginModeLnf.get());
             editor->getTopLevelComponent()->sendLookAndFeelChange();
         }
 
-        desktopWindow = editor->getPeer();
-
         editor->nvgSurface.invalidateAll();
-        cnv->setCachedComponentImage(new NVGSurface::InvalidationListener(editor->nvgSurface, cnv.get()));
         patch->openInPluginMode = true;
 
         // Titlebar
@@ -90,8 +86,8 @@ public:
         scaleComboBox.setText("100%");
         scaleComboBox.setBounds(8, 8, 70, titlebarHeight - 16);
         scaleComboBox.setColour(ComboBox::outlineColourId, Colours::transparentBlack);
-        scaleComboBox.setColour(ComboBox::backgroundColourId, findColour(PlugDataColour::toolbarHoverColourId).withAlpha(0.8f));
-        
+        scaleComboBox.setColour(ComboBox::backgroundColourId, getThemeColours(*this).toolbarHoverColour.withAlpha(0.8f));
+
         auto metaFile = patchPtr.get()->getPatchFile().getSiblingFile("meta.json");
         scaleComboBox.onChange = [this, metaFile] {
             auto const itemId = scaleComboBox.getSelectedId();
@@ -105,7 +101,7 @@ public:
                 selectedZoom = itemId;
                 setWidthAndHeight(pluginScales[itemId - 1].floatScale);
                 patchPtr->pluginModeScale = pluginScales[itemId - 1].intScale;
-                
+
                 // If the patch has a meta.json file, remember the zoom amount
                 if (metaFile.existsAsFile()) {
                     auto json = JSON::parse(metaFile.loadFileAsString());
@@ -116,16 +112,16 @@ public:
                 }
             }
         };
-        
+
         if (metaFile.existsAsFile()) {
             auto json = JSON::parse(metaFile.loadFileAsString());
             if (json.isObject()) {
                 auto jsonObject = json.getDynamicObject();
                 if (jsonObject != nullptr) {
-                    if(jsonObject->hasProperty("Scale")) {
+                    if (jsonObject->hasProperty("Scale")) {
                         scaleDPIMult = jsonObject->getProperty("Scale");
                     }
-                    if(jsonObject->hasProperty("Zoom")) {
+                    if (jsonObject->hasProperty("Zoom")) {
                         selectedZoom = static_cast<int>(jsonObject->getProperty("Zoom"));
                         scaleComboBox.setSelectedId(selectedZoom, dontSendNotification);
                         setWidthAndHeight(pluginScales[selectedZoom - 1].floatScale);
@@ -136,30 +132,35 @@ public:
             }
         }
 
-        titleBar.addAndMakeVisible(scaleComboBox);
 #if JUCE_IOS
         editor->constrainer.setSizeLimits(1, 1, 99000, 99000);
+#else
+        titleBar.addAndMakeVisible(scaleComboBox);
 #endif
         addAndMakeVisible(titleBar);
         cnv->connectionLayer.setVisible(false);
+
+        set_plugdata_debugging_enabled(0);
+        set_plugdata_activity_enabled(0);
     }
 
     ~PluginMode() override
     {
         if (pluginModeLnf) {
-            editor->setLookAndFeel(editor->pd->lnf);
-            editor->pd->lnf->setTheme(SettingsFile::getInstance()->getTheme(lastTheme));
+            setLookAndFeel(nullptr);
+            editor->setLookAndFeel(&editor->getEditorLookAndFeel());
             editor->getTopLevelComponent()->sendLookAndFeelChange();
         }
+
+        set_plugdata_debugging_enabled(SettingsFile::getInstance()->getProperty<bool>("debug_connections"));
+        // set_plugdata_activity_enabled already gets reset by updateOverlays() when we recreate the canvas
     }
 
     void updateSize()
     {
 #if JUCE_IOS
         parentSizeChanged();
-        float const scaleX = static_cast<float>(getWidth()) / width;
-        float const scaleY = static_cast<float>(getHeight()) / height;
-        setWidthAndHeight(jmin(scaleX, scaleY));
+        setWidthAndHeight(getScaleToFit());
         return;
 #endif
         // set scale to the last scale that was set for this patches plugin mode
@@ -172,7 +173,7 @@ public:
     {
         scale *= scaleDPIMult;
         cnv->zoomScale = scale;
-        
+
         auto newWidth = static_cast<int>(width * scale);
         auto newHeight = static_cast<int>(height * scale) + titlebarHeight + nativeTitleBarHeight;
 
@@ -192,22 +193,22 @@ public:
             mainWindow->getConstrainer()->setSizeLimits(newWidth, newHeight, newWidth, newHeight);
 #endif
         } else {
-            editor->pluginConstrainer.setSizeLimits(newWidth, newHeight, newWidth, newHeight);
+            editor->pluginConstrainer.setSizeLimits(1, 1, 99000, 99000);
         }
 
 #if JUCE_LINUX || JUCE_BSD
         if (ProjectInfo::isStandalone) {
-            OSUtils::updateX11Constraints(getPeer()->getNativeHandle());
+            OSUtils::updateLinuxWindowConstraints(getPeer());
         }
 #endif
 
-        setBounds(0, 0, newWidth, newHeight);
         if (ProjectInfo::isStandalone) {
             editor->getTopLevelComponent()->setSize(newWidth, newHeight);
         } else {
             // We need to resize twice to prevent glitches on macOS
             editor->setSize(newWidth - 1, newHeight - 1);
             editor->setSize(newWidth, newHeight);
+            editor->pluginConstrainer.setSizeLimits(newWidth, newHeight, newWidth, newHeight);
         }
         Timer::callAfterDelay(100, [_editor = SafePointer(editor)] {
             if (_editor) {
@@ -216,30 +217,34 @@ public:
         });
     }
 
-    void render(NVGcontext* nvg, Rectangle<int> const area)
+    void render(NVGcontext* nvg) override
     {
         NVGScopedState scopedState(nvg);
         auto const scale = pluginModeScale;
+
+        nanovg::nvgScissor(nvg, 0, 0, getWidth(), getHeight());
+        nanovg::nvgFillColor(nvg, nvgColour(getThemeColours(*this).canvasBackgroundColour));
+        nanovg::nvgFillRect(nvg, 0, 0, editor->getWidth(), editor->getHeight());
+
 #if !JUCE_IOS
         if (isWindowFullscreen())
 #endif
-            nvgScissor(nvg, (getWidth() - (width * scale)) / 2, (getHeight() - height * scale) / 2, width * scale, height * scale);
+            nanovg::nvgScissor(nvg, scaledPatchBounds.getX(), scaledPatchBounds.getY(), scaledPatchBounds.getWidth(), scaledPatchBounds.getHeight());
 
-        nvgTranslate(nvg, 0, isWindowFullscreen() ? 0 : -titlebarHeight);
-        nvgScale(nvg, scale, scale);
-        nvgTranslate(nvg, cnv->getX(), cnv->getY());
+        nanovg::nvgScale(nvg, scale, scale);
+        nanovg::nvgTranslate(nvg, cnv->getX(), cnv->getY());
 
-        cnv->performRender(nvg, cnv->getLocalArea(this, area.translated(0, 40)));
+        cnv->performRender(nvg, cnv->getLocalArea(editor, editor->nvgSurface.getInvalidArea()));
     }
 
     void closePluginMode()
     {
-        auto const constrainedNewBounds = windowBounds.withWidth(std::max(windowBounds.getWidth(), 890)).withHeight(std::max(windowBounds.getHeight(), 650));
+        auto const constrainedNewBounds = windowBounds.withWidth(std::max(windowBounds.getWidth(), PluginEditor::minimumWidth)).withHeight(std::max(windowBounds.getHeight(), PluginEditor::minimumHeight));
         if (auto* mainWindow = dynamic_cast<PlugDataWindow*>(editor->getTopLevelComponent())) {
-            editor->constrainer.setSizeLimits(890, 650, 99000, 99000);
-            mainWindow->getConstrainer()->setSizeLimits(890, 650, 99000, 99000);
+            editor->constrainer.setSizeLimits(PluginEditor::minimumWidth, PluginEditor::minimumHeight, 99000, 99000);
+            mainWindow->getConstrainer()->setSizeLimits(PluginEditor::minimumWidth, PluginEditor::minimumHeight, 99000, 99000);
 #if JUCE_LINUX || JUCE_BSD
-            OSUtils::updateX11Constraints(getPeer()->getNativeHandle());
+            OSUtils::updateLinuxWindowConstraints(getPeer());
 #endif
             auto const correctedPosition = constrainedNewBounds.getTopLeft() - Point<int>(0, nativeTitleBarHeight);
             mainWindow->setBoundsConstrained(constrainedNewBounds.withPosition(correctedPosition));
@@ -247,7 +252,7 @@ public:
             // For some reason it doesn't work well on macOS unless we change the size twice??
             editor->setSize(constrainedNewBounds.getWidth() - 1, constrainedNewBounds.getHeight() - 1);
 
-            editor->pluginConstrainer.setSizeLimits(890, 650, 99000, 99000);
+            editor->pluginConstrainer.setSizeLimits(PluginEditor::minimumWidth, PluginEditor::minimumHeight, 99000, 99000);
             editor->setBounds(0, 0, constrainedNewBounds.getWidth(), constrainedNewBounds.getHeight());
         }
 
@@ -266,21 +271,27 @@ public:
 
     void paint(Graphics& g) override
     {
+        auto const& colours = getThemeColours(*this);
+
         if (!cnv)
             return;
 
         if (ProjectInfo::isStandalone && isWindowFullscreen()) {
             // Fill background for Fullscreen / Kiosk Mode
-            g.setColour(findColour(PlugDataColour::canvasBackgroundColourId));
-            g.fillRect(editor->getTopLevelComponent()->getLocalBounds());
+            g.fillAll(colours.canvasBackgroundColour);
+            render(editor->getNanoLLGC()->getContext());
             return;
         }
 
-        auto const baseColour = findColour(PlugDataColour::toolbarBackgroundColourId);
+        render(editor->getNanoLLGC()->getContext());
+
+        auto const baseColour = colours.toolbarBackgroundColour;
         if (editor->wantsRoundedCorners()) {
             // TitleBar background
             g.setColour(baseColour);
-            g.fillRoundedRectangle(0.0f, 0.0f, getWidth(), titlebarHeight, Corners::windowCornerRadius);
+            Path toolbarPath;
+            toolbarPath.addRoundedRectangle(0.0f, 0.0f, getWidth(), titlebarHeight, Corners::windowCornerRadius, Corners::windowCornerRadius, true, true, false, false);
+            g.fillPath(toolbarPath);
         } else {
             // TitleBar background
             g.setColour(baseColour);
@@ -288,11 +299,12 @@ public:
         }
 
         // TitleBar outline
-        g.setColour(findColour(PlugDataColour::outlineColourId));
+        g.setColour(colours.outlineColour);
         g.drawLine(0.0f, titlebarHeight, static_cast<float>(getWidth()), titlebarHeight, 1.0f);
 
         // TitleBar text
-        g.setColour(findColour(PlugDataColour::panelTextColourId));
+        g.setColour(colours.panelTextColour);
+        g.setFont(Fonts::getSemiBoldFont().withHeight(15));
         g.drawText(cnv->patch.getTitle().upToLastOccurrenceOf(".pd", false, true), titleBar.getBounds(), Justification::centred);
     }
 
@@ -307,30 +319,23 @@ public:
 
         // On iOS, we always scale pluginmode patches to full size, and we also always show the patch title bar
 #if JUCE_IOS
-        // Calculate the scale factor required to fit the editor in the screen
-        float const scaleX = static_cast<float>(getWidth()) / width;
-        float const scaleY = static_cast<float>(getHeight()) / height;
-        float scale = jmin(scaleX, scaleY);
+        // Scale the patch to fit in the area below the titlebar, and centre it there
+        float const scale = getScaleToFit();
 
         cnv->zoomScale = scale;
         pluginModeScale = scale;
-        
+        scaledPatchBounds = getScaledPatchBounds(scale, titlebarHeight);
+
         scaleComboBox.setVisible(false);
         editorButton->setVisible(true);
-
-        // Calculate the position of the editor after scaling
-        int const scaledWidth = static_cast<int>(width * scale);
-        int const scaledHeight = static_cast<int>(height * scale);
-        int const x = (getWidth() - scaledWidth) / 2;
-        int const y = (getHeight() - scaledHeight) / 2;
 
         titleBar.setBounds(0, 0, getWidth(), titlebarHeight);
         scaleComboBox.setBounds(8, 8, 74, titlebarHeight - 16);
         editorButton->setBounds(getWidth() - titlebarHeight, 0, titlebarHeight, titlebarHeight);
 
-        auto const b = getLocalBounds() + cnv->canvasOrigin;
+        auto const b = getLocalBounds() + cnv->canvasOrigin + patchArea.getPosition();
         cnv->setTransform(cnv->getTransform().scale(scale));
-        cnv->setBounds(-b.getX() + x / scale, -b.getY() + y / scale + titlebarHeight / scale, b.getWidth() / scale + b.getX(), b.getHeight() / scale + b.getY());
+        cnv->setBounds(-b.getX() + scaledPatchBounds.getX() / scale, -b.getY() + scaledPatchBounds.getY() / scale, b.getWidth() / scale + b.getX(), b.getHeight() / scale + b.getY());
         repaint();
         return;
 #endif
@@ -341,14 +346,11 @@ public:
             float const scaleY = static_cast<float>(getHeight()) / height;
             float scale = jmin(scaleX, scaleY);
 
-            // Calculate the position of the editor after scaling
-            int const scaledWidth = static_cast<int>(width * scale);
-            int const scaledHeight = static_cast<int>(height * scale);
-            int const x = (getWidth() - scaledWidth) / 2;
-            int const y = (getHeight() - scaledHeight) / 2;
-
             pluginModeScale = scale;
             cnv->zoomScale = scale;
+
+            // Centre the scaled patch on the screen
+            scaledPatchBounds = getScaledPatchBounds(scale, 0);
 
             // Hide titlebar
             titleBar.setBounds(0, 0, 0, 0);
@@ -357,13 +359,14 @@ public:
             editorButton->setVisible(false);
 #endif
 
-            auto const b = getLocalBounds() + cnv->canvasOrigin;
+            auto const b = getLocalBounds() + cnv->canvasOrigin + patchArea.getPosition();
             cnv->setTransform(cnv->getTransform().scale(scale));
-            cnv->setBounds(-b.getX() + x / scale, -b.getY() + y / scale, b.getWidth() + b.getX(), b.getHeight() + b.getY());
+            cnv->setBounds(-b.getX() + scaledPatchBounds.getX() / scale, -b.getY() + scaledPatchBounds.getY() / scale, b.getWidth() + b.getX(), b.getHeight() + b.getY());
         } else {
             float scale = getWidth() / width;
             pluginModeScale = scale;
-            
+            scaledPatchBounds = getScaledPatchBounds(scale, titlebarHeight);
+
             scaleComboBox.setVisible(true);
             editorButton->setVisible(true);
 
@@ -371,7 +374,7 @@ public:
             scaleComboBox.setBounds(8, 8, 74, titlebarHeight - 16);
             editorButton->setBounds(getWidth() - titlebarHeight, 0, titlebarHeight, titlebarHeight);
 
-            auto const b = getLocalBounds() + cnv->canvasOrigin;
+            auto const b = getLocalBounds() + cnv->canvasOrigin + patchArea.getPosition();
             cnv->setTransform(cnv->getTransform().scale(scale));
             cnv->setBounds(-b.getX(), -b.getY() + titlebarHeight / scale, b.getWidth() / scale + b.getX(), b.getHeight() / scale + b.getY());
         }
@@ -381,7 +384,7 @@ public:
     void parentSizeChanged() override
     {
 #if JUCE_IOS
-        setBounds(editor->getLocalBounds().withTrimmedBottom(40));
+        setBounds(editor->getLocalBounds());
         return;
 #endif
         // Fullscreen / Kiosk Mode
@@ -433,7 +436,7 @@ public:
     {
 #if JUCE_LINUX || JUCE_BSD
         // linux can make the window take up the whole display by simply setting the bounds to that of the display
-        auto bounds = shouldBeFullScreen ? Desktop::getInstance().getDisplays().getPrimaryDisplay()->totalArea : originalPluginWindowBounds;
+        auto bounds = shouldBeFullScreen ? Desktop::getInstance().getDisplays().getPrimaryDisplay()->logicalBounds.getSmallestIntegerContainer() : originalPluginWindowBounds;
         desktopWindow->setBounds(bounds, shouldBeFullScreen);
 #else
         window->setFullScreen(shouldBeFullScreen);
@@ -490,7 +493,35 @@ public:
     }
 
 private:
+    static std::unique_ptr<PlugDataLook> createPluginModeLookAndFeel(PluginEditor* editor)
+    {
+        auto const& pluginModeTheme = editor->pd->pluginModeTheme;
+        if (!pluginModeTheme)
+            return nullptr;
+
+        auto look = std::make_unique<PlugDataLook>();
+        look->setTheme(pluginModeTheme);
+        editor->setLookAndFeel(look.get());
+        return look;
+    }
+
+    // The area the patch occupies once scaled, centred in the space below the titlebar
+    Rectangle<int> getScaledPatchBounds(float const scale, int const topOffset) const
+    {
+        return Rectangle<int>(roundToInt(width * scale), roundToInt(height * scale)).withCentre(getLocalBounds().withTrimmedTop(topOffset).getCentre());
+    }
+
+#if JUCE_IOS
+    // On iOS, the patch is always scaled to fit in the space below the titlebar
+    float getScaleToFit() const
+    {
+        auto const availableArea = getLocalBounds().withTrimmedTop(titlebarHeight);
+        return jmin(availableArea.getWidth() / width, availableArea.getHeight() / height);
+    }
+#endif
+
     pd::Patch::Ptr patchPtr;
+    std::unique_ptr<PlugDataLook> pluginModeLnf;
     std::unique_ptr<Canvas> cnv;
     PluginEditor* editor;
     ComponentPeer* desktopWindow;
@@ -511,15 +542,14 @@ private:
     Rectangle<int> originalPluginWindowBounds;
 
     Rectangle<int> windowBounds;
-    float const width = static_cast<float>(cnv->patchWidth.getValue()) + 1.0f;
-    float const height = static_cast<float>(cnv->patchHeight.getValue()) + 1.0f;
+    // Graph-on-parent patches show their graph area, like they do when used as an abstraction
+    Rectangle<int> const patchArea = cnv->patch.getGraphBounds().isEmpty() ? Rectangle<int>(getValue<int>(cnv->patchWidth), getValue<int>(cnv->patchHeight)) : cnv->patch.getGraphBounds();
+    float const width = static_cast<float>(patchArea.getWidth()) + 1.0f;
+    float const height = static_cast<float>(patchArea.getHeight()) + 1.0f;
 
     float pluginModeScale = 1.0f;
     float scaleDPIMult = 1.0f;
-
-    String lastTheme;
-
-    std::unique_ptr<PlugDataLook> pluginModeLnf;
+    Rectangle<int> scaledPatchBounds;
 
     struct Scale {
         float floatScale;

@@ -1,0 +1,51 @@
+{
+  "title": [
+    "part_killold"
+  ],
+  "description": "kill all particles which are older than the kill time",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": "particle system (from [part_head])"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "age above which particles are killed, in frames"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "age above which particles are killed, in frames",
+      "default": "10"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": ""
+}

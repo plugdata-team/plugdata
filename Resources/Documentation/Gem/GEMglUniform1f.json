@@ -1,0 +1,65 @@
+{
+  "title": [
+    "GEMglUniform1f"
+  ],
+  "description": "specify the value of a uniform variable for the current program object",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "location of the uniform variable"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "new value of the uniform variable"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "location of the uniform variable",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "new value of the uniform variable",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglUniform1f] calls glUniform1f() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glUniform in the OpenGL reference."
+}

@@ -1,0 +1,61 @@
+{
+  "title": [
+    "op"
+  ],
+  "description": "float/list operators",
+  "origin": "ELSE",
+  "categories": [
+    "Data Math",
+    "Data Management"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/list",
+          "description": "input to operator"
+        },
+        {
+          "type": "anything",
+          "description": "an operator symbol sets the operation"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "secondary operator value (ignored for bitnot)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float/list",
+          "description": "operator result"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "operator: +, -, *, /, !-, !/, %, pow, log, max, min, ==, !=, <, >, <=, >=, &&, ||, !, &, |, ^, ~, << or >>",
+      "default": "+"
+    },
+    {
+      "type": "float",
+      "description": "inlet value - ignored for bitnot",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[op] provides many operators and is most useful for lists, as there are objects in Pd Vanilla for all these operations."
+}

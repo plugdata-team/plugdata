@@ -1,0 +1,76 @@
+{
+  "title": [
+    "drawtext"
+  ],
+  "description": "draw numbers, symbols or texts for data structures",
+  "origin": "vanilla",
+  "categories": [
+    "Data Structures"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "sets visibility (1 = visible, 0 = invisible)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "field name to draw",
+      "default": ""
+    },
+    {
+      "type": "list",
+      "description": "(x, y) coordinates pair",
+      "default": "0 0"
+    },
+    {
+      "type": "float",
+      "description": "color",
+      "default": "0"
+    },
+    {
+      "type": "symbol",
+      "description": "optional label",
+      "default": ""
+    }
+  ],
+  "flags": [
+    {
+      "name": "-n",
+      "description": "makes it invisible initially"
+    },
+    {
+      "name": "-v <symbol>",
+      "description": "assigns a field to make it visible/invisible"
+    },
+    {
+      "name": "-xe",
+      "description": "disable mouse actions in edit mode"
+    },
+    {
+      "name": "-xr",
+      "description": "disable mouse actions in run mode"
+    },
+    {
+      "name": "-x",
+      "description": "disable mouse actions in both edit and run mode"
+    },
+    {
+      "name": "-e",
+      "description": "select and edit text after a single mouse click"
+    },
+    {
+      "name": "-ne",
+      "description": "disable text selection and editing"
+    }
+  ],
+  "methods": [],
+  "body": "[drawtext] shows a field of each scalar of the template it is in (a float, symbol or list) as text, which you can edit by double-clicking in run mode, or with a single click with -e. The position and color can also be field names, and an optional label is shown in front of the value. The -x, -xe and -xr flags disable mouse actions altogether or in edit or run mode."
+}

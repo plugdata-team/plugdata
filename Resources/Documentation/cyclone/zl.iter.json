@@ -1,0 +1,77 @@
+{
+  "title": [
+    "zl.iter"
+  ],
+  "description": "split a list into lists of a given size",
+  "origin": "cyclone",
+  "categories": [
+    "Data Management"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "performs the operation again on the last received list"
+        },
+        {
+          "type": "anything",
+          "description": "list to split"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "size of the lists to output"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "successive lists of the given size"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "size of the lists to output, minimum 1",
+      "default": "0"
+    }
+  ],
+  "flags": [
+    {
+      "name": "@zlmaxsize <float>",
+      "description": "maximum list size, 1 to 32767 (default 256)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "mode <symbol>",
+      "description": "changes the mode, as in [zl]"
+    },
+    {
+      "type": "zlclear",
+      "description": "clears the mode's arguments and the data received in both inlets"
+    },
+    {
+      "type": "zlmaxsize <float>",
+      "description": "sets the maximum list size, 1 to 32767"
+    }
+  ],
+  "body": "[zl.iter] breaks a list into successive lists of a given size; a shorter last part is output too. The argument or the right inlet sets the size, which is at least 1; the default 0 does nothing."
+}

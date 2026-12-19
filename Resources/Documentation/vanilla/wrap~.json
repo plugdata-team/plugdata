@@ -1,0 +1,36 @@
+{
+  "title": [
+    "wrap~"
+  ],
+  "description": "remainder modulo 1 for signals",
+  "origin": "vanilla",
+  "categories": [
+    "Signal Math"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "input to 'modulo 1' function"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "output of 'modulo 1' function"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[wrap~] gives the difference between the input and the largest integer not exceeding it, which for positive numbers is the fractional part."
+}

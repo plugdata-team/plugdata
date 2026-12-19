@@ -1,0 +1,41 @@
+{
+  "title": [
+    "part_draw"
+  ],
+  "description": "draw a particle system",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "draw <anything>",
+      "description": "drawing style: line or point"
+    }
+  ],
+  "body": ""
+}

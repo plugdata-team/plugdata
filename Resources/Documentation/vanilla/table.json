@@ -1,0 +1,27 @@
+{
+  "title": [
+    "table"
+  ],
+  "description": "subpatch with array",
+  "origin": "vanilla",
+  "categories": [
+    "Arrays and Tables"
+  ],
+  "inlets": [],
+  "outlets": [],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "sets array name",
+      "default": "internal"
+    },
+    {
+      "type": "float",
+      "description": "sets array size",
+      "default": "100"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[table] creates a subpatch with an array of the given name and size. Unlike [array define], it doesn't save the array contents with the patch."
+}

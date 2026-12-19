@@ -1,0 +1,100 @@
+{
+  "title": [
+    "pix_texture",
+    "pix_texture2"
+  ],
+  "description": "apply texture mapping",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        },
+        {
+          "type": "float",
+          "description": "nonzero turns texturing on, 0 off"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "ID of an external texture to use instead of the pix"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "texture info: ID, x ratio, y ratio, type, upside-down flag"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "env <float>",
+      "description": "texture environment mode: 0 GL_REPLACE, 1 GL_DECAL, 2 GL_BLEND, 3 GL_ADD, 4 GL_COMBINE, else GL_MODULATE"
+    },
+    {
+      "type": "quality <float>",
+      "description": "0=GL_NEAREST, 1=GL_LINEAR"
+    },
+    {
+      "type": "repeat <float>",
+      "description": "0=CLAMP_TO_EDGE, 1=REPEAT"
+    },
+    {
+      "type": "rectangle <float>",
+      "description": "use rectangle-texturing if available"
+    },
+    {
+      "type": "client_storage <float>",
+      "description": "use client-storage if available"
+    },
+    {
+      "type": "texunit <float>",
+      "description": "texture unit to bind the texture to (for shaders)"
+    },
+    {
+      "type": "pbo <float>",
+      "description": "number of pixel buffer objects to use"
+    },
+    {
+      "type": "yuv <float>",
+      "description": "nonzero uses native YUV mode if available (default 1)"
+    },
+    {
+      "type": "matrixcoord <float>",
+      "description": "nonzero uses the texture matrix for the coordinates"
+    },
+    {
+      "type": "mode <float>",
+      "description": "same as rectangle (deprecated)"
+    }
+  ],
+  "body": ""
+}

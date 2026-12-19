@@ -1,0 +1,74 @@
+{
+  "title": [
+    "line"
+  ],
+  "description": "send a series of linearly stepped numbers",
+  "origin": "vanilla",
+  "categories": [
+    "Triggers and Clocks"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "set target value and start ramp"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "set next ramp time (cleared when ramp starts)"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "sets time grain in ms"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "ramp values"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "initial ramp value",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "time grain in ms",
+      "default": "20 ms"
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "set <float>",
+      "description": "set initial ramp value"
+    },
+    {
+      "type": "stop",
+      "description": "stop the ramp"
+    }
+  ],
+  "body": "[line] outputs numbers ramping linearly to a target over a given time in ms, updating at a time grain (20 ms by default). A float in the left inlet sets the target and starts the ramp, using the time set in the middle inlet; without a time it jumps to the target. 'stop' stops the ramp and 'set' sets the current value without output."
+}

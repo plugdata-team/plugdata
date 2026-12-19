@@ -1,0 +1,56 @@
+{
+  "title": [
+    "oscformat"
+  ],
+  "description": "OSC messages to and from Pd lists",
+  "origin": "vanilla",
+  "categories": [
+    "Networking"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "list to format into an OSC packet"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "converted OSC packet from lists"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "list",
+      "description": "list of one or more addresses",
+      "default": ""
+    }
+  ],
+  "flags": [
+    {
+      "name": "-f <symbol>",
+      "description": "sets format as in the 'format' message"
+    }
+  ],
+  "methods": [
+    {
+      "type": "set <list>",
+      "description": "set one or more addresses"
+    },
+    {
+      "type": "format <symbol>",
+      "description": "characters set format types: 'b' (blob), 'i' (integer), 'f' (float), or 's' (string)"
+    }
+  ],
+  "body": "[oscformat] makes OSC (Open Sound Control) packets, byte by byte, suitable for sending over the network with [netsend] in UDP binary mode. The OSC address (the strings between the slashes) is given by the creation arguments or by \"set\" messages.\n\nIf a format is given (with the -f flag or the 'format' message), it interprets incoming data as integer, float, string or 'blob'. Blobs are given as an atom count followed by that number of elements; if the count is negative, the entire remaining message is included. Elements left over at the end of the format string get the default float and symbol conversions."
+}

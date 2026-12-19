@@ -1,0 +1,88 @@
+{
+  "title": [
+    "display"
+  ],
+  "description": "display messages",
+  "origin": "ELSE",
+  "categories": [
+    "UI"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "any message to be displayed"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "any input is passed through"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "number of characters",
+      "default": "0 - not fixed"
+    },
+    {
+      "type": "float",
+      "description": "refresh rate in ms",
+      "default": "100"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-chars <float>",
+      "description": "fixed number of characters (default 0 - not fixed)"
+    },
+    {
+      "name": "-refresh <float>",
+      "description": "redraw period and flash time in ms (default 100)"
+    },
+    {
+      "name": "-noflash",
+      "description": "prevents flashing when getting data"
+    },
+    {
+      "name": "-theme",
+      "description": "uses Pd's theme colors"
+    },
+    {
+      "name": "-transparent",
+      "description": "makes the background transparent"
+    },
+    {
+      "name": "-bgcolor <symbol>",
+      "description": "background color in hexadecimal (default #E0E0E0)"
+    },
+    {
+      "name": "-flashcolor <symbol>",
+      "description": "flash color in hexadecimal (default #4A4F51)"
+    },
+    {
+      "name": "-fgcolor <symbol>",
+      "description": "text color in hexadecimal (default #404040)"
+    },
+    {
+      "name": "-hidesel",
+      "description": "hides the 'symbol' and 'list' selectors"
+    },
+    {
+      "name": "-fontsize <float>",
+      "description": "sets the font size, 0 uses the patch's font size (default 0)"
+    }
+  ],
+  "methods": [],
+  "body": "[display] can display a message just like [print]. The 1st argument specifies a fixed number of characters to display. If \"0\" or no argument is given, the display automatically resizes according to the input message. If a message is larger than the fixed number of characters, the displayed message is truncated."
+}

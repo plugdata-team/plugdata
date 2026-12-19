@@ -8,6 +8,7 @@ enum ParameterType {
     tInt,
     tFloat,
     tColour,
+    tColourAlpha,
     tBool,
     tCombo,
     tRangeFloat,
@@ -16,16 +17,25 @@ enum ParameterType {
     tCustom
 };
 
-enum ParameterCategory {
-    cDimensions,
-    cGeneral,
-    cAppearance,
-    cLabel
+struct ParameterCategory {
+    String name;
+    int order;
 };
+
+inline ParameterCategory const cDimensions = {.name = "Dimensions", .order = 0};
+inline ParameterCategory const cGeneral = {.name = "General", .order = 1};
+inline ParameterCategory const cAppearance = {.name = "Appearance", .order = 2};
+inline ParameterCategory const cLabel = {.name = "Label", .order = 3};
 
 class PropertiesPanelProperty;
 using CustomPanelCreateFn = std::function<PropertiesPanelProperty*()>;
 using InteractionFn = std::function<void(bool)>;
+
+struct ParameterCondition {
+    Value* toggle;
+    var state;
+    bool inState; // Whether the parameter is editable while the toggle is in this state, or while it isn't
+};
 
 struct ObjectParameter {
     String name;
@@ -38,6 +48,7 @@ struct ObjectParameter {
     InteractionFn interactionFn;
     bool clip;
     double min, max;
+    SmallArray<ParameterCondition> enabledWhen;
 
     ObjectParameter(String const& name, ParameterType const type, ParameterCategory const category, Value* valuePtr, StringArray const& options, var defaultValue, CustomPanelCreateFn createFn = nullptr, InteractionFn interactionFn = nullptr, bool const clip = false, double const min = 0.0, double const max = 0.0)
         : name(name)
@@ -57,7 +68,12 @@ struct ObjectParameter {
 
 class ObjectParameters {
 public:
-    ObjectParameters() = default;
+    ObjectParameters(Component* owner) : owner(owner) {}
+
+    bool isValid() const
+    {
+        return owner != nullptr;
+    }
 
     HeapArray<ObjectParameter> getParameters()
     {
@@ -69,13 +85,18 @@ public:
         objectParameters.add(param);
     }
 
-    void resetAll()
+    void resetAll(Component const& context)
     {
-        auto const& lnf = LookAndFeel::getDefaultLookAndFeel();
+        if (!isValid())
+            return;
+
+        auto const& lnf = context.getLookAndFeel();
         for (auto param : objectParameters) {
             if (!param.defaultValue.isVoid()) {
-                if (param.type == tColour) {
-                    param.valuePtr->setValue(lnf.findColour(param.defaultValue).toString());
+                if (param.type == tColour || param.type == tColourAlpha) {
+                    // Colour defaults are a theme colour ID, or a literal colour as a hex string
+                    auto const colour = param.defaultValue.isString() ? Colour::fromString(param.defaultValue.toString()) : lnf.findColour(param.defaultValue);
+                    param.valuePtr->setValue(colourToVar(colour));
                 } else if (param.defaultValue.isArray() && param.defaultValue.getArray()->isEmpty()) {
                     return;
                 } else {
@@ -83,6 +104,25 @@ public:
                 }
             }
         }
+    }
+
+    void clear()
+    {
+        objectParameters.clear();
+    }
+
+    // Greys out a parameter in the inspector unless "toggle" is in the given state: a bool, or a combo's item number
+    void enableWhen(Value const* parameter, Value* toggle, var const& state = true, bool const inState = true)
+    {
+        for (auto& param : objectParameters) {
+            if (param.valuePtr == parameter)
+                param.enabledWhen.add({ toggle, state, inState });
+        }
+    }
+
+    void disableWhen(Value const* parameter, Value* toggle, var const& state = true)
+    {
+        enableWhen(parameter, toggle, state, false);
     }
 
     // ========= overloads for making different types of parameters =========
@@ -112,14 +152,14 @@ public:
         objectParameters.add(ObjectParameter(pString, tColour, pCat, pVal, StringArray(), pDefault));
     }
 
-    void addParamColourFG(Value* pVal)
+    void addParamColourFG(Value* pVal, bool allowAlpha = false)
     {
-        objectParameters.add(ObjectParameter("Foreground", tColour, cAppearance, pVal, StringArray(), PlugDataColour::canvasTextColourId));
+        objectParameters.add(ObjectParameter("Foreground", allowAlpha ? tColourAlpha : tColour, cAppearance, pVal, StringArray(), PlugDataColour::canvasTextColourId));
     }
 
-    void addParamColourBG(Value* pVal)
+    void addParamColourBG(Value* pVal, bool allowAlpha = false)
     {
-        objectParameters.add(ObjectParameter("Background", tColour, cAppearance, pVal, StringArray(), PlugDataColour::guiObjectBackgroundColourId));
+        objectParameters.add(ObjectParameter("Background", allowAlpha ? tColourAlpha : tColour, cAppearance, pVal, StringArray(), PlugDataColour::guiObjectBackgroundColourId));
     }
 
     void addParamColourLabel(Value* pVal)
@@ -174,4 +214,5 @@ public:
 
 private:
     HeapArray<ObjectParameter> objectParameters;
+    Component::SafePointer<Component> owner;
 };

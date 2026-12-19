@@ -7,6 +7,7 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "LookAndFeel.h"
 
 /*
  * This is a static class that handles all theming & formatting for UI objects placed onto the canvas
@@ -25,13 +26,28 @@ public:
         return instance;
     }
 
-    void updateTheme()
+    static unsigned int normalise(Colour const& colour)
     {
-        auto const& lnf = LookAndFeel::getDefaultLookAndFeel();
-        bg = lnf.findColour(PlugDataColour::guiObjectBackgroundColourId);
-        fg = lnf.findColour(PlugDataColour::canvasTextColourId);
-        lbl = lnf.findColour(PlugDataColour::commentTextColourId);
-        ln = lnf.findColour(PlugDataColour::guiObjectInternalOutlineColour);
+        auto hex = colour.toString().substring(2);
+        int col = static_cast<int>(strtol(hex.toRawUTF8(), 0, 16));
+        return col & 0xFFFFFF;
+    }
+
+    void updateTheme(pd::Instance* instance, PlugDataColours const& colours)
+    {
+        bg = colours.guiObjectBackgroundColour;
+        fg = colours.canvasTextColour;
+        lbl = colours.commentTextColour;
+        ln = colours.guiObjectInternalOutlineColour;
+
+        instance->setThis();
+        instance->lockAudioThread();
+        auto* gui = libpd_this_instance()->pd_gui;
+        gui->i_foregroundcolor = normalise(fg);
+        gui->i_backgroundcolor = normalise(bg);
+        gui->i_selectcolor = normalise(ln);
+        gui->i_gopcolor = normalise(colours.graphAreaColour);
+        instance->unlockAudioThread();
     }
 
     String getCompleteFormat(String const& name) const
@@ -82,11 +98,10 @@ private:
     // Initialisation parameters for GUI objects
     // Taken from pd save files, this will make sure that it directly initialises objects with the right parameters
     static inline UnorderedMap<String, String> const guiDefaults = {
-        // UI OBJECTS:
         { "bng", "25 250 50 0 empty empty empty 0 -10 0 10 @bgColour @fgColour @lblColour" },
         { "tgl", "25 0 empty empty empty 0 -10 0 10 @bgColour @fgColour @lblColour 0 1" },
         { "toggle", "25 0 empty empty empty 0 -10 0 10 @bgColour @fgColour @lblColour 0 1" },
-        { "button", "25 25 @bgColour_rgb @fgColour_rgb" },
+        { "button", "25 25 @bgColour @fgColour" },
         { "knob", "50 0 127 0 0 empty empty @bgColour @lnColour @fgColour 1 0 0 0 1 270 0 0 0 empty empty 0 12 6 -15 0 1 0 0" },
         { "vsl", "17 128 0 127 0 0 empty empty empty 0 -9 0 10 @bgColour @fgColour @lblColour 0 1" },
         { "hsl", "128 17 0 127 0 0 empty empty empty -2 -8 0 10 @bgColour @fgColour @lblColour 0 1" },
@@ -96,17 +111,17 @@ private:
         { "hradio", "20 1 0 8 empty empty empty 0 -8 0 10 @bgColour @fgColour @lblColour 0" },
         { "nbx", "4 18 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 @bgColour @fgColour @lblColour 0 256" },
         { "cnv", "15 100 60 empty empty empty 20 12 0 14 @lnColour @lblColour" },
-        { "function", "200 100 empty empty 0 1 @bgColour_rgb @lblColour_rgb 0 0 0 0 0 1000 0" },
-        { "scope~", "200 100 256 3 128 -1 1 0 0 0 0 @fgColour_rgb @bgColour_rgb @lnColour_rgb 0 empty" },
-        { "keyboard", "16 80 4 2 0 0 empty empty" },
-        { "messbox", "180 60 @bgColour_rgb @lblColour_rgb 0 12" },
+        { "function", "200 100 empty empty 0 1 @bgColour_rgb @lblColour_rgb 0 1 0 0 0 1000 0" },
+        { "scope~", "200 100 8 3 64 -1 1 0 0 0 0 @fgColour_rgb @bgColour_rgb @lnColour_rgb 0 empty 1 0 1 1 1 1 1" },
+        { "keyboard", "17 80 4 2 0 0 empty empty" },
+        { "messbox", "180 60 @bgColour_rgb @lblColour_rgb 0 14" },
         { "vu", "20 120 empty empty -1 -8 0 10 #404040 @lblColour 1 0" },
         { "popmenu", "128 26 12 @bgColour @fgColour \\  empty empty empty empty 1 0 -1 1 0 1 0 0 0 0 0" },
-        // ADDITIONAL UI OBJECTS:
         { "floatbox", "5 0 0 0 - - - 12" },
         { "symbolbox", "5 0 0 0 - - - 12" },
         { "listbox", "9 0 0 0 - - - 0" },
         { "numbox~", "4 15 100 @bgColour @fgColour 10 0 0 0" },
-        { "note", "0 14 Inter empty 0 @lblColour_rgb 0 @bgColour_rgb 0 0 note" }
+        { "note", "0 14 Inter empty 0 @lblColour_rgb 0 @bgColour_rgb 0 0 note" },
+        { "bicoeff", "450 150 eq 103.367 0.5 13.721 0 @bgColour @fgColour @lnColour 0 0 1"}
     };
 };

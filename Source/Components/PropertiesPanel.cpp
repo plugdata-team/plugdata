@@ -5,7 +5,6 @@
  */
 
 #include <juce_gui_basics/juce_gui_basics.h>
-#include <melatonin_blur/melatonin_blur.h>
 
 #include "Utility/Config.h"
 #include "Utility/Fonts.h"
@@ -38,13 +37,6 @@ PropertiesPanel::SectionComponent::SectionComponent(PropertiesPanel& propertiesP
         propertyComponents.getFirst()->setRoundedCorners(true, false);
         propertyComponents.getLast()->setRoundedCorners(false, true);
     }
-
-    if (parent.drawShadowAndOutline) {
-        dropShadow = std::make_unique<melatonin::DropShadow>();
-        dropShadow->setColor(Colour(0, 0, 0).withAlpha(0.4f));
-        dropShadow->setRadius(7);
-        dropShadow->setSpread(0);
-    }
 }
 
 PropertiesPanel::SectionComponent::~SectionComponent()
@@ -54,6 +46,8 @@ PropertiesPanel::SectionComponent::~SectionComponent()
 
 void PropertiesPanel::SectionComponent::paint(Graphics& g)
 {
+    auto const& colours = getThemeColours(*this);
+
     auto [x, width] = parent.getContentXAndWidth();
 
     auto titleX = x;
@@ -65,23 +59,21 @@ void PropertiesPanel::SectionComponent::paint(Graphics& g)
     auto const titleHeight = title.isEmpty() ? 0 : parent.titleHeight;
 
     if (titleHeight != 0) {
-        Fonts::drawStyledText(g, title, titleX, 0, width - 4, titleHeight, findColour(PlugDataColour::panelTextColourId), Semibold, 14.5f);
+        Fonts::drawStyledText(g, title, titleX, 0, width - 4, titleHeight, colours.panelTextColour, Semibold, 14.5f);
     }
 
-    auto const propertyBounds = Rectangle<float>(x, titleHeight + 8.0f, width, getHeight() - (titleHeight + 16.0f));
+    auto const propertyBounds = Rectangle<int>(x, titleHeight + 8.0f, width, getHeight() - (titleHeight + 16.0f));
 
     if (parent.drawShadowAndOutline) {
-        Path p;
-        p.addRoundedRectangle(propertyBounds.reduced(3.0f), Corners::largeCornerRadius);
-        dropShadow->render(g, p);
+        StackShadow::drawShadowForRect(g, propertyBounds, Corners::largeCornerRadius, StackShadow::Card);
     }
 
     g.setColour(findColour(parent.panelColour));
-    g.fillRoundedRectangle(propertyBounds, Corners::largeCornerRadius);
+    g.fillRoundedRectangle(propertyBounds.toFloat(), Corners::largeCornerRadius);
 
     if (parent.drawShadowAndOutline) {
         g.setColour(findColour(parent.separatorColour));
-        g.drawRoundedRectangle(propertyBounds, Corners::largeCornerRadius, 1.0f);
+        g.drawRoundedRectangle(propertyBounds.toFloat(), Corners::largeCornerRadius, 1.0f);
     }
 
     if (!propertyComponents.isEmpty() && !extraHeaderNames.isEmpty()) {
@@ -89,7 +81,7 @@ void PropertiesPanel::SectionComponent::paint(Graphics& g)
         auto const extraHeaderWidth = propertyBounds.getWidth() / static_cast<float>(extraHeaderNames.size());
 
         for (auto& extraHeader : extraHeaderNames) {
-            auto const colour = findColour(PlugDataColour::panelTextColourId).withAlpha(0.75f);
+            auto const colour = colours.panelTextColour.withAlpha(0.75f);
             Fonts::drawText(g, extraHeader, propertyBounds.removeFromLeft(extraHeaderWidth), colour, 15, Justification::centred);
         }
     }
@@ -105,7 +97,7 @@ void PropertiesPanel::SectionComponent::paintOverChildren(Graphics& g)
 {
     auto [x, width] = parent.getContentXAndWidth();
 
-    g.setColour(findColour(PlugDataColour::toolbarOutlineColourId));
+    g.setColour(getThemeColours(*this).toolbarOutlineColour);
 
     for (int i = 0; i < propertyComponents.size() - 1; i++) {
         auto const y = propertyComponents[i]->getBottom() + padding;
@@ -187,6 +179,36 @@ PropertiesPanel::SectionComponent* PropertiesPanel::PropertyHolderComponent::get
     return nullptr;
 }
 
+static StringArray buildComboMenu(ComboBox& comboBox,
+    Array<PropertiesPanel::ComboComponent::OptionSection> const& sections, StringArray const& flatItems)
+{
+    auto* menu = comboBox.getRootMenu();
+    StringArray allItems;
+    int id = 1;
+
+    for (auto const& section : sections) {
+        PopupMenu subMenu;
+
+        for (auto const& item : section.items)
+            subMenu.addItem(id++, item);
+
+        menu->addSubMenu(section.title, subMenu);
+        allItems.addArray(section.items);
+    }
+
+    if (!flatItems.isEmpty()) {
+        if (!sections.isEmpty())
+            menu->addSeparator();
+
+        for (auto const& item : flatItems)
+            menu->addItem(id++, item);
+
+        allItems.addArray(flatItems);
+    }
+
+    return allItems;
+}
+
 PropertiesPanel::ComboComponent::ComboComponent(String const& propertyName, Value const& value, StringArray const& options)
     : PropertiesPanelProperty(propertyName)
     , items(options)
@@ -207,6 +229,18 @@ PropertiesPanel::ComboComponent::ComboComponent(String const& propertyName, Stri
     addAndMakeVisible(comboBox);
 }
 
+PropertiesPanel::ComboComponent::ComboComponent(String const& propertyName, Value const& value, Sections const& sections, StringArray const& flatItems)
+    : PropertiesPanelProperty(propertyName)
+    , sections(sections.sections)
+    , flatItems(flatItems)
+{
+    items = buildComboMenu(comboBox, this->sections, this->flatItems);
+    comboBox.getProperties().set("Style", "Inspector");
+    comboBox.getSelectedIdAsValue().referTo(value);
+
+    addAndMakeVisible(comboBox);
+}
+
 void PropertiesPanel::ComboComponent::resized()
 {
     comboBox.setBounds(getLocalBounds().removeFromRight(getWidth() / (2 - hideLabel)));
@@ -214,6 +248,9 @@ void PropertiesPanel::ComboComponent::resized()
 
 PropertiesPanelProperty* PropertiesPanel::ComboComponent::createCopy()
 {
+    if (!sections.isEmpty())
+        return new ComboComponent(getName(), comboBox.getSelectedIdAsValue(), Sections(sections), flatItems);
+
     return new ComboComponent(getName(), comboBox.getSelectedIdAsValue(), items);
 }
 
@@ -228,9 +265,9 @@ public:
 
     void paint(Graphics& g) override
     {
-        auto const font = Font(fontName, 15, Font::plain);
+        auto const font = Font(FontOptions(fontName, 15, Font::plain));
         g.setFont(font);
-        g.setColour(findColour(PlugDataColour::panelTextColourId));
+        g.setColour(getThemeColours(*this).panelTextColour);
         g.drawText(fontName, getLocalBounds().reduced(2), Justification::centredLeft);
     }
 
@@ -264,9 +301,10 @@ PropertiesPanel::FontComponent::FontComponent(String const& propertyName, Value 
         comboBox.getRootMenu()->addCustomItem(n + 1, std::make_unique<FontEntry>(extraFontOptions[n]), nullptr, extraFontOptions[n]);
     }
 
-    comboBox.setText(value.toString());
+    comboBox.setText(value.toString(), dontSendNotification);
     comboBox.getProperties().set("Style", "Inspector");
     fontValue.referTo(value);
+    fontValue.addListener(this);
 
     comboBox.onChange = [this, extraFontOptions, propertyName] {
         auto fontName = extraFontOptions[comboBox.getSelectedItemIndex()];
@@ -285,11 +323,21 @@ PropertiesPanel::FontComponent::FontComponent(String const& propertyName, Value 
         fontValue.setValue(fontName);
     };
 
-    setLookAndFeel(&LookAndFeel::getDefaultLookAndFeel());
+    setLookAndFeel(nullptr);
 
     addAndMakeVisible(comboBox);
 
     lookAndFeelChanged();
+}
+
+PropertiesPanel::FontComponent::~FontComponent()
+{
+    fontValue.removeListener(this);
+}
+
+void PropertiesPanel::FontComponent::valueChanged(Value& value)
+{
+    comboBox.setText(value.toString(), dontSendNotification);
 }
 
 PropertiesPanelProperty* PropertiesPanel::FontComponent::createCopy()
@@ -299,7 +347,7 @@ PropertiesPanelProperty* PropertiesPanel::FontComponent::createCopy()
 
 void PropertiesPanel::FontComponent::lookAndFeelChanged()
 {
-    comboBox.setColour(ComboBox::textColourId, isFontMissing ? Colours::red : findColour(PlugDataColour::panelTextColourId));
+    comboBox.setColour(ComboBox::textColourId, isFontMissing ? Colours::red : getThemeColours(*this).panelTextColour);
 }
 
 void PropertiesPanel::FontComponent::setFont(String const& fontName)
@@ -345,8 +393,14 @@ PropertiesPanel::BoolComponent::~BoolComponent()
 
 void PropertiesPanel::BoolComponent::init()
 {
+    if (textOptions.size() == 2) {
+        auto const off = textOptions[0].toLowerCase();
+        auto const on = textOptions[1].toLowerCase();
+        isOnOffPair = (off == "no" && on == "yes") || (off == "off" && on == "on");
+    }
+
     toggleStateValue.addListener(this);
-    setLookAndFeel(&LookAndFeel::getDefaultLookAndFeel());
+    setLookAndFeel(nullptr);
     lookAndFeelChanged();
 }
 
@@ -369,25 +423,71 @@ bool PropertiesPanel::BoolComponent::hitTest(int const x, int const y)
     return bounds.contains(x, y);
 }
 
+// Shared look of the segmented bool control, also used by the colour field
+static void drawControlTrack(Graphics& g, PlugDataColours const& colours, Rectangle<float> const bounds)
+{
+    g.setColour(colours.panelTextColour.withAlpha(0.07f));
+    g.fillRoundedRectangle(bounds, Corners::defaultCornerRadius);
+}
+
+static void drawControlThumb(Graphics& g, PlugDataColours const& colours, Rectangle<float> const bounds, Colour const fill, float const outlineAlpha = 0.12f)
+{
+    g.setColour(fill);
+    g.fillRoundedRectangle(bounds, Corners::defaultCornerRadius - 2.0f);
+    g.setColour(colours.panelTextColour.withAlpha(outlineAlpha));
+    g.drawRoundedRectangle(bounds, Corners::defaultCornerRadius - 2.0f, 0.5f);
+}
+
+static void drawControlHover(Graphics& g, PlugDataColours const& colours, Rectangle<float> const bounds)
+{
+    g.setColour(colours.panelTextColour.withAlpha(0.05f));
+    g.fillRoundedRectangle(bounds, Corners::defaultCornerRadius - 2.0f);
+}
+
+// Drawn as a two-segment control, with the selected option on a raised thumb
 void PropertiesPanel::BoolComponent::paint(Graphics& g)
 {
-    bool const isDown = getValue<bool>(toggleStateValue);
+    auto const& colours = getThemeColours(*this);
+    auto const selectedIndex = static_cast<int>(getValue<bool>(toggleStateValue));
     bool const isOver = isMouseOver();
 
-    auto const bounds = getLocalBounds().toFloat().removeFromRight(getWidth() / (2.0f - hideLabel));
-    auto const buttonBounds = bounds.reduced(4);
+    if (!isEnabled())
+        g.beginTransparencyLayer(0.5f);
 
-    if (isDown || isOver) {
-        // Add some alpha to make it look good on any background...
-        g.setColour(findColour(PlugDataColour::sidebarActiveBackgroundColourId).contrasting(isOver ? 0.125f : 0.2f).withAlpha(0.25f));
-        g.fillRoundedRectangle(buttonBounds, Corners::defaultCornerRadius);
-    }
-    auto textColour = findColour(PlugDataColour::panelTextColourId);
+    auto const track = getControlBounds();
+    drawControlTrack(g, colours, track);
 
-    if (!isEnabled()) {
-        textColour = findColour(PlugDataColour::panelTextColourId).withAlpha(0.5f);
+    auto segments = track.reduced(2.0f);
+    std::array<Rectangle<float>, 2> const segmentBounds = { segments.removeFromLeft(segments.getWidth() / 2.0f), segments };
+    auto const hoveredIndex = isOver ? static_cast<int>(getMouseXYRelative().x >= track.getCentreX()) : -1;
+
+    for (int i = 0; i < 2; i++) {
+        auto const& segment = segmentBounds[i];
+        bool const isSelected = i == selectedIndex;
+
+        // An enabled on/off property is drawn in the selection colour, like active buttons in the toolbar
+        bool const isActive = isSelected && isOnOffPair && i == 1;
+        auto const accent = colours.objectSelectedOutlineColour;
+
+        bool const isLightTheme = colours.panelTextColour.getPerceivedBrightness() < 0.5f;
+        auto controlThumbColour = isLightTheme ? Colours::white : colours.panelTextColour.withAlpha(0.2f);
+
+        if (isActive)
+            drawControlThumb(g, colours, segment, accent);
+        else if (isSelected)
+            drawControlThumb(g, colours, segment, controlThumbColour);
+        else if (i == hoveredIndex)
+            drawControlHover(g, colours, segment);
+
+        auto textColour = colours.panelTextColour.withAlpha(isSelected ? 1.0f : 0.55f);
+        if (isActive)
+            textColour = accent.getPerceivedBrightness() > 0.7f ? Colours::black : Colours::white;
+
+        Fonts::drawFittedText(g, textOptions[i], segment.toNearestInt().reduced(2, 0), textColour, 1, 0.8f, 13.0f, Justification::centred);
     }
-    Fonts::drawText(g, textOptions[isDown], bounds, textColour, 14.5f, Justification::centred);
+
+    if (!isEnabled())
+        g.endTransparencyLayer();
 
     // Paint label
     PropertiesPanelProperty::paint(g);
@@ -403,12 +503,24 @@ void PropertiesPanel::BoolComponent::mouseExit(MouseEvent const& e)
     repaint();
 }
 
+void PropertiesPanel::BoolComponent::mouseMove(MouseEvent const& e)
+{
+    // The hovered segment follows the mouse
+    repaint();
+}
+
 void PropertiesPanel::BoolComponent::mouseUp(MouseEvent const& e)
 {
-    if(!e.mods.isLeftButtonDown())
+    if (!isRealClickEvent(e))
         return;
-    
-    toggleStateValue.setValue(!getValue<bool>(toggleStateValue));
+
+    // Select the clicked segment
+    bool const currentState = getValue<bool>(toggleStateValue);
+    bool const newState = e.position.x >= getControlBounds().getCentreX();
+
+    if (newState != currentState)
+        toggleStateValue.setValue(newState);
+
     repaint();
 }
 
@@ -418,10 +530,11 @@ void PropertiesPanel::BoolComponent::valueChanged(Value& v)
         repaint();
 }
 
-PropertiesPanel::InspectorColourComponent::InspectorColourComponent(String const& propertyName, Value const& value)
+PropertiesPanel::ColourComponent::ColourComponent(String const& propertyName, Value const& value, bool canHaveAlpha, bool shouldFillBackground)
     : PropertiesPanelProperty(propertyName)
+    , allowAlpha(canHaveAlpha)
+    , fillBackground(shouldFillBackground)
 {
-
     currentColour.referTo(value);
     setWantsKeyboardFocus(true);
 
@@ -430,200 +543,36 @@ PropertiesPanel::InspectorColourComponent::InspectorColourComponent(String const
     addAndMakeVisible(hexValueEditor);
     hexValueEditor.setJustificationType(Justification::centred);
     hexValueEditor.setInterceptsMouseClicks(false, true);
-    hexValueEditor.setFont(Fonts::getCurrentFont().withHeight(13.5f));
+    hexValueEditor.setFont(Fonts::getTabularNumbersFont().withHeight(13.0f));
 
     hexValueEditor.onEditorShow = [this] {
         auto* editor = hexValueEditor.getCurrentTextEditor();
-        editor->setBorder(BorderSize<int>(0, 0, 4, 1));
+        // Centred text also gets shifted by the TextEditor's left indent, so move a pixel of border to the right
+        editor->setBorder({ 0, 0, 4, 2 });
         editor->setJustification(Justification::centred);
-        editor->setInputRestrictions(7, "#0123456789ABCDEFabcdef");
-        editor->applyColourToAllText(Colour::fromString(currentColour.toString()).contrasting(0.95f));
+        editor->setInputRestrictions(allowAlpha ? 9 : 7, "#0123456789ABCDEFabcdef");
     };
 
     hexValueEditor.onEditorHide = [this] {
-        colour = String("ff") + hexValueEditor.getText().substring(1).toLowerCase();
-        currentColour.setValue(colour);
+        if (allowAlpha) {
+            colour = hexValueEditor.getText().substring(1).toLowerCase();
+        } else {
+            colour = String("ff") + hexValueEditor.getText().substring(1).toLowerCase();
+        }
+        currentColour.setValue(colourToVar(Colour::fromString(colour.toString())));
     };
 
     hexValueEditor.onTextChange = [this] {
-        colour = String("ff") + hexValueEditor.getText().substring(1).toLowerCase();
+        if (allowAlpha) {
+            colour = hexValueEditor.getText().substring(1).toLowerCase();
+        } else {
+            colour = String("ff") + hexValueEditor.getText().substring(1).toLowerCase();
+        }
     };
 
     updateHexValue();
 
-    setLookAndFeel(&LookAndFeel::getDefaultLookAndFeel());
-
-    repaint();
-}
-
-PropertiesPanel::InspectorColourComponent::~InspectorColourComponent()
-{
-    currentColour.removeListener(this);
-}
-
-PropertiesPanelProperty* PropertiesPanel::InspectorColourComponent::createCopy()
-{
-    return new InspectorColourComponent(getName(), currentColour);
-}
-
-void PropertiesPanel::InspectorColourComponent::updateHexValue()
-{
-    hexValueEditor.setColour(Label::textColourId, Colour::fromString(currentColour.toString()).contrasting(0.95f));
-    hexValueEditor.setText(String("#") + currentColour.toString().substring(2).toUpperCase(), dontSendNotification);
-}
-
-void PropertiesPanel::InspectorColourComponent::resized()
-{
-    auto const bounds = getLocalBounds().removeFromRight(getWidth() / (2 - hideLabel));
-    if (isMouseOver) {
-        hexValueEditor.setBounds(bounds.reduced(1).withTrimmedRight(24));
-    } else {
-        hexValueEditor.setBounds(bounds.reduced(1));
-    }
-}
-
-void PropertiesPanel::InspectorColourComponent::paint(Graphics& g)
-{
-    auto const colour = Colour::fromString(currentColour.toString());
-    auto const hoverColour = isMouseOver ? colour.brighter(0.4f) : colour;
-
-    auto swatchBounds = getLocalBounds().removeFromRight(getWidth() / 2).toFloat().reduced(4.5f);
-    g.setColour(hoverColour);
-    g.fillRoundedRectangle(swatchBounds, Corners::defaultCornerRadius);
-    g.setColour(colour.darker(0.15f));
-    g.drawRoundedRectangle(swatchBounds, Corners::defaultCornerRadius, 0.8f);
-
-    if (isMouseOver) {
-        g.setColour(hoverColour.contrasting(0.85f));
-        g.setFont(Fonts::getIconFont().withHeight(11.5f));
-        g.drawText(Icons::Eyedropper, swatchBounds.removeFromRight(24), Justification::centred);
-
-        g.setColour(colour.darker(0.15f));
-        g.drawLine(getWidth() - 28, 4, getWidth() - 28, getHeight() - 4);
-    }
-
-    PropertiesPanelProperty::paint(g);
-}
-
-void PropertiesPanel::InspectorColourComponent::valueChanged(Value& v)
-{
-    if (v.refersToSameSourceAs(currentColour)) {
-        updateHexValue();
-        repaint();
-    }
-}
-
-void PropertiesPanel::InspectorColourComponent::mouseDown(MouseEvent const& e)
-{
-    if (hexValueEditor.isBeingEdited() && e.getNumberOfClicks() > 1)
-        return;
-
-    if (e.x > getWidth() - 28) {
-        auto const pickerBounds = getScreenBounds().withTrimmedLeft(getWidth() / 2).expanded(5);
-
-        ColourPicker::getInstance().show(findParentComponentOfClass<PluginEditor>(), getTopLevelComponent(), false, Colour::fromString(currentColour.toString()), pickerBounds, [_this = SafePointer(this)](Colour const c) {
-            if (!_this)
-                return;
-
-            _this->currentColour = c.toString();
-            _this->repaint();
-        });
-    } else {
-        hexValueEditor.showEditor();
-    }
-}
-
-void PropertiesPanel::InspectorColourComponent::mouseEnter(MouseEvent const& e)
-{
-    isMouseOver = true;
-    resized();
-    repaint();
-}
-
-void PropertiesPanel::InspectorColourComponent::mouseExit(MouseEvent const& e)
-{
-    isMouseOver = false;
-    resized();
-    repaint();
-}
-
-class SwatchComponent final : public Component {
-
-public:
-    explicit SwatchComponent(Value const& colour)
-    {
-        colourValue.referTo(colour);
-    }
-
-    void paint(Graphics& g) override
-    {
-        auto const colour = Colour::fromString(colourValue.toString());
-
-        g.setColour(isMouseOver() ? colour.brighter(0.4f) : colour);
-        g.fillEllipse(getLocalBounds().reduced(1).toFloat());
-        g.setColour(colour.darker(0.2f));
-        g.drawEllipse(getLocalBounds().reduced(1).toFloat(), 0.8f);
-    }
-
-    void mouseEnter(MouseEvent const& e) override
-    {
-        repaint();
-    }
-
-    void mouseExit(MouseEvent const& e) override
-    {
-        repaint();
-    }
-
-    void mouseDown(MouseEvent const& e) override
-    {
-        auto const pickerBounds = getScreenBounds().expanded(5);
-        ColourPicker::getInstance().show(findParentComponentOfClass<PluginEditor>(), getTopLevelComponent(), false, Colour::fromString(colourValue.toString()), pickerBounds, [_this = SafePointer(this)](Colour const c) {
-            if (!_this)
-                return;
-
-            _this->colourValue = c.toString();
-            _this->repaint();
-        });
-    }
-
-    Value colourValue;
-};
-
-PropertiesPanel::ColourComponent::ColourComponent(String const& propertyName, Value& value)
-    : PropertiesPanelProperty(propertyName)
-    , swatchComponent(std::make_unique<SwatchComponent>(value))
-{
-
-    currentColour.referTo(value);
-    currentColour.addListener(this);
-    setWantsKeyboardFocus(false);
-
-    addAndMakeVisible(hexValueEditor);
-    hexValueEditor.getProperties().set("NoOutline", true);
-    hexValueEditor.getProperties().set("NoBackground", true);
-    hexValueEditor.setInputRestrictions(7, "#0123456789ABCDEFabcdef");
-    hexValueEditor.setColour(outlineColourId, Colour());
-    hexValueEditor.setJustification(Justification::centred);
-
-    hexValueEditor.onReturnKey = [this] {
-        grabKeyboardFocus();
-    };
-
-    hexValueEditor.onTextChange = [this] {
-        colour = String("ff") + hexValueEditor.getText().substring(1).toLowerCase();
-    };
-
-    hexValueEditor.onFocusLost = [this] {
-        currentColour.setValue(colour);
-    };
-
-    addAndMakeVisible(*swatchComponent);
-    updateHexValue();
-
-    setLookAndFeel(&LookAndFeel::getDefaultLookAndFeel());
-
-    repaint();
+    setLookAndFeel(nullptr);
 }
 
 PropertiesPanel::ColourComponent::~ColourComponent()
@@ -631,29 +580,63 @@ PropertiesPanel::ColourComponent::~ColourComponent()
     currentColour.removeListener(this);
 }
 
-void PropertiesPanel::ColourComponent::lookAndFeelChanged()
-{
-    // TextEditor is special, setColour() will only change newly typed text colour
-    hexValueEditor.applyColourToAllText(findColour(PlugDataColour::panelTextColourId));
-}
-
 PropertiesPanelProperty* PropertiesPanel::ColourComponent::createCopy()
 {
-    return new ColourComponent(getName(), currentColour);
+    return new ColourComponent(getName(), currentColour, allowAlpha, fillBackground);
+}
+
+void PropertiesPanel::ColourComponent::setFillBackground(bool shouldFillBackground)
+{
+    fillBackground = shouldFillBackground;
 }
 
 void PropertiesPanel::ColourComponent::updateHexValue()
 {
-    hexValueEditor.setText(String("#") + currentColour.toString().substring(2).toUpperCase());
+    hexValueEditor.setText(String("#") + getValue<Colour>(currentColour).toString().substring(2).toUpperCase(), dontSendNotification);
+}
+
+// Square on the left of the field, inset like the thumb of the segmented control
+Rectangle<float> PropertiesPanel::ColourComponent::getSwatchBounds() const
+{
+    auto const field = getControlBounds().reduced(2.0f);
+    return field.withWidth(field.getHeight());
 }
 
 void PropertiesPanel::ColourComponent::resized()
 {
-    auto bounds = getLocalBounds().removeFromRight(getWidth() / (2 - hideLabel));
-    auto const colourSwatchBounds = bounds.removeFromLeft(getHeight()).reduced(4).translated(12, 0);
+    auto const field = getControlBounds();
+    auto const textX = getSwatchBounds().getRight() + 1.0f;
+    hexValueEditor.setBounds(field.withLeft(textX).withTrimmedRight(2.0f).toNearestInt().withY(0).withHeight(getHeight()));
+}
 
-    swatchComponent->setBounds(colourSwatchBounds);
-    hexValueEditor.setBounds(bounds.translated(0, -3));
+void PropertiesPanel::ColourComponent::paint(Graphics& g)
+{
+    auto const& colours = getThemeColours(*this);
+    auto const colour = getValue<Colour>(currentColour);
+    auto const swatchBounds = getSwatchBounds();
+
+    if (!isEnabled())
+        g.beginTransparencyLayer(0.5f);
+
+    if(fillBackground)
+        drawControlTrack(g, colours, getControlBounds());
+
+    if (allowAlpha && !colour.isOpaque()) {
+        Path swatchShape;
+        swatchShape.addRoundedRectangle(swatchBounds, Corners::defaultCornerRadius - 2.0f);
+
+        Graphics::ScopedSaveState saveState(g);
+        g.reduceClipRegion(swatchShape);
+        g.fillCheckerBoard(swatchBounds, 4.5f, 4.5f, Colours::white, Colours::lightgrey);
+    }
+
+    // Stronger outline than the segmented thumb, so light swatches stay visible on light themes and dark ones on dark themes
+    drawControlThumb(g, colours, swatchBounds, colour, isMouseOverSwatch ? 0.45f : 0.2f);
+
+    if (!isEnabled())
+        g.endTransparencyLayer();
+
+    PropertiesPanelProperty::paint(g);
 }
 
 void PropertiesPanel::ColourComponent::valueChanged(Value& v)
@@ -662,6 +645,46 @@ void PropertiesPanel::ColourComponent::valueChanged(Value& v)
         updateHexValue();
         repaint();
     }
+}
+
+void PropertiesPanel::ColourComponent::mouseDown(MouseEvent const& e)
+{
+    if (hexValueEditor.isBeingEdited() && e.getNumberOfClicks() > 1)
+        return;
+
+    auto const field = getControlBounds();
+    if (!field.contains(e.position))
+        return;
+
+    // The swatch opens the picker, the hex code is edited in place
+    if (e.position.x < hexValueEditor.getX()) {
+        auto const pickerBounds = (field.toNearestInt() + getScreenPosition()).expanded(5);
+
+        ColourPicker::getInstance()->show(findParentComponentOfClass<PluginEditor>(), getTopLevelComponent(), false, getValue<Colour>(currentColour), pickerBounds, [_this = SafePointer(this)](Colour const c) {
+            if (!_this)
+                return;
+
+            _this->currentColour = colourToVar(c);
+            _this->repaint();
+        });
+    } else {
+        hexValueEditor.showEditor();
+    }
+}
+
+void PropertiesPanel::ColourComponent::mouseMove(MouseEvent const& e)
+{
+    auto const overSwatch = getControlBounds().contains(e.position) && e.position.x < hexValueEditor.getX();
+    if (overSwatch != isMouseOverSwatch) {
+        isMouseOverSwatch = overSwatch;
+        repaint();
+    }
+}
+
+void PropertiesPanel::ColourComponent::mouseExit(MouseEvent const& e)
+{
+    isMouseOverSwatch = false;
+    repaint();
 }
 
 PropertiesPanel::RangeComponent::RangeComponent(String const& propertyName, Value const& value, bool const integerMode)
@@ -705,6 +728,12 @@ PropertiesPanel::RangeComponent::RangeComponent(String const& propertyName, Valu
     minLabel.onReturnKey = setMinimum;
     maxLabel.onValueChange = setMaximum;
     maxLabel.onReturnKey = setMaximum;
+
+    for (auto* label : { &minLabel, &maxLabel }) {
+        label->onEditorShow = [label] {
+            label->getCurrentTextEditor()->setBorder(getInlineEditorBorder());
+        };
+    }
 }
 
 PropertiesPanel::RangeComponent::~RangeComponent()
@@ -758,99 +787,63 @@ template class PropertiesPanel::EditableComponent<String>;
 template class PropertiesPanel::EditableComponent<int>;
 template class PropertiesPanel::EditableComponent<float>;
 
-PropertiesPanel::FilePathComponent::FilePathComponent(String const& propertyName, Value const& value)
+PropertiesPanel::PathComponent::PathComponent(String const& propertyName, Value const& value, Mode const browseMode, String const& extension, String const& lastFileIdentifier)
     : PropertiesPanelProperty(propertyName)
     , property(value)
+    , mode(browseMode)
+    , fileExtension(extension)
+    , lastFileId(lastFileIdentifier)
 {
-    label.setEditable(true, false);
-    label.getTextValue().referTo(property);
-    label.addMouseListener(this, true);
-    label.setFont(Font(14));
-
-    addAndMakeVisible(label);
-    addAndMakeVisible(browseButton);
-
-    browseButton.onClick = [this] {
-        Dialogs::showSaveDialog([this](URL const& url) {
-            auto const result = url.getLocalFile();
-            if (result.getParentDirectory().exists()) {
-                label.setText(result.getFullPathName(), sendNotification);
-            }
-        },
-            "", "", getTopLevelComponent());
-    };
-}
-
-PropertiesPanelProperty* PropertiesPanel::FilePathComponent::createCopy()
-{
-    return new FilePathComponent(getName(), property);
-}
-
-void PropertiesPanel::FilePathComponent::paint(Graphics& g)
-{
-    PropertiesPanelProperty::paint(g);
-
-    g.setColour(findColour(PlugDataColour::panelBackgroundColourId));
-    g.fillRect(getLocalBounds().removeFromRight(getHeight()));
-}
-
-void PropertiesPanel::FilePathComponent::resized()
-{
-    auto labelBounds = getLocalBounds().removeFromRight(getWidth() / 2);
-    label.setBounds(labelBounds);
-    browseButton.setBounds(labelBounds.removeFromRight(getHeight()));
-}
-
-PropertiesPanel::DirectoryPathComponent::DirectoryPathComponent(String const& propertyName, Value const& value)
-    : PropertiesPanelProperty(propertyName)
-    , property(value)
-{
-    setPath(value.toString());
     addAndMakeVisible(browseButton);
     property.addListener(this);
 
-    browseButton.onClick = [this] {
-        Dialogs::showOpenDialog([this](URL const& url) {
-            auto const result = url.getLocalFile();
-            if (result.exists()) {
-                setPath(result.getFullPathName());
-            }
-        },
-            false, true, "", "", getTopLevelComponent());
-    };
+    browseButton.onClick = [this] { browse(); };
 }
 
-void PropertiesPanel::DirectoryPathComponent::valueChanged(Value& v)
+void PropertiesPanel::PathComponent::browse()
 {
-    label = v.toString();
-    repaint();
-}
+    auto const setPath = [property = property](URL const& url) mutable { property = url.getLocalFile().getFullPathName(); };
 
-void PropertiesPanel::DirectoryPathComponent::setPath(String path)
-{
-    property = path;
-    if (path.length() > 46) {
-        path = "..." + path.substring(path.length() - 46, path.length()).fromFirstOccurrenceOf("/", true, false);
+    if (mode == SaveMode) {
+        Dialogs::showSaveDialog(setPath, fileExtension, lastFileId, getTopLevelComponent());
+    } else {
+        bool const selectFiles = fileExtension.isNotEmpty();
+        Dialogs::showOpenDialog(setPath, selectFiles, !selectFiles, fileExtension, lastFileId, getTopLevelComponent());
     }
-    label = path;
+}
+
+void PropertiesPanel::PathComponent::valueChanged(Value&)
+{
     repaint();
 }
 
-PropertiesPanelProperty* PropertiesPanel::DirectoryPathComponent::createCopy()
+PropertiesPanelProperty* PropertiesPanel::PathComponent::createCopy()
 {
-    return new DirectoryPathComponent(getName(), property);
+    return new PathComponent(getName(), property, mode, fileExtension, lastFileId);
 }
 
-void PropertiesPanel::DirectoryPathComponent::paint(Graphics& g)
+void PropertiesPanel::PathComponent::paint(Graphics& g)
 {
     PropertiesPanelProperty::paint(g);
 
-    g.setColour(findColour(PlugDataColour::panelTextColourId).withAlpha(0.8f));
-    g.setFont(Fonts::getDefaultFont().withHeight(14));
-    g.drawText(label, 90, 2, getWidth() - 120, getHeight() - 4, Justification::centredLeft);
+    auto const bounds = getLocalBounds().withLeft(getWidth() / 2).withTrimmedRight(getHeight()).reduced(5, 0);
+    auto const font = Fonts::getDefaultFont().withHeight(14);
+    auto const separator = String(File::getSeparatorString());
+
+    // Drop leading directories, then leading characters, until the path fits
+    auto path = property.toString();
+    for (auto tail = path; Fonts::getStringWidthInt(path, font) > bounds.getWidth() && tail.isNotEmpty();) {
+        auto const atDirectory = tail.contains(separator);
+        tail = atDirectory ? tail.fromFirstOccurrenceOf(separator, false, false) : tail.substring(1);
+        path = "..." + (atDirectory ? separator : String()) + tail;
+    }
+
+    g.setColour(getThemeColours(*this).panelTextColour.withAlpha(0.8f));
+    g.setFont(font);
+    g.drawText(path, bounds, Justification::centredLeft);
 }
 
-void PropertiesPanel::DirectoryPathComponent::resized()
+void PropertiesPanel::PathComponent::resized()
 {
     browseButton.setBounds(getLocalBounds().removeFromRight(getHeight()));
 }
@@ -872,13 +865,15 @@ PropertiesPanelProperty* PropertiesPanel::ActionComponent::createCopy()
 
 void PropertiesPanel::ActionComponent::paint(Graphics& g)
 {
+    auto const& colours = getThemeColours(*this);
+
     auto const bounds = getLocalBounds();
     auto textBounds = bounds;
     auto const iconBounds = textBounds.removeFromLeft(textBounds.getHeight());
 
-    auto const colour = findColour(PlugDataColour::panelTextColourId);
+    auto const colour = colours.panelTextColour;
     if (mouseIsOver) {
-        g.setColour(findColour(PlugDataColour::panelActiveBackgroundColourId));
+        g.setColour(colours.panelActiveBackgroundColour);
 
         Path p;
         p.addRoundedRectangle(bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), Corners::largeCornerRadius, Corners::largeCornerRadius, roundTop, roundTop, roundBottom, roundBottom);
@@ -908,7 +903,7 @@ void PropertiesPanel::ActionComponent::mouseUp(MouseEvent const& e)
 
 PropertiesPanel::PropertiesPanel()
 {
-    messageWhenEmpty = "(nothing settable)";
+    messageWhenEmpty = "(no inspector selection)";
 
     addAndMakeVisible(viewport);
     viewport.setViewedComponent(propertyHolderComponent = new PropertyHolderComponent());
@@ -952,6 +947,17 @@ bool PropertiesPanel::isEmpty() const
     return propertyHolderComponent->sections.size() == 0;
 }
 
+bool PropertiesPanel::isValid() const
+{
+    for (auto const* section : propertyHolderComponent->sections) {
+        for (auto const* property : section->propertyComponents) {
+            if (property->isVisible() && !property->isValid())
+                return false;
+        }
+    }
+    return true;
+}
+
 void PropertiesPanel::setContentWidth(int const newContentWidth)
 {
     contentWidth = newContentWidth;
@@ -993,7 +999,7 @@ StringArray PropertiesPanel::getSectionNames() const
 void PropertiesPanel::paint(Graphics& g)
 {
     if (isEmpty()) {
-        g.setColour(findColour(PlugDataColour::panelTextColourId).withAlpha(0.5f));
+        g.setColour(getThemeColours(*this).panelTextColour.withAlpha(0.5f));
         g.setFont(14.0f);
         g.drawText(messageWhenEmpty, getLocalBounds().withHeight(30),
             Justification::centred, true);
@@ -1106,7 +1112,9 @@ void PropertiesSearchPanel::updateResults()
 
 void PropertiesSearchPanel::paint(Graphics& g)
 {
-    g.setColour(findColour(PlugDataColour::panelBackgroundColourId));
+    auto const& colours = getThemeColours(*this);
+
+    g.setColour(colours.panelBackgroundColour);
     g.fillRoundedRectangle(getLocalBounds().reduced(1).toFloat(), Corners::windowCornerRadius);
 
     auto const titlebarBounds = getLocalBounds().removeFromTop(40).toFloat();
@@ -1114,10 +1122,10 @@ void PropertiesSearchPanel::paint(Graphics& g)
     Path p;
     p.addRoundedRectangle(titlebarBounds.getX(), titlebarBounds.getY(), titlebarBounds.getWidth(), titlebarBounds.getHeight(), Corners::windowCornerRadius, Corners::windowCornerRadius, true, true, false, false);
 
-    g.setColour(findColour(PlugDataColour::toolbarBackgroundColourId));
+    g.setColour(colours.toolbarBackgroundColour);
     g.fillPath(p);
 
-    g.setColour(findColour(PlugDataColour::toolbarOutlineColourId));
+    g.setColour(colours.toolbarOutlineColour);
     g.drawHorizontalLine(40, 0.0f, getWidth());
 }
 

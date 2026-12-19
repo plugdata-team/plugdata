@@ -27,6 +27,7 @@ __declspec(dllimport) void canvas_click(t_canvas* x, t_floatarg xpos, t_floatarg
 void canvas_setgraph(t_glist* x, int flag, int nogoprect);
 void canvas_click(t_canvas* x, t_floatarg xpos, t_floatarg ypos, t_floatarg shift, t_floatarg ctrl, t_floatarg alt);
 #endif
+int pdlua_is_lua_object(t_pd* x);
 }
 
 #include "AllGuis.h"
@@ -39,7 +40,6 @@ void canvas_click(t_canvas* x, t_floatarg xpos, t_floatarg ypos, t_floatarg shif
 #include "TabComponent.h"
 #include "Pd/Patch.h"
 #include "Sidebar/Sidebar.h"
-#include "Utility/CachedTextRender.h"
 #include "Utility/CachedStringWidth.h"
 
 #include "Dialogs/Dialogs.h"
@@ -83,12 +83,13 @@ void canvas_click(t_canvas* x, t_floatarg xpos, t_floatarg ypos, t_floatarg shif
 #include "PopMenu.h"
 #include "LuaObject.h"
 #include "DropzoneObject.h"
+#include "GemWindowObject.h"
 
 // Class for non-patchable objects
 class NonPatchable final : public ObjectBase {
 
 public:
-    NonPatchable(pd::WeakReference obj, Object* parent)
+    NonPatchable(pd::WeakReference const& obj, Object* parent)
         : ObjectBase(obj, parent)
     {
         parent->setVisible(false);
@@ -124,6 +125,7 @@ void ObjectBase::ObjectSizeListener::valueChanged(Value& v)
         lastChange = Time::getMillisecondCounter();
 
         pd::Interface::moveObject(patch, obj.get(), x, y);
+        canvas_dirty(patch, 1);
         object->updateBounds();
     }
 }
@@ -133,11 +135,6 @@ ObjectBase::PropertyListener::PropertyListener(ObjectBase* p)
     lastChange = Time::getMillisecondCounter();
     parent = p;
     noCallback = false;
-}
-
-void ObjectBase::PropertyListener::setNoCallback(bool const skipCallback)
-{
-    noCallback = skipCallback;
 }
 
 void ObjectBase::PropertyListener::valueChanged(Value& v)
@@ -154,12 +151,13 @@ void ObjectBase::PropertyListener::valueChanged(Value& v)
     parent->propertyChanged(v);
 }
 
-ObjectBase::ObjectBase(pd::WeakReference obj, Object* parent)
+ObjectBase::ObjectBase(pd::WeakReference const& obj, Object* parent)
     : NVGComponent(this)
     , ptr(obj)
     , object(parent)
     , cnv(parent->cnv)
     , pd(parent->cnv->pd)
+    , objectParameters(this)
     , propertyListener(this)
     , objectSizeListener(parent)
 {
@@ -179,8 +177,7 @@ ObjectBase::ObjectBase(pd::WeakReference obj, Object* parent)
     });
 
     setWantsKeyboardFocus(true);
-
-    setLookAndFeel(new PlugDataLook());
+    setViewportIgnoreDragFlag(true);
 
     propertyListener.onChange = [_this = SafePointer(this)] {
         if (!_this)
@@ -198,16 +195,12 @@ ObjectBase::~ObjectBase()
 {
     pd->unregisterMessageListener(this);
     object->removeComponentListener(&objectSizeListener);
-
-    auto const* lnf = &getLookAndFeel();
-    setLookAndFeel(nullptr);
-    delete lnf;
 }
 
 void ObjectBase::initialise()
 {
     updateProperties();
-    
+
     constrainer = createConstrainer();
     onConstrainerCreate();
 
@@ -232,27 +225,16 @@ void ObjectBase::objectMovedOrResized(bool const resized)
     updateLabel();
 }
 
-String ObjectBase::getText()
+SmallString ObjectBase::getText()
 {
-    char* text = nullptr;
-    int size = 0;
-
     if (auto obj = ptr.get<t_gobj>()) {
-
         if (!pd::Interface::checkObject(obj.get()))
             return "";
 
-        pd::Interface::getObjectText(obj.cast<t_object>(), &text, &size);
+        return pd::Interface::getObjectText(obj.cast<t_object>());
     }
 
-    if (text && size) {
-
-        auto txt = String::fromUTF8(text, size);
-        freebytes(text, static_cast<size_t>(size) * sizeof(char));
-        return txt;
-    }
-
-    return "";
+    return { };
 }
 
 bool ObjectBase::checkHvccCompatibility()
@@ -261,8 +243,8 @@ bool ObjectBase::checkHvccCompatibility()
 
     if (type == "msg") // Prevent mixing up pd message and else/message
     {
-        if (auto* objectPtr = ptr.getRaw<t_gobj>()) {
-            auto const origin = pd::Library::getObjectOrigin(objectPtr);
+        if (auto obj = ptr.get<t_gobj>()) {
+            auto const origin = pd::Library::getObjectOrigin(obj.get());
             if (origin == "ELSE") {
                 pd->logWarning(String("Warning: object message is not supported in Compiled Mode").toRawUTF8());
                 return false;
@@ -272,99 +254,125 @@ bool ObjectBase::checkHvccCompatibility()
     } else if (HeavyCompatibleObjects::isCompatible(type)) {
         return true;
     } else {
-        pd->logWarning(String("Warning: object \"" + getType() + "\" is not supported in Compiled Mode").toRawUTF8());
+        pd->logWarning(String("Warning: object \"" + getType().toString() + "\" is not supported in Compiled Mode").toRawUTF8());
         return false;
     }
 }
 
-String ObjectBase::getTypeWithOriginPrefix() const
+SmallString ObjectBase::getTypeWithOriginPrefix() const
 {
     auto type = getType();
-    if (type.contains("/"))
+    if (type.containsChar('/'))
         return type;
 
-    if (auto* objectPtr = ptr.getRaw<t_gobj>()) {
-        auto const origin = pd::Library::getObjectOrigin(objectPtr);
+    String origin;
+    origin.preallocateBytes(32);
 
-        if (origin == "ELSE" && type == "msg") {
-            return "ELSE/message";
-        }
-
-        if (origin.isEmpty())
-            return type;
-
-        return origin + "/" + type;
+    if (auto obj = ptr.get<t_gobj>()) {
+        origin = pd::Library::getObjectOrigin(obj.get());
     }
-    return {};
+
+    if (origin == "ELSE" && type == "msg") {
+        return "ELSE/message";
+    }
+
+    if (origin.isEmpty())
+        return type;
+
+    return origin + "/" + type.toString();
 }
 
-String ObjectBase::getType() const
+void ObjectBase::sendMessage(SmallString const& message, SmallArray<pd::Atom> const& args, MessageCallbackType callbackType)
+{
+    if (callbackType == Sync) {
+        if (auto obj = ptr.get<void>()) {
+            pd->sendDirectMessage(obj.get(), message, std::move(args));
+        }
+    } else {
+        pd->enqueueFunctionAsync<t_pd>(ptr, [pd = this->pd, m = message, a = args](t_pd* obj) {
+            pd->sendDirectMessage(obj, m, std::move(a));
+        });
+    }
+}
+
+SmallString ObjectBase::getType() const
 {
     return type;
 }
 
-void ObjectBase::setType()
+std::pair<SmallString, bool> ObjectBase::getTypeFromClass(pd::WeakReference const& classPtr)
 {
-    auto getObjectType = [this]() -> String {
-        if (auto obj = ptr.get<t_pd>()) {
-            // Check if it's an abstraction or subpatch
-            if (pd_class(obj.get()) == canvas_class && canvas_isabstraction(obj.cast<t_glist>())) {
-                char namebuf[MAXPDSTRING];
-                auto const* ob = obj.cast<t_object>();
-                int const ac = binbuf_getnatom(ob->te_binbuf);
-                t_atom const* av = binbuf_getvec(ob->te_binbuf);
-                if (ac < 1)
-                    return {};
-                atom_string(av, namebuf, MAXPDSTRING);
+    auto getObjectText = [](t_object* ob) -> SmallString {
+        char namebuf[MAXPDSTRING];
+        int const ac = binbuf_getnatom(ob->te_binbuf);
+        t_atom const* av = binbuf_getvec(ob->te_binbuf);
+        if (ac < 1)
+            return { };
+        atom_string(av, namebuf, MAXPDSTRING);
 
-                return String::fromUTF8(namebuf).fromLastOccurrenceOf("/", false, false);
-            }
-
-            auto* className = pd::Interface::getObjectClassName(obj.get());
-            if (!className)
-                return {};
-
-            // Deal with different text objects
-            switch (hash(className)) {
-            case hash("message"):
-                return "msg";
-            case hash("text"):
-                if (obj.cast<t_text>()->te_type == T_OBJECT)
-                    return "invalid";
-                if (obj.cast<t_text>()->te_type == T_TEXT)
-                    return "comment";
-                if (obj.cast<t_text>()->te_type == T_MESSAGE)
-                    return "msg";
-                break;
-            // Deal with atoms
-            case hash("gatom"):
-                if (obj.cast<t_fake_gatom>()->a_flavor == A_FLOAT)
-                    return "floatbox";
-                if (obj.cast<t_fake_gatom>()->a_flavor == A_SYMBOL)
-                    return "symbolbox";
-                if (obj.cast<t_fake_gatom>()->a_flavor == A_NULL)
-                    return "listbox";
-                break;
-            case hash("hsl"):
-                if (obj.cast<t_slider>()->x_orientation)
-                    return "vsl";
-                else
-                    return "hsl";
-            case hash("hradio"):
-                if (obj.cast<t_radio>()->x_orientation)
-                    return "vradio";
-                else
-                    return "hradio";
-            default:
-                break;
-            }
-
-            return String::fromUTF8(className);
-        }
-        return {};
+        return SmallString(namebuf).fromLastOccurrenceOf("/");
     };
 
-    type = getObjectType();
+    if (auto obj = classPtr.get<t_pd>()) {
+        // Check if it's an abstraction or subpatch
+        auto* pdclass = pd_class(obj.get());
+        if (pdclass == canvas_class) {
+            if (canvas_isabstraction(obj.cast<t_glist>()))
+                return {getObjectText(obj.cast<t_object>()), true};
+            return {"canvas", true};
+        }
+
+        auto const& className = pd::Interface::getObjectClassName(obj.get());
+
+        // Deal with different text objects
+        switch (hash(className)) {
+        case hash("message"):
+            return {"msg", false};
+        case hash("text"):
+            if (obj.cast<t_text>()->te_type == T_OBJECT)
+                return {"invalid", false};
+            if (obj.cast<t_text>()->te_type == T_TEXT)
+                return {"comment", false};
+            if (obj.cast<t_text>()->te_type == T_MESSAGE)
+                return {"msg", false};
+            break;
+        // Deal with atoms
+        case hash("gatom"):
+            if (obj.cast<t_fake_gatom>()->a_flavor == A_FLOAT)
+                return {"floatbox", false};
+            if (obj.cast<t_fake_gatom>()->a_flavor == A_SYMBOL)
+                return {"symbolbox", false};
+            if (obj.cast<t_fake_gatom>()->a_flavor == A_NULL)
+                return {"listbox", false};
+            break;
+        case hash("hsl"):
+            if (obj.cast<t_slider>()->x_orientation)
+                return {"vsl", false};
+            else
+                return {"hsl", false};
+        case hash("hradio"):
+            if (obj.cast<t_radio>()->x_orientation)
+                return {"vradio", false};
+            else
+                return {"hradio", false};
+        default:
+            break;
+        }
+
+        // Strip :gfx from pdlua gui class names
+        if(pdlua_is_lua_object(obj.get()))
+        {
+            return {className.upToLastOccurrenceOf(":gfx"), false};
+        }
+
+        return {className, false};
+    }
+    return { };
+}
+
+void ObjectBase::setType()
+{
+    type = getTypeFromClass(ptr).first;
 }
 
 // Gets position from pd and applies it to Object
@@ -392,7 +400,6 @@ void ObjectBase::closeOpenedSubpatchers()
 bool ObjectBase::click(Point<int> const position, bool const shift, bool const alt)
 {
     if (auto obj = ptr.get<t_text>()) {
-
         t_text* x = obj.get();
         if (x->te_type == T_OBJECT) {
             t_symbol* clicksym = gensym("click");
@@ -477,37 +484,10 @@ void ObjectBase::moveToBack()
     }
 }
 
-void ObjectBase::render(NVGcontext* nvg)
+
+PlugDataColours const& ObjectBase::getThemeColours() const
 {
-    imageRenderer.renderJUCEComponent(nvg, *this, getImageScale());
-}
-
-void ObjectBase::paint(Graphics& g)
-{
-    g.setColour(cnv->editor->getLookAndFeel().findColour(PlugDataColour::guiObjectBackgroundColourId));
-    g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), Corners::objectCornerRadius);
-
-    bool const selected = object->isSelected() && !cnv->isGraph;
-    auto const outlineColour = cnv->editor->getLookAndFeel().findColour(selected ? PlugDataColour::objectSelectedOutlineColourId : objectOutlineColourId);
-
-    g.setColour(outlineColour);
-    g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), Corners::objectCornerRadius, 1.0f);
-}
-
-float ObjectBase::getImageScale()
-{
-    auto const* topLevel = cnv;
-    if (!hideInGraph()) { // No need to do this if we can't be visible in a graph anyway!
-        while (auto const* nextCnv = topLevel->findParentComponentOfClass<Canvas>()) {
-            topLevel = nextCnv;
-        }
-    }
-    if (topLevel->editor->pluginMode) {
-        auto const scale = std::sqrt(std::abs(topLevel->getTransform().getDeterminant()));
-        return object->editor->getRenderScale() * scale;
-    }
-
-    return object->editor->getRenderScale() * getValue<float>(topLevel->zoomScale);
+    return ::getThemeColours(*cnv);
 }
 
 ObjectParameters ObjectBase::getParameters()
@@ -553,28 +533,30 @@ void ObjectBase::sendFloatValue(float const newValue)
     }
 }
 
-
-ObjectBase* ObjectBase::createGui(pd::WeakReference ptr, Object* parent)
+ObjectBase* ObjectBase::createGui(pd::WeakReference const& ptr, Object* parent)
 {
     parent->cnv->pd->setThis();
 
     // This will ensure the object is still valid at this point, and also locks the audio thread to make sure it will remain valid
     hash32 name;
     bool isNonPatchable = false;
+    bool isLuaObject = false;
+    bool hasLuaGui = false;
     if (auto checked = ptr.get<t_gobj>()) {
         name = hash(pd::Interface::getObjectClassName(checked.cast<t_pd>()));
         isNonPatchable = !pd::Interface::checkObject(checked.get());
+        // Check the class itself, not its name: other libraries can have a class with the same name as a lua class
+        isLuaObject = pdlua_is_lua_object(checked.cast<t_pd>());
+        hasLuaGui = isLuaObject && checked.cast<t_pdlua>()->has_gui;
     } else {
         return nullptr;
     }
 
-    if (parent->cnv->pd->isLuaClass(name)) {
-        if (auto checked = ptr.get<t_gobj>()) {
-            if (checked.cast<t_pdlua>()->has_gui) {
-                return new LuaObject(ptr, parent);
-            } else {
-                return new LuaTextObject(ptr, parent);
-            }
+    if (isLuaObject) {
+        if (hasLuaGui) {
+            return new LuaObject(ptr, parent);
+        } else {
+            return new LuaTextObject(ptr, parent);
         }
     }
     // check if object is a patcher object, or something else
@@ -645,23 +627,24 @@ ObjectBase* ObjectBase::createGui(pd::WeakReference ptr, Object* parent)
         }
         case hash("canvas"):
         case hash("graph"): {
+            enum class Kind { Unknown, Array, Graph, Subpatch } kind = Kind::Unknown;
             if (auto checked = ptr.get<t_gobj>()) {
                 auto const* canvas = checked.cast<t_canvas>();
-                if (checked.cast<t_canvas>()->gl_list) {
-                    t_class* c = canvas->gl_list->g_pd;
-                    if (c && c->c_name && String::fromUTF8(c->c_name->s_name) == "array") {
-                        return new ArrayObject(ptr, parent);
-                    } else if (canvas->gl_isgraph) {
-                        return new GraphOnParent(ptr, parent);
-                    } else { // abstraction or subpatch
-                        return new SubpatchObject(ptr, parent);
-                    }
+                t_class* c = canvas->gl_list ? canvas->gl_list->g_pd : nullptr;
+                if (c && c->c_name && String::fromUTF8(c->c_name->s_name) == "array") {
+                    kind = Kind::Array;
                 } else if (canvas->gl_isgraph) {
-                    return new GraphOnParent(ptr, parent);
-                } else {
-                    return new SubpatchObject(ptr, parent);
+                    kind = Kind::Graph;
+                } else { // abstraction or subpatch
+                    kind = Kind::Subpatch;
                 }
             }
+            if (kind == Kind::Array)
+                return new ArrayObject(ptr, parent);
+            if (kind == Kind::Graph)
+                return new GraphOnParent(ptr, parent);
+            if (kind == Kind::Subpatch)
+                return new SubpatchObject(ptr, parent);
         }
         case hash("array define"):
             return new ArrayDefineObject(ptr, parent);
@@ -695,14 +678,15 @@ ObjectBase* ObjectBase::createGui(pd::WeakReference ptr, Object* parent)
             return new KnobObject(ptr, parent);
         case hash("popmenu"):
             return new PopMenu(ptr, parent);
+#if ENABLE_GEM
+        case hash("gemcanvas"):
+            return new GemCanvasObject(ptr, parent);
+#endif
             // case hash("dropzone"):
             //     return new DropzoneObject(ptr, parent);
         case hash("openfile"): {
             if (auto checked = ptr.get<t_gobj>()) {
-                char* text;
-                int size;
-                pd::Interface::getObjectText(checked.cast<t_text>(), &text, &size);
-                auto const objText = String::fromUTF8(text, size);
+                auto const objText = pd::Interface::getObjectText(checked.cast<t_text>());
                 if (objText.contains("openfile -h")) {
                     return new OpenFileObject(ptr, parent);
                 } else {
@@ -738,9 +722,8 @@ ObjectBase* ObjectBase::createGui(pd::WeakReference ptr, Object* parent)
 
 void ObjectBase::updateProperties()
 {
-    propertyListener.setNoCallback(true);
+    ScopedValueSetter<bool> const noCallback(propertyListener.noCallback, true);
     update();
-    propertyListener.setNoCallback(false);
 }
 
 void ObjectBase::getMenuOptions(PopupMenu& menu)
@@ -750,9 +733,7 @@ void ObjectBase::getMenuOptions(PopupMenu& menu)
             menu.addItem("Open", [_this = SafePointer(this)] {
                 if (!_this)
                     return;
-                if (auto obj = _this->ptr.get<t_pd>()) {
-                    _this->pd->sendDirectMessage(obj.get(), "menu-open", {});
-                }
+                _this->sendMessage("menu-open");
             });
         } else {
             menu.addItem(-1, "Open", false);
@@ -784,7 +765,7 @@ String ObjectBase::getBinbufSymbol(int const argIndex) const
         }
     }
 
-    return {};
+    return { };
 }
 
 pd::Patch::Ptr ObjectBase::getPatch()
@@ -795,6 +776,18 @@ pd::Patch::Ptr ObjectBase::getPatch()
 bool ObjectBase::canReceiveMouseEvent(int x, int y)
 {
     return true;
+}
+
+void ObjectBase::mouseWheelMove(MouseEvent const& e, MouseWheelDetails const& wheel)
+{
+    if (e.eventComponent == this)
+        Component::mouseWheelMove(e, wheel);
+}
+
+void ObjectBase::mouseMagnify(MouseEvent const& e, float const scaleFactor)
+{
+    if (e.eventComponent == this)
+        Component::mouseMagnify(e, scaleFactor);
 }
 
 void ObjectBase::receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& atoms)
@@ -821,29 +814,23 @@ void ObjectBase::receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& at
         break;
     }
 
+    // Pd messages only reflect state that Pd already has, so they must not send properties back or add undo steps
+    ScopedValueSetter<bool> const noCallback(propertyListener.noCallback, true);
     receiveObjectMessage(symHash, atoms);
 }
 
 void ObjectBase::setParameterExcludingListener(Value& parameter, var const& value)
 {
-    propertyListener.setNoCallback(true);
-
-    auto oldValue = parameter.getValue();
+    ScopedValueSetter<bool> const noCallback(propertyListener.noCallback, true);
     parameter.setValue(value);
-
-    propertyListener.setNoCallback(false);
 }
 
 void ObjectBase::setParameterExcludingListener(Value& parameter, var const& value, Value::Listener* otherListener)
 {
-    propertyListener.setNoCallback(true);
+    ScopedValueSetter<bool> const noCallback(propertyListener.noCallback, true);
     parameter.removeListener(otherListener);
-
-    auto oldValue = parameter.getValue();
     parameter.setValue(value);
-
     parameter.addListener(otherListener);
-    propertyListener.setNoCallback(false);
 }
 
 ObjectLabel* ObjectBase::getLabel(int const index)
@@ -920,7 +907,7 @@ std::unique_ptr<ComponentBoundsConstrainer> ObjectBase::createConstrainer()
     return std::make_unique<ObjectBoundsConstrainer>();
 }
 
-bool ObjectBase::recurseHvccCompatibility(String const& objectText, pd::Patch::Ptr patch, String const& prefix)
+bool ObjectBase::recurseHvccCompatibility(SmallString const& objectText, pd::Patch::Ptr patch, String const& prefix)
 {
     auto const instance = patch->instance;
 
@@ -930,29 +917,22 @@ bool ObjectBase::recurseHvccCompatibility(String const& objectText, pd::Patch::P
 
     bool compatible = true;
 
-    for (auto object : patch->getObjects()) {
-        if (auto ptr = object.get<t_pd>()) {
-            String const type = pd::Interface::getObjectClassName(ptr.get());
-
-            if (type == "canvas" || type == "graph") {
-                pd::Patch::Ptr const subpatch = new pd::Patch(object, instance, false);
-
-                if (subpatch->isSubpatch()) {
-                    char* text = nullptr;
-                    int size = 0;
-                    pd::Interface::getObjectText(&ptr.cast<t_canvas>()->gl_obj, &text, &size);
-                    auto objName = String::fromUTF8(text, size);
-
-                    compatible = recurseHvccCompatibility(objName, subpatch, prefix + objName + " -> ") && compatible;
-                    freebytes(text, static_cast<size_t>(size) * sizeof(char));
-                } else if (!HeavyCompatibleObjects::isCompatible(type)) {
-                    compatible = false;
-                    instance->logWarning(String("Warning: object \"" + prefix + type + "\" is not supported in Compiled Mode"));
+    for (auto const& object : patch->getObjects()) {
+        auto [type, isSubpatchOrAbstraction] = getTypeFromClass(object);
+        if(isSubpatchOrAbstraction)
+        {
+            SmallString objName = type;
+            pd::Patch::Ptr const subpatch = new pd::Patch(object, instance, false);
+            if (subpatch->isSubpatch()) {
+                if(auto ptr = object.get<t_canvas>()) {
+                    objName = pd::Interface::getObjectText(&ptr.cast<t_canvas>()->gl_obj);
                 }
-            } else if (!HeavyCompatibleObjects::isCompatible(type)) {
-                compatible = false;
-                instance->logWarning(String("Warning: object \"" + prefix + type + "\" is not supported in Compiled Mode"));
             }
+            compatible = recurseHvccCompatibility(objName, subpatch, prefix + objName.toString() + " -> ") && compatible;
+        }
+        else if (!HeavyCompatibleObjects::isCompatible(type)) {
+            compatible = false;
+            instance->logWarning(String("Warning: object \"" + prefix + type.toString() + "\" is not supported in Compiled Mode"));
         }
     }
 

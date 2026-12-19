@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglEvalCoord1fv"
+  ],
+  "description": "evaluate enabled one- and two-dimensional maps",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "value of the second domain coordinate"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "value of the second domain coordinate",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglEvalCoord1fv] calls glEvalCoord1fv() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glEvalCoord in the OpenGL reference."
+}

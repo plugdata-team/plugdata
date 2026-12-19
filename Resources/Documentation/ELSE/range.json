@@ -1,0 +1,50 @@
+{
+  "title": [
+    "range"
+  ],
+  "description": "analyze range",
+  "origin": "ELSE",
+  "categories": [
+    "Analysis"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "input value to analyze"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "minimum value so far"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "maximum value so far"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "reset",
+      "description": "resets object"
+    }
+  ],
+  "body": "[range] analyzes the range of the floats it receives: it outputs the lowest and the highest value so far, until it is reset."
+}

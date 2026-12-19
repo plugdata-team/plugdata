@@ -1,0 +1,65 @@
+{
+  "title": [
+    "GEMglLineStipple"
+  ],
+  "description": "specify the line stipple pattern",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "multiplier for each bit in the line stipple pattern"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "16-bit pattern of which fragments of a line are drawn"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "multiplier for each bit in the line stipple pattern",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "16-bit pattern of which fragments of a line are drawn",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglLineStipple] calls glLineStipple() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glLineStipple in the OpenGL reference."
+}

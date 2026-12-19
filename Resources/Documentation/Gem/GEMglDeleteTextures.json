@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglDeleteTextures"
+  ],
+  "description": "delete named textures",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "list of texture IDs to delete"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "list",
+      "description": "list of texture IDs to delete",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglDeleteTextures] calls glDeleteTextures() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glDeleteTextures in the OpenGL reference."
+}

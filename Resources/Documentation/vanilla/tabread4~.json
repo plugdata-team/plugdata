@@ -1,0 +1,57 @@
+{
+  "title": [
+    "tabread4~"
+  ],
+  "description": "four-point interpolating table read",
+  "origin": "vanilla",
+  "categories": [
+    "Signal Generators",
+    "Arrays and Tables"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "sets table index and output its value with interpolation"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "sets table onset"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "value of index input"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "sets table name with the sample",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "set <symbol>",
+      "description": "set the table name"
+    }
+  ],
+  "body": "[tabread4~] reads an array with four-point polynomial interpolation, using a signal as the index, which makes it suitable for building samplers. The right inlet sets an onset added to the index, for precise indexing into large arrays. Indexes should range from 1 to the array size minus 2."
+}

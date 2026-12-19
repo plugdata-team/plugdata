@@ -1,0 +1,62 @@
+{
+  "title": [
+    "gemlist"
+  ],
+  "description": "store a gemlist",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": "store the gemlist and pass it on"
+        },
+        {
+          "type": "bang",
+          "description": "output the stored gemlist"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": "store the gemlist without passing it on"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "draw <anything>",
+      "description": "drawing style of the stored gemlist: default, line, fill, point or a GL constant"
+    },
+    {
+      "type": "lighting <float>",
+      "description": "nonzero turns lighting on in the stored gemlist"
+    },
+    {
+      "type": "ticktime <float>",
+      "description": "time between frames in ms, stored in the gemlist"
+    }
+  ],
+  "body": ""
+}

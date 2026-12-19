@@ -1,0 +1,36 @@
+{
+  "title": [
+    "GEMglEndList"
+  ],
+  "description": "create or replace a display list",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglEndList] calls glEndList() each time a gemlist passes through it. See glNewList in the OpenGL reference."
+}

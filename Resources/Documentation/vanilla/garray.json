@@ -1,0 +1,16 @@
+{
+  "title": [
+    "garray"
+  ],
+  "description": "graphical array (messages received via array name)",
+  "origin": "vanilla",
+  "categories": [
+    "Arrays and Tables"
+  ],
+  "inlets": [],
+  "outlets": [],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[garray] is the graphical array you put in a patch from the Put menu: a named array of numbers shown in a graph. Messages to its name resize, read, write or fill it."
+}

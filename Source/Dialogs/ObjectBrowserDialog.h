@@ -44,17 +44,19 @@ public:
 
     void paintListBoxItem(int const rowNumber, Graphics& g, int const width, int const height, bool const rowIsSelected) override
     {
+        auto const& colours = getThemeColours(*this);
+
         if (categories[rowNumber] == "--------") {
-            g.setColour(findColour(PlugDataColour::outlineColourId));
+            g.setColour(colours.outlineColour);
             g.drawHorizontalLine(height / 2, 5, width - 10);
             return;
         }
         if (rowIsSelected) {
-            g.setColour(findColour(PlugDataColour::panelActiveBackgroundColourId));
+            g.setColour(colours.panelActiveBackgroundColour);
             g.fillRoundedRectangle({ 4.0f, 1.0f, width - 8.0f, height - 2.0f }, Corners::defaultCornerRadius);
         }
 
-        Fonts::drawText(g, categories[rowNumber], 12, 0, width - 9, height, findColour(PlugDataColour::panelTextColourId), 15);
+        Fonts::drawText(g, categories[rowNumber], 12, 0, width - 9, height, colours.panelTextColour, 15);
     }
 
     void initialise(StringArray newCategories)
@@ -72,22 +74,25 @@ public:
 class ObjectsListBox final : public ListBox
     , public ListBoxModel {
 
-    class ObjectListBoxItem final : public ObjectDragAndDrop {
+    class ObjectListBoxItem final : public Component {
     public:
-        ObjectListBoxItem(ListBox* parent, PluginEditor* editor, String const& name, String const& description, bool const isSelected, std::function<void(bool shouldFade)> dismissDialog)
-            : ObjectDragAndDrop(editor)
+        ObjectListBoxItem(ListBox* parent, PluginEditor* editor, SmallString const& name, SmallString const& description, int rowNumber, bool const isSelected, std::function<void(bool shouldFade)> dismissDialog)
+            : row(rowNumber)
             , objectName(name)
             , objectDescription(description)
             , rowIsSelected(isSelected)
             , objectsListBox(parent)
+            , editor(editor)
             , dismissMenu(std::move(dismissDialog))
         {
         }
 
-        void paint(juce::Graphics& g) override
+        void paint(Graphics& g) override
         {
+            auto const& colours = getThemeColours(*this);
+
             if (rowIsSelected || mouseHover) {
-                auto colour = findColour(PlugDataColour::panelActiveBackgroundColourId);
+                auto colour = colours.panelActiveBackgroundColour;
                 if (mouseHover && !rowIsSelected)
                     colour = colour.withAlpha(0.5f);
 
@@ -95,13 +100,13 @@ class ObjectsListBox final : public ListBox
                 g.fillRoundedRectangle(getLocalBounds().reduced(4, 2).toFloat(), Corners::defaultCornerRadius);
             }
 
-            auto const colour = findColour(PlugDataColour::panelTextColourId);
+            auto const colour = colours.panelTextColour;
 
             auto textBounds = Rectangle<int>(0, 0, getWidth(), getHeight()).reduced(18, 6);
 
-            Fonts::drawStyledText(g, objectName, textBounds.removeFromTop(textBounds.proportionOfHeight(0.5f)), colour, Bold, 14);
+            Fonts::drawStyledText(g, objectName.toString(), textBounds.removeFromTop(textBounds.proportionOfHeight(0.5f)), colour, Bold, 14);
 
-            Fonts::drawText(g, objectDescription, textBounds, colour, 14);
+            Fonts::drawText(g, objectDescription.toString(), textBounds, colour, 14);
         }
 
         bool hitTest(int const x, int const y) override
@@ -138,25 +143,13 @@ class ObjectsListBox final : public ListBox
             if (e.source.isTouch())
                 return;
 
-            ObjectDragAndDrop::mouseDrag(e);
+            if (e.getDistanceFromDragStart() > 5) {
+                ObjectDragAndDrop::attachToMouse(editor, ObjectThemeManager::get()->getCompleteFormat(objectName.toString()));
+                dismissMenu(true);
+            }
         }
 
-        void dismiss(bool const withAnimation) override
-        {
-            dismissMenu(withAnimation);
-        }
-
-        String getObjectString() override
-        {
-            return ObjectThemeManager::get()->getCompleteFormat(objectName);
-        }
-
-        String getPatchStringName() override
-        {
-            return objectName + String(" object");
-        }
-
-        void refresh(String const& name, String const& description, int const rowNumber, bool const isSelected)
+        void refresh(SmallString const& name, SmallString const& description, int const rowNumber, bool const isSelected)
         {
             objectName = name;
             objectDescription = description;
@@ -166,11 +159,12 @@ class ObjectsListBox final : public ListBox
         }
 
     private:
-        int row = 0;
-        String objectName;
-        String objectDescription;
+        int row;
+        SmallString objectName;
+        SmallString objectDescription;
         bool rowIsSelected = false;
         ListBox* objectsListBox;
+        PluginEditor* editor;
 
         bool mouseHover = false;
 
@@ -181,7 +175,7 @@ class ObjectsListBox final : public ListBox
     std::function<void(bool shouldFade)> dismiss;
 
 public:
-    explicit ObjectsListBox(PluginEditor* editor, pd::Library& library, std::function<void(bool shouldFade)> const& dismissMenu)
+    explicit ObjectsListBox(PluginEditor* editor, std::function<void(bool shouldFade)> const& dismissMenu)
         : bouncer(getViewport())
         , dismiss(dismissMenu)
         , editor(editor)
@@ -193,13 +187,6 @@ public:
 
         setColour(ListBox::backgroundColourId, Colours::transparentBlack);
         setColour(ListBox::outlineColourId, Colours::transparentBlack);
-
-        for (auto const& object : library.getAllObjects()) {
-            auto info = library.getObjectInfo(object);
-            if (info.isValid() && info.hasProperty("name") && info.hasProperty("description")) {
-                descriptions[info.getProperty("name").toString()] = info.getProperty("description").toString();
-            }
-        }
     }
 
     int getNumRows() override
@@ -209,7 +196,10 @@ public:
 
     void selectedRowsChanged(int const row) override
     {
-        changeCallback(objects[row]);
+        if (row < 0 || row >= objects.size())
+            return;
+
+        changeCallback(objects[row].first.toString());
     }
 
     void paintListBoxItem(int rowNumber, Graphics& g, int width, int height, bool rowIsSelected) override
@@ -218,15 +208,19 @@ public:
 
     Component* refreshComponentForRow(int const rowNumber, bool const isRowSelected, Component* existingComponentToUpdate) override
     {
+        if (rowNumber < 0 || rowNumber >= objects.size()) {
+            if (existingComponentToUpdate)
+                delete existingComponentToUpdate;
+            return nullptr;
+        }
+
         if (existingComponentToUpdate == nullptr) {
-            auto const name = objects[rowNumber];
-            auto const description = descriptions[name.fromLastOccurrenceOf("/", false, false)];
-            return new ObjectListBoxItem(this, editor, name, description, isRowSelected, dismiss);
+            auto const& [name, description] = objects[rowNumber];
+            return new ObjectListBoxItem(this, editor, name, description, rowNumber, isRowSelected, dismiss);
         }
         auto* itemComponent = dynamic_cast<ObjectListBoxItem*>(existingComponentToUpdate);
         if (itemComponent != nullptr) {
-            auto const name = objects[rowNumber];
-            auto const description = descriptions[name.fromLastOccurrenceOf("/", false, false)];
+            auto const& [name, description] = objects[rowNumber];
             itemComponent->refresh(name, description, rowNumber, isRowSelected);
         }
         return itemComponent;
@@ -247,8 +241,17 @@ public:
 
     void showObjects(StringArray objectsToShow)
     {
+        auto& library = *editor->pd->objectLibrary;
+
+        objects.clear();
         removeAliasedDuplicates(objectsToShow);
-        objects = std::move(objectsToShow);
+        for (auto const& object : objectsToShow) {
+            auto const& info = library.getObjectInfo(object);
+            if (info.title.isNotEmpty()) {
+                objects.add({ info.title, info.description });
+            }
+        }
+
         updateContent();
         repaint();
 
@@ -256,40 +259,26 @@ public:
     }
 
     PluginEditor* editor;
-    UnorderedMap<String, String> descriptions;
-    StringArray objects;
+    HeapArray<std::pair<SmallString, SmallString>> objects;
     std::function<void(String const&)> changeCallback;
 };
 
-class ObjectViewerDragArea final : public ObjectDragAndDrop {
+class ObjectViewerDragArea final : public Component {
 public:
     ObjectViewerDragArea(PluginEditor* editor, std::function<void(bool shouldFade)> const& dismissMenu)
-        : ObjectDragAndDrop(editor)
+        : editor(editor)
         , dismissMenu(dismissMenu)
     {
-        setBufferedToImage(true);
     }
 
     ~ObjectViewerDragArea() override { }
 
-    void setObjectName(String const& name)
-    {
-        objectName = name;
-    }
+    void setObjectName(String const& name) { objectName = name; }
 
-    String getObjectString() override
+    void mouseDrag(MouseEvent const& e) override
     {
-        return ObjectThemeManager::get()->getCompleteFormat(objectName);
-    }
-
-    String getPatchStringName() override
-    {
-        return objectName + String(" object");
-    }
-
-    void dismiss(bool const shouldFade) override
-    {
-        dismissMenu(shouldFade);
+        ObjectDragAndDrop::attachToMouse(editor, ObjectThemeManager::get()->getCompleteFormat(objectName));
+        dismissMenu(true);
     }
 
     bool hitTest(int const x, int const y) override
@@ -302,7 +291,6 @@ public:
         isHovering = true;
         repaint();
     }
-
     void mouseExit(MouseEvent const& e) override
     {
         isHovering = false;
@@ -317,26 +305,47 @@ public:
 
     void paint(Graphics& g) override
     {
+        auto const& colours = getThemeColours(*this);
+
+        auto bounds = getLocalBounds().toFloat().reduced(0.5f);
+
         if (isHovering) {
-            g.setColour(findColour(PlugDataColour::panelActiveBackgroundColourId));
-            g.fillRoundedRectangle(getLocalBounds().toFloat(), Corners::defaultCornerRadius);
+            g.setColour(colours.panelActiveBackgroundColour);
+        } else {
+            g.setColour(colours.panelBackgroundColour.brighter(0.025f));
+        }
+        g.fillRoundedRectangle(bounds, 6.0f);
+
+        g.setColour(colours.outlineColour);
+        g.drawRoundedRectangle(bounds, 6.0f, 1.0f);
+
+        // Dot grid
+        g.setColour(colours.panelTextColour.withAlpha(isHovering ? 0.07f : 0.10f));
+        constexpr int spacing = 16;
+        for (int y = spacing; y < getHeight() - 4; y += spacing) {
+            for (int x = spacing; x < getWidth() - 4; x += spacing) {
+                g.fillEllipse(static_cast<float>(x) - 1.0f,
+                    static_cast<float>(y) - 1.0f, 2.0f, 2.0f);
+            }
         }
     }
 
 private:
+    PluginEditor* editor;
     std::function<void(bool shouldFade)> dismissMenu;
     bool isHovering = false;
     String objectName;
 };
 
 class ObjectViewer final : public Component {
-
 public:
     ObjectViewer(PluginEditor* editor, ObjectReferenceDialog& objectReference, std::function<void(bool shouldFade)> dismissMenu)
         : objectDragArea(editor, std::move(dismissMenu))
         , library(*editor->pd->objectLibrary)
         , reference(objectReference)
     {
+        auto const& colours = getThemeColours(*this);
+
         setInterceptsMouseClicks(false, true);
 
         addChildComponent(openHelp);
@@ -354,144 +363,179 @@ public:
         };
 
         SmallArray<TextButton*> buttons = { &openHelp, &openReference };
-
         for (auto* button : buttons) {
-            button->setColour(TextButton::buttonColourId, findColour(PlugDataColour::panelBackgroundColourId));
-            button->setColour(TextButton::buttonOnColourId, findColour(PlugDataColour::panelActiveBackgroundColourId));
+            button->setColour(TextButton::buttonColourId, colours.panelBackgroundColour);
+            button->setColour(TextButton::buttonOnColourId, colours.panelActiveBackgroundColour);
         }
-
-        // We only need to respond to explicit repaints anyway!
-        setBufferedToImage(true);
     }
 
     void resized() override
     {
-        auto buttonBounds = getLocalBounds().removeFromBottom(60).reduced(30, 0);
+        // Buttons stay anchored to the bottom (existing layout)
+        auto buttonBounds = getLocalBounds().removeFromBottom(60).reduced(20, 0);
         openReference.setBounds(buttonBounds.removeFromTop(25));
         buttonBounds.removeFromTop(5);
         openHelp.setBounds(buttonBounds.removeFromTop(25));
 
-        objectDragArea.setBounds(getLocalBounds().withTrimmedTop(48).withTrimmedBottom(120).withTrimmedLeft(12).withTrimmedRight(6));
+        // Drag area = the viz card. Its position depends on how tall the pill
+        // row turned out, so we compute that here too.
+        auto layout = computeLayout();
+        objectDragArea.setBounds(layout.vizBounds);
     }
 
     void paintOverChildren(Graphics& g) override
     {
-        g.setColour(findColour(PlugDataColour::outlineColourId));
+        auto const& colours = getThemeColours(*this);
+
+        // Left separator (preserved from the original)
+        g.setColour(colours.outlineColour);
         g.drawLine(5, 0, 5, getHeight());
 
         if (objectName.isEmpty())
             return;
 
-        auto infoBounds = getLocalBounds().withTrimmedBottom(100).reduced(20);
-        auto const objectDisplayBounds = infoBounds.removeFromTop(100).reduced(60);
+        auto const layout = computeLayout();
+        auto const colour = colours.panelTextColour;
+        auto const labelColour = colour.withAlpha(0.55f);
 
-        auto const colour = findColour(PlugDataColour::panelTextColourId);
-        Fonts::drawStyledText(g, objectName, getLocalBounds().removeFromTop(24).translated(0, 4), colour, Bold, 16.0f, Justification::centred);
-
-        auto numInlets = unknownInletLayout ? "Unknown" : String(inlets.size());
-        auto numOutlets = unknownOutletLayout ? "Unknown" : String(outlets.size());
-
-        StringArray const infoNames = { "Categories:", "Origin:", "Type:", "Num. Inlets:", "Num. Outlets:" };
-        StringArray const infoText = { categories, origin, objectName.contains("~") ? String("Signal") : String("Data"), numInlets, numOutlets };
-
-        for (int i = 0; i < infoNames.size(); i++) {
-            auto localBounds = infoBounds.removeFromTop(25);
-            Fonts::drawText(g, infoNames[i], localBounds.removeFromLeft(90), colour, 15, Justification::topLeft);
-            Fonts::drawText(g, infoText[i], localBounds, colour, 15, Justification::topLeft);
+        for (auto const& pill : layout.pills) {
+            if (pill.bg.getAlpha() > 0) {
+                g.setColour(pill.bg);
+                g.fillRoundedRectangle(pill.bounds.toFloat(), 4.0f);
+            }
+            g.setColour(pill.stroke);
+            g.drawRoundedRectangle(pill.bounds.toFloat().reduced(0.5f), 4.0f, 1.0f);
+            Fonts::drawStyledText(g, pill.text, pill.bounds, pill.fg,
+                FontStyle::Semibold, 10.5f, Justification::centred);
         }
 
-        auto descriptionBounds = infoBounds.removeFromTop(25);
-        Fonts::drawText(g, "Description: ", descriptionBounds.removeFromLeft(90), colour, 15, Justification::topLeft);
-
-        Fonts::drawFittedText(g, description, descriptionBounds.withHeight(180), colour, 10, 0.9f, 15, Justification::topLeft);
+        {
+            g.setFont(Fonts::getSemiBoldFont().withHeight(18.f));
+            g.setColour(colour);
+            g.drawText(objectName, layout.titleBounds.translated(2, 0), Justification::centredLeft);
+        }
 
         if (!unknownInletLayout && !unknownOutletLayout) {
-            drawObject(g, objectDisplayBounds);
+            drawObject(g, layout.vizBounds);
         } else {
-            auto const questionMarkBounds = objectDisplayBounds.withSizeKeepingCentre(48, 48);
-            g.drawRoundedRectangle(questionMarkBounds.toFloat(), 6.0f, 3.0f);
-            Fonts::drawText(g, "?", questionMarkBounds, colour, 40, Justification::centred);
+            auto qBounds = layout.vizBounds.withSizeKeepingCentre(40, 40);
+            g.setColour(colours.outlineColour);
+            g.drawRoundedRectangle(qBounds.toFloat(), 6.0f, 2.0f);
+            Fonts::drawText(g, "?", qBounds,
+                colour.withAlpha(0.8f), 28, Justification::centred);
         }
+        {
+            auto headerBounds = Rectangle<int>(layout.contentX,
+                layout.infoHeaderY,
+                layout.contentW, 16);
+            Fonts::drawStyledText(g, "INFO", headerBounds, labelColour, FontStyle::Semibold, 10.0f, Justification::centredLeft);
+            g.setColour(colours.outlineColour);
+            g.drawHorizontalLine(layout.infoHeaderY + 16,
+                static_cast<float>(layout.contentX),
+                static_cast<float>(layout.contentX + layout.contentW));
+        }
+
+        StringArray const labels = { "Type", "Inlets", "Outlets" };
+        StringArray const values = {
+            objectName.contains("~") ? String("Signal") : String("Data"),
+            unknownInletLayout ? String("Unknown") : String(static_cast<int>(inlets.size())),
+            unknownOutletLayout ? String("Unknown") : String(static_cast<int>(outlets.size()))
+        };
+
+        int rowY = layout.infoRowsY;
+        constexpr int rowH = 20;
+        constexpr int labelW = 64;
+        for (int i = 0; i < labels.size(); i++) {
+            Rectangle<int> row(layout.contentX, rowY, layout.contentW, rowH);
+            Fonts::drawText(g, labels[i], row.removeFromLeft(labelW), labelColour, 13, Justification::centredLeft);
+            Fonts::drawText(g, values[i], row, colour, 13, Justification::centredLeft);
+            rowY += rowH;
+        }
+
+        {
+            auto headerBounds = Rectangle<int>(layout.contentX,
+                layout.descHeaderY,
+                layout.contentW, 16);
+            Fonts::drawStyledText(g, "DESCRIPTION", headerBounds, labelColour, FontStyle::Semibold, 10.0f, Justification::centredLeft);
+            g.setColour(colours.outlineColour);
+            g.drawHorizontalLine(layout.descHeaderY + 16, static_cast<float>(layout.contentX), static_cast<float>(layout.contentX + layout.contentW));
+        }
+
+        auto descBounds = Rectangle<int>(layout.contentX, layout.descBodyY, layout.contentW, layout.descBodyH);
+        Fonts::drawFittedText(g, description, descBounds, colour.withAlpha(0.85f), 8, 0.9f, 13.5f, Justification::topLeft);
     }
 
     void drawObject(Graphics& g, Rectangle<int> const objectRect)
     {
-        constexpr int ioletSize = 8;
-        int const ioletWidth = (ioletSize + 4) * std::max(inlets.size(), outlets.size());
-        int const textWidth = Fonts::getCurrentFont().getStringWidth(objectName);
-        int const width = std::max(ioletWidth, textWidth) + 14;
+        auto const& colours = getThemeColours(*this);
 
-        auto const outlineBounds = objectRect.withSizeKeepingCentre(width, 22).toFloat();
-        g.setColour(findColour(PlugDataColour::objectOutlineColourId));
-        g.drawRoundedRectangle(outlineBounds, Corners::objectCornerRadius, 1.0f);
+        constexpr int ioletSize = 9;
+        int const ioletWidth = (ioletSize + 4) * std::max<int>(static_cast<int>(inlets.size()), static_cast<int>(outlets.size()));
+        int const textW = Fonts::getStringWidthInt(objectName, 15);
+        int const objW = std::max(ioletWidth, textW) + 14;
+        int const objH = 22;
 
-        auto squareIolets = PlugDataLook::getUseSquareIolets();
+        auto objRect = objectRect.withSizeKeepingCentre(objW, objH).toFloat();
 
-        auto drawIolet = [this, squareIolets](Graphics& g, Rectangle<float> const bounds, bool const type) mutable {
-            g.setColour(type ? findColour(PlugDataColour::signalColourId) : findColour(PlugDataColour::dataColourId));
+        // Object box
+        g.setColour(colours.textObjectBackgroundColour);
+        g.fillRoundedRectangle(objRect, getPlugDataLook(*this).getObjectCornerRadius());
+        g.setColour(colours.objectOutlineColour);
+        g.drawRoundedRectangle(objRect, getPlugDataLook(*this).getObjectCornerRadius(), 1.0f);
 
-            if (squareIolets) {
-                g.fillRect(bounds);
+        Fonts::drawText(g, objectName, objRect.toNearestInt(), colours.canvasTextColour, 15, Justification::centred);
 
-                g.setColour(findColour(PlugDataColour::objectOutlineColourId));
-                g.drawRect(bounds, 1.0f);
-            } else {
+        // Iolets
+        auto themeTree = SettingsFile::getInstance()->getCurrentTheme();
+        bool squareIolets = static_cast<bool>(themeTree->getProperty("square_iolets"));
 
-                g.fillEllipse(bounds);
+        auto drawIolets = [&](SmallArray<bool> const& ports, bool isInletRow) {
+            auto const& colours = getThemeColours(*this);
 
-                g.setColour(findColour(PlugDataColour::objectOutlineColourId));
-                g.drawEllipse(bounds, 1.0f);
+            int const total = static_cast<int>(ports.size());
+            if (total == 0)
+                return;
+
+            float const y = isInletRow ? (objRect.getY() - ioletSize * 0.5f)
+                                       : (objRect.getBottom() - ioletSize * 0.5f);
+            auto ioletStrip = objRect.reduced(8.0f, 0.0f);
+
+            for (int i = 0; i < total; i++) {
+                float x;
+                if (total == 1) {
+                    x = objW < 40 ? ioletStrip.getCentreX() - ioletSize * 0.5f
+                                  : ioletStrip.getX();
+                } else {
+                    float ratio = (ioletStrip.getWidth() - ioletSize) / static_cast<float>(total - 1);
+                    x = ioletStrip.getX() + ratio * i;
+                }
+                Rectangle<float> bb(x, y, static_cast<float>(ioletSize), static_cast<float>(ioletSize));
+                Colour fill = ports[i] ? colours.signalColour : colours.dataColour;
+
+                g.setColour(colours.objectOutlineColour);
+                if (squareIolets) {
+                    g.drawRect(bb, 1.0f);
+                    g.setColour(fill);
+                    g.fillRect(bb.reduced(0.5f));
+                } else {
+                    g.drawEllipse(bb, 1.0f);
+                    g.setColour(fill);
+                    g.fillEllipse(bb.reduced(0.5f));
+                }
             }
         };
 
-        auto const textBounds = outlineBounds.reduced(2.0f);
-        Fonts::drawText(g, objectName, textBounds.toNearestInt(), findColour(PlugDataColour::panelTextColourId), 15, Justification::centred);
-
-        auto const ioletBounds = outlineBounds.reduced(8, 0);
-
-        for (int i = 0; i < inlets.size(); i++) {
-            auto inletBounds = Rectangle<int>();
-
-            int const total = inlets.size();
-            float const yPosition = ioletBounds.getY() + 1 - ioletSize / 2.0f;
-
-            if (total == 1 && i == 0) {
-                int const xPosition = getWidth() < 40 ? ioletBounds.getCentreX() - ioletSize / 2.0f : ioletBounds.getX();
-
-                inletBounds = Rectangle<int>(xPosition, yPosition, ioletSize, ioletSize);
-            } else if (total > 1) {
-                float const ratio = (ioletBounds.getWidth() - ioletSize) / static_cast<float>(total - 1);
-
-                inletBounds = Rectangle<int>(ioletBounds.getX() + ratio * i, yPosition, ioletSize, ioletSize);
-            }
-
-            drawIolet(g, inletBounds.toFloat(), inlets[i]);
-        }
-
-        for (int i = 0; i < outlets.size(); i++) {
-
-            auto outletBounds = Rectangle<int>();
-            int const total = outlets.size();
-            float const yPosition = ioletBounds.getBottom() - ioletSize / 2.0f;
-
-            if (total == 1 && i == 0) {
-                int const xPosition = getWidth() < 40 ? ioletBounds.getCentreX() - ioletSize / 2.0f : ioletBounds.getX();
-
-                outletBounds = Rectangle<int>(xPosition, yPosition, ioletSize, ioletSize);
-
-            } else if (total > 1) {
-                float const ratio = (ioletBounds.getWidth() - ioletSize) / static_cast<float>(total - 1);
-                outletBounds = Rectangle<int>(ioletBounds.getX() + ratio * i, yPosition, ioletSize, ioletSize);
-            }
-
-            drawIolet(g, outletBounds.toFloat(), outlets[i]);
-        }
+        g.saveState();
+        g.reduceClipRegion(objRect.getSmallestIntegerContainer());
+        drawIolets(inlets, true);
+        drawIolets(outlets, false);
+        g.restoreState();
     }
 
     void showObject(String const& name)
     {
-        auto const objectInfo = library.getObjectInfo(name);
-        bool const valid = name.isNotEmpty() && objectInfo.isValid();
+        auto const& objectInfo = library.getObjectInfo(name);
+        bool const valid = name.isNotEmpty() && objectInfo.title.isNotEmpty();
 
         openHelp.setEnabled(pd::Library::findHelpfile(name).existsAsFile());
         openHelp.setVisible(valid);
@@ -500,6 +544,7 @@ public:
 
         inlets.clear();
         outlets.clear();
+        categoryList.clear();
 
         if (!valid) {
             objectName = "";
@@ -509,62 +554,149 @@ public:
             return;
         }
 
-        bool hasUnknownInletLayout = false;
-        bool hasUnknownOutletLayout = false;
+        unknownInletLayout = false;
+        unknownOutletLayout = false;
 
-        auto const ioletDescriptions = objectInfo.getChildWithName("iolets");
-        for (auto iolet : ioletDescriptions) {
-            auto const variable = iolet.getProperty("variable").toString() == "1";
-
-            if (iolet.getType() == Identifier("inlet")) {
-                if (variable)
-                    hasUnknownInletLayout = true;
-                inlets.add(iolet.getProperty("tooltip").toString().contains("(signal)"));
-            } else {
-                if (variable)
-                    hasUnknownOutletLayout = true;
-                outlets.add(iolet.getProperty("tooltip").toString().contains("(signal)"));
-            }
+        for (auto& inlet : objectInfo.inlets) {
+            if (inlet.repeating)
+                unknownInletLayout = true;
+            inlets.add(inlet.tooltip.upToFirstOccurrenceOf(":", false, false).contains("signal"));
         }
-
-        unknownInletLayout = hasUnknownInletLayout;
-        unknownOutletLayout = hasUnknownOutletLayout;
+        for (auto& outlet : objectInfo.outlets) {
+            if (outlet.repeating)
+                unknownOutletLayout = true;
+            outlets.add(outlet.tooltip.upToFirstOccurrenceOf(":", false, false).contains("signal"));
+        }
 
         objectName = name;
         objectDragArea.setObjectName(name);
-        categories = "";
-        origin = "";
 
-        auto const categoriesTree = objectInfo.getChildWithName("categories");
+        for (auto const& category : objectInfo.categories)
+            if (category.isNotEmpty())
+                categoryList.add(category);
 
-        for (auto category : categoriesTree) {
-            auto cat = category.getProperty("name").toString();
-            if (pd::Library::objectOrigins.contains(cat)) {
-                origin = cat;
-            } else {
-                categories += cat + ", ";
-            }
-        }
+        origin = objectInfo.origin.isNotEmpty() ? objectInfo.origin : String("Unknown");
+        description = objectInfo.description.isNotEmpty()
+            ? objectInfo.description
+            : String("No description available");
 
-        if (categories.isEmpty()) {
-            categories = "Unknown";
-        } else {
-            categories = categories.dropLastCharacters(2);
-        }
-
-        if (origin.isEmpty()) {
-            origin = "Unknown";
-        }
-
-        description = objectInfo.getProperty("description").toString();
-
-        if (description.isEmpty()) {
-            description = "No description available";
-        }
-
+        resized(); // pill-row height may have changed → drag-area position
         repaint();
     }
 
+private:
+    static Colour getOriginColour(Component const& context, String const& origin)
+    {
+        if (origin == "ELSE")
+            return Colour::fromRGB(245, 124, 38);
+        if (origin == "cyclone")
+            return Colour::fromRGB(12, 110, 232);
+        if (origin == "vanilla")
+            return Colour::fromRGB(36, 143, 95);
+        if (origin == "Gem")
+            return Colour::fromRGB(140, 51, 204);
+        if (origin == "heavylib")
+            return Colour::fromRGB(217, 38, 105);
+        if (origin == "pdlua")
+            return Colour::fromRGB(34, 130, 195);
+        if (origin == "plugdata")
+            return Colour::fromRGB(184, 145, 20);
+        return getThemeColours(context).panelTextColour.withAlpha(0.6f);
+    }
+
+    struct ComputedLayout {
+        struct Pill {
+            Rectangle<int> bounds;
+            String text;
+            Colour fg, bg, stroke;
+        };
+        SmallArray<Pill> pills;
+
+        int contentX = 0, contentW = 0;
+        Rectangle<int> titleBounds;
+        Rectangle<int> vizBounds;
+        int infoHeaderY = 0;
+        int infoRowsY = 0;
+        int descHeaderY = 0;
+        int descBodyY = 0;
+        int descBodyH = 0;
+    };
+
+    ComputedLayout computeLayout() const
+    {
+        auto const& colours = getThemeColours(*this);
+
+        constexpr int leftLineGap = 5; // matches the vertical separator
+        constexpr int padX = 14;
+        constexpr int padR = 12;
+        constexpr int padTop = 12;
+        constexpr int titleH = 26;
+        constexpr int vizH = 84;
+        constexpr int sectionGap = 14;
+        constexpr int sectionHeaderH = 22;
+        constexpr int infoRowH = 20;
+        constexpr int buttonStripH = 60;
+
+        ComputedLayout L;
+        L.contentX = leftLineGap + padX;
+        L.contentW = jmax(80, getWidth() - leftLineGap - padX - padR);
+
+        // ----- Pill row (origin + categories), wrapping as needed -----
+        constexpr int pillH = 20, pillHGap = 5, pillVGap = 5;
+        int x = L.contentX;
+        int y = padTop;
+        int rowBottom = y + pillH;
+
+        auto addPill = [&](String const& txt, Colour fg, Colour bg, Colour stroke) {
+            auto font = Fonts::getSemiBoldFont().withHeight(10.5f);
+            int textW = Fonts::getStringWidthInt(txt, font);
+            int w = textW + 14;
+            if (x > L.contentX && x + w > L.contentX + L.contentW) {
+                x = L.contentX;
+                y += pillH + pillVGap;
+                rowBottom = y + pillH;
+            }
+            L.pills.add({ Rectangle<int>(x, y, w, pillH), txt, fg, bg, stroke });
+            x += w + pillHGap;
+        };
+
+        if (origin.isNotEmpty()) {
+            auto c = getOriginColour(*this, origin);
+            addPill(origin.toUpperCase(), c, c.withAlpha(0.10f), c.withAlpha(0.30f));
+        }
+        for (auto const& cat : categoryList) {
+            addPill(cat.toUpperCase(),
+                colours.panelTextColour.withAlpha(0.65f),
+                Colour(0, 0, 0).withAlpha(0.0f),
+                colours.outlineColour);
+        }
+
+        int cursor = (origin.isEmpty() && categoryList.isEmpty()) ? padTop : (rowBottom + 8);
+
+        // ----- Title -----
+        L.titleBounds = Rectangle<int>(L.contentX, cursor, L.contentW, titleH);
+        cursor += titleH + 6;
+
+        // ----- Viz card -----
+        L.vizBounds = Rectangle<int>(L.contentX, cursor, L.contentW, vizH);
+        cursor += vizH + sectionGap;
+
+        // ----- Info section -----
+        L.infoHeaderY = cursor;
+        cursor += sectionHeaderH;
+        L.infoRowsY = cursor;
+        cursor += infoRowH * 3 + 8;
+
+        // ----- Description section -----
+        L.descHeaderY = cursor;
+        cursor += sectionHeaderH;
+        L.descBodyY = cursor;
+        L.descBodyH = jmax(40, getHeight() - buttonStripH - 8 - L.descBodyY);
+
+        return L;
+    }
+
+public:
     bool unknownInletLayout = false;
     bool unknownOutletLayout = false;
 
@@ -573,7 +705,7 @@ public:
     SmallArray<bool> outlets;
 
     String origin;
-    String categories;
+    StringArray categoryList;
     String description;
 
     TextButton openHelp = TextButton("Show Help");
@@ -607,6 +739,10 @@ public:
         input.onTextChange = [this] {
             updateResults(input.getText());
         };
+        input.onReturnKey = [this] {
+            if (isPositiveAndBelow(listBox.getSelectedRow(), searchResult.size()))
+                returnKeyCallback(searchResult[listBox.getSelectedRow()]);
+        };
 
         addAndMakeVisible(listBox);
         addAndMakeVisible(input);
@@ -624,12 +760,8 @@ public:
         setInterceptsMouseClicks(false, true);
 
         for (auto& object : library.getAllObjects()) {
-            auto objectInfo = library.getObjectInfo(object);
-            if (objectInfo.isValid()) {
-                objectDescriptions[object] = objectInfo.getProperty("description").toString();
-            } else {
-                objectDescriptions[object] = "";
-            }
+            auto const& objectInfo = library.getObjectInfo(object);
+            objectDescriptions[object] = objectInfo.description;
         }
     }
 
@@ -658,14 +790,15 @@ public:
 
     void paint(Graphics& g) override
     {
-        g.setColour(findColour(PlugDataColour::panelBackgroundColourId));
+        g.setColour(getThemeColours(*this).panelBackgroundColour);
         g.fillRoundedRectangle(getLocalBounds().withTrimmedTop(42).removeFromLeft(getWidth() - 260).toFloat(), Corners::windowCornerRadius);
     }
 
-    void startSearching()
+    void startSearching(String const& text = {})
     {
         setVisible(true);
         input.grabKeyboardFocus();
+        input.insertTextAtCaret(text);
     }
 
     void stopSearching()
@@ -677,15 +810,17 @@ public:
 
     void paintListBoxItem(int const rowNumber, Graphics& g, int const w, int const h, bool const rowIsSelected) override
     {
+        auto const& colours = getThemeColours(*this);
+
         if (rowIsSelected) {
-            g.setColour(findColour(PlugDataColour::panelActiveBackgroundColourId));
+            g.setColour(colours.panelActiveBackgroundColour);
             g.fillRoundedRectangle(4, 2, w - 8, h - 4, Corners::defaultCornerRadius);
         }
 
         g.setColour(findColour(ComboBox::textColourId));
         String const item = searchResult[rowNumber];
 
-        auto const colour = findColour(PlugDataColour::popupMenuTextColourId);
+        auto const colour = colours.popupMenuTextColour;
         auto const yIndent = jmin<float>(4, h * 0.3f);
         auto leftIndent = 34;
         constexpr auto rightIndent = 11;
@@ -697,8 +832,8 @@ public:
         auto const objectDescription = objectDescriptions[item];
 
         if (objectDescription.isNotEmpty()) {
-            auto const font = Font(12);
-            auto const textLength = font.getStringWidth(item);
+            auto const font = Fonts::getDefaultFont().withHeight(12.f);
+            auto const textLength = Fonts::getStringWidth(item, font);
 
             g.setColour(colour);
 
@@ -711,8 +846,8 @@ public:
             g.drawText(String::fromUTF8("  \xe2\x80\x93  ") + objectDescription, Rectangle<int>(leftIndent, yIndent, textWidth, h - yIndent * 2), Justification::left);
         }
 
-        auto const dataColour = findColour(PlugDataColour::dataColourId);
-        auto const signalColour = findColour(PlugDataColour::signalColourId);
+        auto const dataColour = colours.dataColour;
+        auto const signalColour = colours.signalColour;
         auto const type = item.endsWith("~");
         g.setColour(type ? signalColour : dataColour);
 
@@ -772,6 +907,7 @@ public:
     }
 
     std::function<void(String const&)> changeCallback;
+    std::function<void(String const&)> returnKeyCallback;
 
 private:
     pd::Library& library;
@@ -789,7 +925,7 @@ class ObjectBrowserDialog final : public Component {
 public:
     ObjectBrowserDialog(Component* pluginEditor)
         : editor(dynamic_cast<PluginEditor*>(pluginEditor))
-        , objectsList(editor, *editor->pd->objectLibrary, [this](bool const shouldFade) { dismiss(shouldFade); })
+        , objectsList(editor, [this](bool const shouldFade) { dismiss(shouldFade); })
         , objectReference(editor, true)
         , objectViewer(editor, objectReference, [this](bool const shouldFade) { dismiss(shouldFade); })
         , objectSearch(*editor->pd->objectLibrary)
@@ -797,16 +933,14 @@ public:
         auto& library = *editor->pd->objectLibrary;
 
         for (auto& object : library.getAllObjects()) {
-            auto info = library.getObjectInfo(object);
-            if (!info.isValid())
-                continue;
-
-            auto categoriesTree = info.getChildWithName("categories");
-
-            for (auto category : categoriesTree) {
-                auto cat = category.getProperty("name").toString();
-                objectsByCategory[cat].add(object);
+            auto const& info = library.getObjectInfo(object);
+            for (auto const& category : info.categories) {
+                if (category == "MERDA")
+                    objectsByCategory["ELSE"].add(object);
+                else
+                    objectsByCategory[category].add(object);
             }
+            objectsByCategory[info.origin].add(object);
         }
 
         searchButton.setClickingTogglesState(true);
@@ -817,6 +951,27 @@ public:
                 objectSearch.stopSearching();
             }
         };
+
+        categoriesList.changeCallback = [this](String const& category) {
+            objectsList.showObjects(objectsByCategory[category]);
+        };
+
+        objectsList.changeCallback = [this](String const& object) {
+            objectViewer.showObject(object);
+        };
+
+        objectSearch.changeCallback = [this](String const& object) {
+            objectViewer.showObject(object);
+        };
+
+        objectSearch.returnKeyCallback = [this](String const& object) {
+            ObjectDragAndDrop::attachToMouse(editor, ObjectThemeManager::get()->getCompleteFormat(object));
+            dismiss(false);
+        };
+
+        setWantsKeyboardFocus(true);
+
+        objectsList.showObjects(library.getAllObjects());
 
         addAndMakeVisible(categoriesList);
         addAndMakeVisible(objectsList);
@@ -836,7 +991,6 @@ public:
             if (category != "All") {
                 objectsByCategory["All"].addArray(objects);
             }
-
             if (!pd::Library::objectOrigins.contains(category))
                 categories.add(category);
         }
@@ -874,32 +1028,40 @@ public:
         std::cout << "Percentage done:" << percentage << std::endl;
 #endif */
 
-        categoriesList.changeCallback = [this](String const& category) {
-            objectsList.showObjects(objectsByCategory[category]);
-        };
-
-        objectsList.changeCallback = [this](String const& object) {
-            objectViewer.showObject(object);
-        };
-
-        objectSearch.changeCallback = [this](String const& object) {
-            objectViewer.showObject(object);
-        };
-
         categoriesList.initialise(categories);
+        updater.addAnimator(fadeAnimator);
+        fadeAnimator.complete();
     }
 
     void dismiss(bool const shouldFade)
     {
-        if (shouldFade)
-            animator.animateComponent(getParentComponent(), getParentComponent()->getBounds(), 0.0f, 300, false, 0.0f, 0.0f);
-        else {
+        if (shouldFade && fadeAnimator.isComplete()) {
+            fadeAnimator.start();
+        } else {
             MessageManager::callAsync([_this = SafePointer(this)] {
                 if (_this) {
                     _this->editor->openedDialog.reset(nullptr);
                 }
             });
         }
+    }
+
+    void parentHierarchyChanged() override
+    {
+        if (isShowing())
+            grabKeyboardFocus();
+    }
+
+    // Typing anywhere in the browser starts a search
+    bool keyPressed(KeyPress const& key) override
+    {
+        auto const character = key.getTextCharacter();
+        if (searchButton.getToggleState() || key.getModifiers().isCommandDown() || character <= ' ' || character >= 127)
+            return false;
+
+        searchButton.setToggleState(true, dontSendNotification);
+        objectSearch.startSearching(String::charToString(character));
+        return true;
     }
 
     void resized() override
@@ -918,10 +1080,12 @@ public:
 
     void paint(Graphics& g) override
     {
-        g.setColour(findColour(PlugDataColour::panelBackgroundColourId));
+        auto const& colours = getThemeColours(*this);
+
+        g.setColour(colours.panelBackgroundColour);
         g.fillRoundedRectangle(getLocalBounds().reduced(1).toFloat(), Corners::windowCornerRadius);
 
-        g.setColour(findColour(PlugDataColour::panelBackgroundColourId));
+        g.setColour(colours.panelBackgroundColour);
         g.fillRoundedRectangle(getLocalBounds().reduced(1).toFloat(), Corners::windowCornerRadius);
 
         auto const titlebarBounds = getLocalBounds().removeFromTop(40);
@@ -929,13 +1093,13 @@ public:
         Path p;
         p.addRoundedRectangle(titlebarBounds.getX(), titlebarBounds.getY(), titlebarBounds.getWidth(), titlebarBounds.getHeight(), Corners::windowCornerRadius, Corners::windowCornerRadius, true, true, false, false);
 
-        g.setColour(findColour(PlugDataColour::toolbarBackgroundColourId));
+        g.setColour(colours.toolbarBackgroundColour);
         g.fillPath(p);
 
-        g.setColour(findColour(PlugDataColour::toolbarOutlineColourId));
+        g.setColour(colours.toolbarOutlineColour);
         g.drawHorizontalLine(40, 0.0f, getWidth());
 
-        Fonts::drawStyledText(g, "Object Browser", Rectangle<float>(0.0f, 4.0f, getWidth(), 32.0f), findColour(PlugDataColour::panelTextColourId), Semibold, 15, Justification::centred);
+        Fonts::drawStyledText(g, "Object Browser", Rectangle<float>(0.0f, 4.0f, getWidth(), 32.0f), colours.panelTextColour, Semibold, 15, Justification::centred);
     }
 
 private:
@@ -947,9 +1111,16 @@ private:
     ObjectViewer objectViewer;
     ObjectSearchComponent objectSearch;
 
-    MainToolbarButton searchButton = MainToolbarButton(Icons::Search);
+    MainToolbarButton searchButton = MainToolbarButton(Icons::SearchFilled);
 
-    ComponentAnimator animator;
+    VBlankAnimatorUpdater updater { this };
+    Animator fadeAnimator = ValueAnimatorBuilder { }
+                                .withDurationMs(280)
+                                .withEasing(Easings::createEaseInOut())
+                                .withValueChangedCallback([this](float v) {
+                                    getParentComponent()->setAlpha(1.0f - v);
+                                })
+                                .build();
 
     UnorderedMap<String, StringArray> objectsByCategory;
 };

@@ -1,0 +1,60 @@
+{
+  "title": [
+    "op~"
+  ],
+  "description": "signal operator",
+  "origin": "ELSE",
+  "categories": [
+    "Signal Math"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "input to operator"
+        },
+        {
+          "type": "anything",
+          "description": "an operator symbol sets the operation"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "secondary operator value (ignored for bitnot)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "operator result"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "operator. >, <, >=, <=, ==, !=, &&, ||, &, |, ~, ^, >>, <<, or %",
+      "default": ""
+    },
+    {
+      "type": "float/signal",
+      "description": "inlet value - ignored for bitnot",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[op~] is a signal operator (either comparison or bitwise), which is defined by the first argument. This is more efficient than using [expr~] (which also contains all these operators)."
+}

@@ -12,7 +12,7 @@ public:
 
         addAndMakeVisible(propertiesPanel);
         propertiesPanel.setTitle("Key Mappings");
-        propertiesPanel.setColour(TreeView::backgroundColourId, findColour(PlugDataColour::panelBackgroundColourId));
+        propertiesPanel.setColour(TreeView::backgroundColourId, getThemeColours(*this).panelBackgroundColour);
 
         updateMappings();
     }
@@ -67,11 +67,7 @@ public:
 
     void changeListenerCallback(ChangeBroadcaster* source) override
     {
-        auto keyMapTree = SettingsFile::getInstance()->getKeyMapTree();
-
-        auto const newTree = mappings->createXml(true)->toString();
-        keyMapTree.setProperty("keyxml", newTree, nullptr);
-
+        SettingsFile::getInstance()->setKeyMap(mappings->createXml(true)->toString());
         updateMappings();
     }
 
@@ -197,7 +193,7 @@ private:
             if (keyNum < 0)
                 setSize(h, h);
             else
-                setSize(jlimit(h * 4, h * 8, 6 + Font(static_cast<float>(h) * 0.6f).getStringWidth(getName())), h);
+                setSize(jlimit(h * 4, h * 8, 6 + Fonts::getStringWidthInt(getName(), static_cast<float>(h) * 0.6f)), h);
         }
 
         class KeyEntryWindow final : public AlertWindow {
@@ -217,7 +213,7 @@ private:
 
                 for (int i = 0; i < getNumButtons(); i++) {
                     auto& button = *getButton(i);
-                    auto backgroundColour = findColour(PlugDataColour::dialogBackgroundColourId);
+                    auto backgroundColour = getThemeColours(*this).panelBackgroundColour;
                     button.setColour(TextButton::buttonColourId, backgroundColour.contrasting(0.05f));
                     button.setColour(TextButton::buttonOnColourId, backgroundColour.contrasting(0.1f));
                     button.setColour(ComboBox::outlineColourId, Colours::transparentBlack);
@@ -257,12 +253,6 @@ private:
             JUCE_DECLARE_NON_COPYABLE(KeyEntryWindow)
         };
 
-        static void assignNewKeyCallback(int const result, ChangeKeyButton* button, KeyPress newKey)
-        {
-            if (result != 0 && button != nullptr)
-                button->setNewKey(newKey, true);
-        }
-
         void setNewKey(KeyPress const& newKey, bool const dontAskUser)
         {
             if (newKey.isValid()) {
@@ -276,16 +266,19 @@ private:
 
                     owner.getMappings().addKeyPress(commandID, newKey, keyNum);
                 } else {
-                    AlertWindow::showOkCancelBox(MessageBoxIconType::WarningIcon,
-                        "Change key-mapping",
-                        String("This key is already assigned to the command \"CMDN\"")
-                                .replace("CMDN", owner.getCommandManager().getNameOfCommand(previousCommand))
-                            + "\n\nDo you want to re-assign it to this new command instead?",
-                        "Re-assign",
-                        "Cancel",
-                        this,
-                        ModalCallbackFunction::forComponent(assignNewKeyCallback,
-                            this, KeyPress(newKey)));
+                    keyReassignmentDialog = AlertWindow::showScopedAsync(
+                        MessageBoxOptions().withIconType(MessageBoxIconType::WarningIcon)
+                            .withTitle("Change key-mapping")
+                            .withMessage(String("This key is already assigned to the command \"CMDN\"")
+                                             .replace("CMDN", owner.getCommandManager().getNameOfCommand(previousCommand))
+                                + "\n\nDo you want to re-assign it to this new command instead?")
+                            .withButton("Re-assign", 1)
+                            .withButton("Cancel", 0)
+                            .withAssociatedComponent(this),
+                        [button = Component::SafePointer<ChangeKeyButton>(this), newKey](int result) {
+                            if (result == 1 && button != nullptr)
+                                button->setNewKey(newKey, true);
+                        });
                 }
             }
         }
@@ -313,6 +306,7 @@ private:
         CommandID const commandID;
         int const keyNum;
         std::unique_ptr<KeyEntryWindow> currentKeyEntryWindow;
+        ScopedMessageBox keyReassignmentDialog;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChangeKeyButton)
     };
@@ -346,12 +340,13 @@ private:
         void resized() override
         {
             int x = getWidth() - 8;
+            auto const buttonHeight = std::min(getHeight() - 12, 20);
 
             for (int i = keyChangeButtons.size(); --i >= 0;) {
                 auto* b = keyChangeButtons.getUnchecked(i);
 
-                b->fitToContent(getHeight() - 12);
-                b->setTopLeftPosition(x - b->getWidth(), 6);
+                b->fitToContent(buttonHeight);
+                b->setTopLeftPosition(x - b->getWidth(), (getHeight() - buttonHeight) / 2);
                 x = b->getX() - 12;
             }
         }

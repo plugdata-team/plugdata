@@ -110,9 +110,9 @@ public:
         auto const scale = getValue<float>(canvasScale);
         auto const borderSize = std::max(12.0f, 12 / scale);
         if (mode == ResizerMode::Horizontal) {
-            border.setBorderThickness(juce::BorderSize<int>(0, borderSize, 0, borderSize));
+            border.setBorderThickness(BorderSize<int>(0, borderSize, 0, borderSize));
         } else {
-            border.setBorderThickness(juce::BorderSize<int>(borderSize, 0, borderSize, 0));
+            border.setBorderThickness(BorderSize<int>(borderSize, 0, borderSize, 0));
         }
     }
 
@@ -125,7 +125,7 @@ public:
 
     bool hitTest(int x, int y) override
     {
-        if (cnv->panningModifierDown() || ModifierKeys::getCurrentModifiers().isAnyModifierKeyDown())
+        if (cnv->panningModifierDown() || (cnv->viewport && cnv->viewport->isPerformingGesture()) || ModifierKeys::getCurrentModifiers().isAnyModifierKeyDown())
             return false;
 
         return true;
@@ -166,48 +166,17 @@ public:
 
     void render(NVGcontext* nvg) override
     {
+        auto const& colours = getThemeColours(*this);
+
         // draw background and outline
         auto const b = getBounds().reduced(tabMargin);
-        auto iCol = cnv->selectedOutlineCol;
+        auto iCol = nvgColour(colours.objectSelectedOutlineColour);
 
         iCol.a = 5; // Make the inner colour semi-transparent
-        nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), iCol, cnv->selectedOutlineCol, Corners::objectCornerRadius);
+        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), iCol, nvgColour(colours.objectSelectedOutlineColour), getPlugDataLook(*this).getObjectCornerRadius());
 
         // Draw handles at edge
-        auto getCorners = [this] {
-            auto const rect = getBounds().reduced(tabMargin);
-            constexpr float offset = 2.0f;
-
-            Array<Rectangle<float>> corners = { Rectangle<float>(9.0f, 9.0f).withCentre(rect.getTopLeft().toFloat()).translated(offset, offset), Rectangle<float>(9.0f, 9.0f).withCentre(rect.getBottomLeft().toFloat()).translated(offset, -offset),
-                Rectangle<float>(9.0f, 9.0f).withCentre(rect.getBottomRight().toFloat()).translated(-offset, -offset), Rectangle<float>(9.0f, 9.0f).withCentre(rect.getTopRight().toFloat()).translated(-offset, offset) };
-
-            return corners;
-        };
-
-        auto& resizeHandleImage = cnv->resizeHandleImage;
-        int angle = 360;
-        for (auto& corner : getCorners()) {
-            NVGScopedState scopedState(nvg);
-            // Rotate around centre
-            nvgTranslate(nvg, corner.getCentreX(), corner.getCentreY());
-            nvgRotate(nvg, degreesToRadians<float>(angle));
-            nvgTranslate(nvg, -4.5f, -4.5f);
-
-            nvgBeginPath(nvg);
-            nvgRect(nvg, 0, 0, 9, 9);
-            nvgFillPaint(nvg, nvgImageAlphaPattern(nvg, 0, 0, 9, 9, 0, resizeHandleImage.getImageId(), cnv->selectedOutlineCol));
-            nvgFill(nvg);
-            angle -= 90;
-        }
-// #define SPACER_TEXT
-#ifdef SPACER_TEXT
-        nvgBeginPath(nvg);
-        auto textPos = getPosition().translated(0, -25);
-        nvgFontSize(nvg, 20.0f);
-        nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-        nvgFillColor(nvg, nvgRGBA(240, 240, 240, 255));
-        nvgText(nvg, textPos.x, textPos.y, String("Spacer size: " + String(spacer + 1.0f)).toRawUTF8(), nullptr);
-#endif
+        cnv->renderResizeHandles(nvg, nvgColour(colours.objectSelectedOutlineColour), b.toFloat().expanded(2.5f));
     }
 
 private:
@@ -231,10 +200,10 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
     , pd(parent->pd)
     , refCountedPatch(p)
     , patch(*p)
+    , presentationMode(false)
     , canvasOrigin(Point<int>(infiniteCanvasSize / 2, infiniteCanvasSize / 2))
     , graphArea(nullptr)
-    , pathUpdater(new ConnectionPathUpdater(this))
-    , globalMouseListener(this)
+    , parameters(this)
 {
     selectedComponents.addChangeListener(this);
 
@@ -244,11 +213,17 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
     objectLayer.setInterceptsMouseClicks(false, true);
     connectionLayer.setInterceptsMouseClicks(false, true);
 
+    Rectangle<int> patchBounds;
     if (auto patchPtr = patch.getPointer()) {
+        patchBounds = patch.getBounds();
         isGraphChild = glist_isgraph(patchPtr.get());
         hideNameAndArgs = static_cast<bool>(patchPtr->gl_hidetext);
         xRange = VarArray { var(patchPtr->gl_x1), var(patchPtr->gl_x2) };
         yRange = VarArray { var(patchPtr->gl_y2), var(patchPtr->gl_y1) };
+
+        patchWidth = patchBounds.getWidth();
+        patchHeight = patchBounds.getHeight();
+        updateGraphBounds();
     }
 
     pd->registerMessageListener(patch.getUncheckedPointer(), this);
@@ -257,32 +232,17 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
     hideNameAndArgs.addListener(this);
     xRange.addListener(this);
     yRange.addListener(this);
-
-    auto const patchBounds = patch.getBounds();
-    patchWidth = patchBounds.getWidth();
-    patchHeight = patchBounds.getHeight();
-
     patchWidth.addListener(this);
     patchHeight.addListener(this);
+    graphSize.addListener(this);
+    graphPosition.addListener(this);
 
-    globalMouseListener.globalMouseMove = [this](MouseEvent const& e) {
-        lastMouseX = e.x;
-        lastMouseY = e.y;
-    };
-    globalMouseListener.globalMouseDrag = [this](MouseEvent const& e) {
-        lastMouseX = e.x;
-        lastMouseY = e.y;
-    };
+    // initialize to default zoom
+    auto const defaultZoom = SettingsFile::getInstance()->getPropertyAsValue("default_zoom");
+    zoomScale.setValue(getValue<float>(defaultZoom) / 100.0f);
+    zoomScale.addListener(this);
 
-    suggestor = std::make_unique<SuggestionComponent>();
-    canvasBorderResizer = std::make_unique<BorderResizer>(this);
-    canvasBorderResizer->onDrag = [this] {
-        patchWidth = std::max(0, canvasBorderResizer->getBounds().getCentreX() - canvasOrigin.x);
-        patchHeight = std::max(0, canvasBorderResizer->getBounds().getCentreY() - canvasOrigin.y);
-    };
-
-    canvasBorderResizer->setCentrePosition(canvasOrigin.x + patchBounds.getWidth(), canvasOrigin.y + patchBounds.getHeight());
-    addAndMakeVisible(canvasBorderResizer.get());
+    setSize(infiniteCanvasSize, infiniteCanvasSize);
 
     // Check if canvas belongs to a graph
     if (parentGraph) {
@@ -294,10 +254,16 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
         isGraph = false;
     }
     if (!isGraph) {
+        pathUpdater = std::make_unique<ConnectionPathUpdater>(this);
+        canvasBorderResizer = std::make_unique<BorderResizer>(this);
+        canvasBorderResizer->onDrag = [this] {
+            patchWidth = std::max(0, canvasBorderResizer->getBounds().getCentreX() - canvasOrigin.x);
+            patchHeight = std::max(0, canvasBorderResizer->getBounds().getCentreY() - canvasOrigin.y);
+        };
+        canvasBorderResizer->setCentrePosition(canvasOrigin.x + patchBounds.getWidth(), canvasOrigin.y + patchBounds.getHeight());
+        addAndMakeVisible(canvasBorderResizer.get());
+
         auto* canvasViewport = new CanvasViewport(editor, this);
-
-        canvasViewport->setViewedComponent(this, false);
-
         canvasViewport->onScroll = [this] {
             if (suggestor) {
                 suggestor->updateBounds();
@@ -306,9 +272,6 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
                 graphArea->updateBounds();
             }
         };
-
-        canvasViewport->setScrollBarsShown(true, true, true, true);
-
         viewport.reset(canvasViewport); // Owned by the tabbar, but doesn't exist for graph!
         restoreViewportState();
     }
@@ -323,26 +286,12 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
     if (!isGraph)
         commandLocked.setValue(false);
 
-    // init border for testing
-    settingsChanged("border", SettingsFile::getInstance()->getPropertyAsValue("border"));
-
     // Add draggable border for setting graph position
     if (getValue<bool>(isGraphChild) && !isGraph) {
         graphArea = std::make_unique<GraphArea>(this);
         addAndMakeVisible(*graphArea);
         graphArea->setAlwaysOnTop(true);
     }
-
-    if (!isGraph) {
-        editor->nvgSurface.addBufferedObject(this);
-    }
-
-    setSize(infiniteCanvasSize, infiniteCanvasSize);
-
-    // initialize to default zoom
-    auto const defaultZoom = SettingsFile::getInstance()->getPropertyAsValue("default_zoom");
-    zoomScale.setValue(getValue<float>(defaultZoom) / 100.0f);
-    zoomScale.addListener(this);
 
     // Add lasso component
     addAndMakeVisible(&lasso);
@@ -351,11 +300,13 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
     setWantsKeyboardFocus(true);
 
     if (!isGraph) {
+        presentationMode = patch.presentationMode;
+        connectionLayer.setVisible(!patch.presentationMode);
         presentationMode.addListener(this);
-    } else {
-        presentationMode = false;
     }
-    performSynchronise();
+
+    synchronise();
+    handleUpdateNowIfNeeded();
 
     // Start in unlocked mode if the patch is empty
     if (objects.empty()) {
@@ -376,6 +327,7 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
 
     parameters.addParamBool("Is graph", cGeneral, &isGraphChild, { "No", "Yes" }, 0);
     parameters.addParamBool("Hide name and arguments", cGeneral, &hideNameAndArgs, { "No", "Yes" }, 0);
+    parameters.enableWhen(&hideNameAndArgs, &isGraphChild);
     parameters.addParamRange("X range", cGeneral, &xRange, { 0.0f, 1.0f });
     parameters.addParamRange("Y range", cGeneral, &yRange, { 1.0f, 0.0f });
 
@@ -387,9 +339,8 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
     parameters.addParamInt("Width", cDimensions, &patchWidth, 527, true, 0, 1 << 30, onInteractionFn);
     parameters.addParamInt("Height", cDimensions, &patchHeight, 327, true, 0, 1 << 30, onInteractionFn);
 
-    if (!isGraph) {
-        patch.setVisible(true);
-    }
+    parameters.addParamRangeInt("Graph position", cGeneral, &graphPosition, { 0, 0 });
+    parameters.addParamRangeInt("Graph size", cGeneral, &graphSize, { 200, 140 });
 
     lookAndFeelChanged();
 }
@@ -400,15 +351,17 @@ Canvas::~Canvas()
         object->hideEditor();
     }
 
-    if (!isGraph) {
-        editor->nvgSurface.removeBufferedObject(this);
-    }
-
     saveViewportState();
     zoomScale.removeListener(this);
     editor->removeModifierKeyListener(this);
     pd->unregisterMessageListener(this);
-    patch.setVisible(false);
+
+    // The plugin mode canvas also counts as a graph, but its toplevel patch stays open
+    if (isGraph && getValue<bool>(isGraphChild)) {
+        if (auto p = patch.getPointer(); p && p->gl_owner)
+            patch.setVisible(false);
+    }
+
     selectedComponents.removeChangeListener(this);
 }
 
@@ -434,59 +387,8 @@ void Canvas::changeListenerCallback(ChangeBroadcaster* c)
 
 void Canvas::lookAndFeelChanged()
 {
-    // Canvas colours
-    auto const& lnf = editor->getLookAndFeel();
-    canvasBackgroundColJuce = lnf.findColour(PlugDataColour::canvasBackgroundColourId);
-    canvasBackgroundCol = convertColour(canvasBackgroundColJuce);
-    canvasMarkingsColJuce = lnf.findColour(PlugDataColour::canvasDotsColourId).interpolatedWith(canvasBackgroundColJuce, 0.2f);
-    canvasMarkingsCol = convertColour(canvasMarkingsColJuce);
-    canvasTextColJuce = lnf.findColour(PlugDataColour::canvasTextColourId);
-
-    // Object colours
-    objectOutlineCol = convertColour(lnf.findColour(PlugDataColour::objectOutlineColourId));
-    outlineCol = convertColour(lnf.findColour(PlugDataColour::outlineColourId));
-    textObjectBackgroundCol = convertColour(lnf.findColour(PlugDataColour::textObjectBackgroundColourId));
-    ioletLockedCol = convertColour(canvasBackgroundColJuce.contrasting(0.5f));
-
-    commentTextCol = convertColour(lnf.findColour(PlugDataColour::commentTextColourId));
-
-    guiObjectInternalOutlineColJuce = lnf.findColour(PlugDataColour::guiObjectInternalOutlineColour);
-    guiObjectInternalOutlineCol = convertColour(guiObjectInternalOutlineColJuce);
-    guiObjectBackgroundColJuce = lnf.findColour(PlugDataColour::guiObjectBackgroundColourId);
-    guiObjectBackgroundCol = convertColour(guiObjectBackgroundColJuce);
-
-    auto const selectedColJuce = lnf.findColour(PlugDataColour::objectSelectedOutlineColourId);
-    selectedOutlineCol = convertColour(selectedColJuce);
-    transparentObjectBackgroundCol = convertColour(canvasBackgroundColJuce.contrasting(0.35f).withAlpha(0.1f));
-    indexTextCol = convertColour(selectedColJuce.contrasting());
-
-    graphAreaCol = convertColour(lnf.findColour(PlugDataColour::graphAreaColourId));
-
-    // Lasso colours
-    lassoCol = convertColour(selectedColJuce.withAlpha(0.075f));
-    lassoOutlineCol = convertColour(canvasBackgroundColJuce.interpolatedWith(selectedColJuce, 0.65f));
-
-    // Presentation mode colors
-    auto const presentationBackgroundColJuce = lnf.findColour(PlugDataColour::presentationBackgroundColourId);
-    presentationBackgroundCol = convertColour(presentationBackgroundColJuce);
-    presentationWindowOutlineCol = convertColour(presentationBackgroundColJuce.contrasting(0.3f));
-
-    // Connection / Iolet colours
-    auto const dataColJuce = lnf.findColour(PlugDataColour::dataColourId);
-    dataCol = convertColour(dataColJuce);
-    auto const sigColJuce = lnf.findColour(PlugDataColour::signalColourId);
-    sigCol = convertColour(sigColJuce);
-    auto const gemColJuce = lnf.findColour(PlugDataColour::gemColourId);
-    gemCol = convertColour(gemColJuce);
-    auto const baseColJuce = lnf.findColour(PlugDataColour::connectionColourId);
-    baseCol = convertColour(baseColJuce);
-
-    dataColBrighter = convertColour(dataColJuce.brighter());
-    sigColBrighter = convertColour(sigColJuce.brighter());
-    gemColBrigher = convertColour(gemColJuce.brighter());
-    baseColBrigher = convertColour(baseColJuce.brighter());
-
-    dotsLargeImage.setDirty(); // Make sure bg colour actually gets updated
+    dotsLargeImage.setDirty();
+    resizeHandleImage.setDirty();
 }
 
 void Canvas::parentHierarchyChanged()
@@ -499,43 +401,30 @@ void Canvas::parentHierarchyChanged()
     }
 }
 
-void Canvas::updateFramebuffers(NVGcontext* nvg)
+void Canvas::updateCanvasDots(NVGcontext* nvg)
 {
     auto const pixelScale = editor->getRenderScale();
     auto zoom = getValue<float>(zoomScale);
 
-    constexpr int resizerLogicalSize = 9;
-    float const viewScale = pixelScale * zoom;
-    int const resizerBufferSize = resizerLogicalSize * viewScale;
-
-    if (resizeHandleImage.needsUpdate(resizerBufferSize, resizerBufferSize)) {
-        resizeHandleImage = NVGImage(nvg, resizerBufferSize, resizerBufferSize, [viewScale](Graphics& g) {
-            g.addTransform(AffineTransform::scale(viewScale, viewScale));
-            auto const b = Rectangle<int>(0, 0, 9, 9);
-            // use the path with a hole in it to exclude the inner rounded rect from painting
-            Path outerArea;
-            outerArea.addRectangle(b);
-            outerArea.setUsingNonZeroWinding(false);
-
-            Path innerArea;
-            auto const innerRect = b.translated(Object::margin / 2, Object::margin / 2);
-            innerArea.addRoundedRectangle(innerRect, Corners::objectCornerRadius);
-            outerArea.addPath(innerArea);
-            g.reduceClipRegion(outerArea);
-
-            g.setColour(Colours::white); // For alpha image colour isn't important
-            g.fillRoundedRectangle(0.0f, 0.0f, 9.0f, 9.0f, Corners::resizeHanleCornerRadius); }, NVGImage::AlphaImage);
-    }
-
     auto gridLogicalSize = objectGrid.gridSize ? objectGrid.gridSize : 25;
-    auto gridSizeCommon = 300;
+    auto constexpr gridSizeCommon = 300;
     auto const gridBufferSize = gridSizeCommon * pixelScale * zoom;
 
     if (dotsLargeImage.needsUpdate(gridBufferSize, gridBufferSize) || lastObjectGridSize != gridLogicalSize) {
         lastObjectGridSize = gridLogicalSize;
 
-        dotsLargeImage = NVGImage(nvg, gridBufferSize, gridBufferSize, [this, zoom, viewScale, gridLogicalSize, gridSizeCommon](Graphics& g) {
-            g.addTransform(AffineTransform::scale(viewScale, viewScale));
+        dotsLargeImage.renderToFramebuffer(nvg, gridBufferSize, gridBufferSize, [this, gridBufferSize, gridLogicalSize, zoom, pixelScale](NVGcontext* nvg){
+            auto const& colours = getThemeColours(*this);
+
+
+            nanovg::viewport(nvg, 0, 0, gridBufferSize, gridBufferSize);
+            nanovg::clear(nvg);
+            nanovg::nvgBeginFrame(nvg, gridSizeCommon * zoom, gridSizeCommon * zoom, pixelScale);
+            nanovg::nvgScale(nvg, zoom, zoom);
+
+            nanovg::nvgFillColor(nvg, nvgColour(colours.canvasBackgroundColour));
+            nanovg::nvgFillRect(nvg, 0, 0, gridSizeCommon, gridSizeCommon);
+
             float const ellipseRadius = zoom < 1.0f ? jmap(zoom, 0.25f, 1.0f, 3.0f, 1.0f) : 1.0f;
 
             int decim = 0;
@@ -569,130 +458,192 @@ void Canvas::updateFramebuffers(NVGcontext* nvg)
             default: break;
             }
 
-            auto const majorDotColour = canvasMarkingsColJuce.withAlpha(std::min(zoom * 0.8f, 1.0f));
+            auto markingColour = colours.canvasDotsColour.interpolatedWith(colours.canvasBackgroundColour, 0.2f);
+            auto const majorDotColour = markingColour.withAlpha(std::min(zoom * 0.8f, 1.0f));
 
-            g.setColour(majorDotColour);
+            nanovg::nvgFillColor(nvg, nvgColour(majorDotColour));
+
             // Draw ellipses on the grid
             for (int x = 0; x <= gridSizeCommon; x += gridLogicalSize)
             {
                 for (int y = 0; y <= gridSizeCommon; y += gridLogicalSize)
                 {
+                    NVGcolor c = nvgColour(majorDotColour);
                     if (decim != 0) {
                         if (x % decim && y % decim)
                             continue;
-                        g.setColour(majorDotColour);
                         if (x % decim == 0 && y % decim == 0)
-                            g.setColour(canvasMarkingsColJuce);
+                            c = nvgColour(markingColour);
                     }
                     // Add half smallest dot offset so the dot isn't at the edge of the texture
                     // We remove this when we position the texture on the canvas
                     float const centerX = static_cast<float>(x) + 2.5f;
                     float const centerY = static_cast<float>(y) + 2.5f;
-                    g.fillEllipse(centerX - ellipseRadius, centerY - ellipseRadius, ellipseRadius * 2.0f, ellipseRadius * 2.0f);
+                    float const ellipseSize = ellipseRadius * 2.0f;
+                    nanovg::nvgDrawRoundedRect(nvg, centerX - ellipseRadius, centerY - ellipseRadius, ellipseSize, ellipseSize, c, c, ellipseRadius);
                 }
-            } }, NVGImage::RepeatImage, canvasBackgroundColJuce);
+            }
+
+            nanovg::nvgGlobalScissor(nvg, 0, 0, gridBufferSize, gridBufferSize);
+            nanovg::nvgEndFrameWithoutPublishing(nvg);
+        }, NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY);
+    }
+}
+
+void Canvas::renderResizeHandles(NVGcontext* nvg, NVGcolor const colour, Rectangle<float> const bounds)
+{
+    auto constexpr resizeHandleSize = 9.0f;
+    auto constexpr resizeHandleMargin = 1.0f;
+    auto constexpr resizeHandleImageSize = resizeHandleSize + resizeHandleMargin * 2.0f;
+
+    auto const scale = getValue<float>(zoomScale) * editor->getRenderScale();
+    auto const pixelSize = jlimit(8, 256, nextPowerOfTwo(static_cast<int>(std::ceil(resizeHandleImageSize * scale))));
+
+    if (resizeHandleImage.needsUpdate(pixelSize, pixelSize)) {
+        constexpr float kappa = 0.5522847498307936f;
+        auto const innerOffset = static_cast<float>(Object::margin) / 2.0f;
+        auto const outerRadius = jlimit(0.0f, resizeHandleSize * 0.5f, Corners::resizeHanleCornerRadius);
+        auto const innerRadius = jlimit(0.0f, resizeHandleSize - innerOffset, getPlugDataLook(*this).getObjectCornerRadius());
+        auto const outerControl = outerRadius * (1.0f - kappa);
+        auto const innerControl = innerRadius * (1.0f - kappa);
+
+        Path handleShape;
+        handleShape.startNewSubPath(outerRadius, 0.0f);
+        handleShape.lineTo(resizeHandleSize - outerRadius, 0.0f);
+        handleShape.cubicTo(resizeHandleSize - outerControl, 0.0f, resizeHandleSize, outerControl, resizeHandleSize, outerRadius);
+        handleShape.lineTo(resizeHandleSize, innerOffset);
+        handleShape.lineTo(innerOffset + innerRadius, innerOffset);
+        if (innerRadius > 0.0f) {
+            handleShape.cubicTo(innerOffset + innerControl, innerOffset, innerOffset, innerOffset + innerControl, innerOffset, innerOffset + innerRadius);
+        } else {
+            handleShape.lineTo(innerOffset, innerOffset);
+        }
+        handleShape.lineTo(innerOffset, resizeHandleSize);
+        handleShape.lineTo(outerRadius, resizeHandleSize);
+        handleShape.cubicTo(outerControl, resizeHandleSize, 0.0f, resizeHandleSize - outerControl, 0.0f, resizeHandleSize - outerRadius);
+        handleShape.lineTo(0.0f, outerRadius);
+        handleShape.cubicTo(0.0f, outerControl, outerControl, 0.0f, outerRadius, 0.0f);
+        handleShape.closeSubPath();
+
+        resizeHandleImage = NVGImage(nvg, pixelSize, pixelSize, [handleShape, pixelSize](Graphics& g) {
+            g.setColour(Colours::white);
+            g.fillPath(handleShape, AffineTransform::translation(resizeHandleMargin, resizeHandleMargin).scaled(pixelSize / resizeHandleImageSize));
+        }, NVGImage::AlphaImage);
+    }
+
+    if (!resizeHandleImage.isValid())
+        return;
+    
+    auto const imageId = resizeHandleImage.getImageId();
+    NVGScopedState scopedState(nvg);
+    for (int i = 0; i < 4; i++) {
+        bool const isRight = i == 1 || i == 2;
+        bool const isBottom = i >= 2;
+        auto const x = isRight ? bounds.getRight() + resizeHandleMargin : bounds.getX() - resizeHandleMargin;
+        auto const y = isBottom ? bounds.getBottom() + resizeHandleMargin : bounds.getY() - resizeHandleMargin;
+
+        nanovg::nvgFillPaint(nvg, nanovg::nvgImageAlphaPattern(nvg, x, y, resizeHandleImageSize, resizeHandleImageSize, i * MathConstants<float>::halfPi, imageId, colour));
+        nanovg::nvgFillRect(nvg, isRight ? x - resizeHandleImageSize : x, isBottom ? y - resizeHandleImageSize : y, resizeHandleImageSize, resizeHandleImageSize);
     }
 }
 
 // Callback from canvasViewport to perform actual rendering
 void Canvas::performRender(NVGcontext* nvg, Rectangle<int> invalidRegion)
-{    
+{
+    auto const& colours = getThemeColours(*this);
+
     constexpr auto halfSize = infiniteCanvasSize / 2;
     auto const zoom = getValue<float>(zoomScale);
     bool const isLocked = getValue<bool>(locked);
-    nvgSave(nvg);
+    nanovg::nvgSave(nvg);
 
     if (viewport) {
-        nvgTranslate(nvg, -viewport->getViewPositionX(), -viewport->getViewPositionY());
-        nvgScale(nvg, zoom, zoom);
+        nanovg::nvgTranslate(nvg, -viewport->getViewPositionX(), -viewport->getViewPositionY());
+        nanovg::nvgScale(nvg, zoom, zoom);
         invalidRegion = invalidRegion.translated(viewport->getViewPositionX(), viewport->getViewPositionY());
         invalidRegion /= zoom;
 
         if (isLocked) {
-            nvgFillColor(nvg, canvasBackgroundCol);
-            nvgFillRect(nvg, invalidRegion.getX(), invalidRegion.getY(), invalidRegion.getWidth(), invalidRegion.getHeight());
+            nanovg::nvgFillColor(nvg, nvgColour(colours.canvasBackgroundColour));
+            nanovg::nvgFillRect(nvg, invalidRegion.getX(), invalidRegion.getY(), invalidRegion.getWidth(), invalidRegion.getHeight());
         } else {
-            nvgBeginPath(nvg);
-            nvgRect(nvg, 0, 0, infiniteCanvasSize, infiniteCanvasSize);
-
             // Use least common multiple of grid sizes: 5,10,15,20,25,30 for texture size for now
             // We repeat the texture on GPU, this is so the texture does not become too small for GPU processing
             // There will be a best fit depending on CPU/GPU calcuations.
             // But currently 300 works well on GPU.
             {
                 constexpr auto gridSizeCommon = 300;
+                updateCanvasDots(nvg);
+
                 NVGScopedState scopedState(nvg);
                 // offset image texture by 2.5f so no dots are on the edge of the texture
-                nvgTranslate(nvg, canvasOrigin.x - 2.5f, canvasOrigin.x - 2.5f);
+                nanovg::nvgTranslate(nvg, canvasOrigin.x - 2.5f, canvasOrigin.x - 2.5f);
 
-                nvgFillPaint(nvg, nvgImagePattern(nvg, 0, 0, gridSizeCommon, gridSizeCommon, 0, dotsLargeImage.getImageId(), 1));
-                nvgFill(nvg);
+                nanovg::nvgFillPaint(nvg, nanovg::nvgImagePattern(nvg, 0, 0, gridSizeCommon, gridSizeCommon, 0, dotsLargeImage.getImage(), 1));
+                auto startPos = infiniteCanvasSize / 2;
+                nanovg::nvgFillRect(nvg, -startPos, -startPos, infiniteCanvasSize, infiniteCanvasSize);
             }
         }
     }
 
-    currentRenderArea = invalidRegion;
+    auto drawBorder = [this, nvg](bool const bg, bool const fg) {
+        auto const& colours = getThemeColours(*this);
 
-    auto drawBorder = [this, nvg, zoom](bool const bg, bool const fg) {
         if (viewport && (showOrigin || showBorder) && !::getValue<bool>(presentationMode)) {
             NVGScopedState scopedState(nvg);
-            nvgBeginPath(nvg);
+            nanovg::nvgBeginPath(nvg);
 
             auto const borderWidth = getValue<float>(patchWidth);
             auto const borderHeight = getValue<float>(patchHeight);
             constexpr auto pos = Point<int>(halfSize, halfSize);
 
-            auto scaledStrokeSize = zoom < 1.0f ? jmap(zoom, 1.0f, 0.25f, 1.5f, 4.0f) : 1.5f;
-            if (zoom < 0.3f && editor->getRenderScale() <= 1.0f)
-                scaledStrokeSize = jmap(zoom, 0.3f, 0.25f, 4.0f, 8.0f);
-
             if (bg) {
-                nvgBeginPath(nvg);
-                nvgMoveTo(nvg, pos.x, pos.y);
-                nvgLineTo(nvg, pos.x, pos.y + (showOrigin ? halfSize : borderHeight));
-                nvgMoveTo(nvg, pos.x, pos.y);
-                nvgLineTo(nvg, pos.x + (showOrigin ? halfSize : borderWidth), pos.y);
+                nanovg::nvgBeginPath(nvg);
+                nanovg::nvgMoveTo(nvg, pos.x, pos.y);
+                nanovg::nvgLineTo(nvg, pos.x, pos.y + (showOrigin ? halfSize : borderHeight));
+                nanovg::nvgMoveTo(nvg, pos.x, pos.y);
+                nanovg::nvgLineTo(nvg, pos.x + (showOrigin ? halfSize : borderWidth), pos.y);
 
                 if (showBorder) {
-                    nvgMoveTo(nvg, pos.x + borderWidth, pos.y);
-                    nvgLineTo(nvg, pos.x + borderWidth, pos.y + borderHeight);
-                    nvgLineTo(nvg, pos.x, pos.y + borderHeight);
+                    nanovg::nvgMoveTo(nvg, pos.x + borderWidth, pos.y);
+                    nanovg::nvgLineTo(nvg, pos.x + borderWidth, pos.y + borderHeight);
+                    nanovg::nvgLineTo(nvg, pos.x, pos.y + borderHeight);
                 }
-                nvgLineStyle(nvg, NVG_LINE_SOLID);
-                nvgStrokeColor(nvg, canvasBackgroundCol);
-                nvgStrokeWidth(nvg, 8.0f);
-                nvgStroke(nvg);
+                nanovg::nvgLineStyle(nvg, NVG_LINE_SOLID);
+                nanovg::nvgStrokeColor(nvg, nvgColour(colours.canvasBackgroundColour));
+                nanovg::nvgStrokeWidth(nvg, 8.0f);
+                nanovg::nvgStroke(nvg);
 
-                nvgFillColor(nvg, canvasBackgroundCol);
-                nvgFillRect(nvg, pos.x - 1.0f, pos.y - 1.0f, 2, 2);
+                nanovg::nvgFillColor(nvg, nvgColour(colours.canvasBackgroundColour));
+                nanovg::nvgFillRect(nvg, pos.x - 1.0f, pos.y - 1.0f, 2, 2);
             }
 
-            nvgStrokeColor(nvg, canvasMarkingsCol);
-            nvgStrokeWidth(nvg, scaledStrokeSize);
-            nvgDashLength(nvg, 8.0f);
-            nvgLineStyle(nvg, NVG_LINE_DASHED);
+            nanovg::nvgStrokeColor(nvg, nvgColour(colours.canvasDotsColour.interpolatedWith(colours.canvasBackgroundColour, 0.2f)));
+            nanovg::nvgStrokeWidth(nvg, 1.5f);
+            nanovg::nvgDashLength(nvg, 8.0f);
+            nanovg::nvgLineStyle(nvg, NVG_LINE_DASHED);
 
             if (fg) {
-                nvgBeginPath(nvg);
-                nvgMoveTo(nvg, pos.x, pos.y);
-                nvgLineTo(nvg, pos.x, pos.y + (showOrigin ? halfSize : borderHeight));
-                nvgStroke(nvg);
-                nvgBeginPath(nvg);
-                nvgMoveTo(nvg, pos.x, pos.y);
-                nvgLineTo(nvg, pos.x + (showOrigin ? halfSize : borderWidth), pos.y);
-                nvgStroke(nvg);
+                nanovg::nvgBeginPath(nvg);
+                nanovg::nvgMoveTo(nvg, pos.x, pos.y);
+                nanovg::nvgLineTo(nvg, pos.x, pos.y + (showOrigin ? halfSize : borderHeight));
+                nanovg::nvgStroke(nvg);
+                nanovg::nvgBeginPath(nvg);
+                nanovg::nvgMoveTo(nvg, pos.x, pos.y);
+                nanovg::nvgLineTo(nvg, pos.x + (showOrigin ? halfSize : borderWidth), pos.y);
+                nanovg::nvgStroke(nvg);
             }
             if (showBorder && fg) {
-                nvgStrokeWidth(nvg, scaledStrokeSize);
-                nvgLineStyle(nvg, NVG_LINE_DASHED);
-                nvgBeginPath(nvg);
-                nvgMoveTo(nvg, pos.x + borderWidth, pos.y + borderHeight);
-                nvgLineTo(nvg, pos.x + borderWidth, pos.y);
-                nvgStroke(nvg);
-                nvgBeginPath(nvg);
-                nvgMoveTo(nvg, pos.x + borderWidth, pos.y + borderHeight);
-                nvgLineTo(nvg, pos.x, pos.y + borderHeight);
-                nvgStroke(nvg);
+                nanovg::nvgStrokeWidth(nvg, 1.5f);
+                nanovg::nvgLineStyle(nvg, NVG_LINE_DASHED);
+                nanovg::nvgBeginPath(nvg);
+                nanovg::nvgMoveTo(nvg, pos.x + borderWidth, pos.y + borderHeight);
+                nanovg::nvgLineTo(nvg, pos.x + borderWidth, pos.y);
+                nanovg::nvgStroke(nvg);
+                nanovg::nvgBeginPath(nvg);
+                nanovg::nvgMoveTo(nvg, pos.x + borderWidth, pos.y + borderHeight);
+                nanovg::nvgLineTo(nvg, pos.x, pos.y + borderHeight);
+                nanovg::nvgStroke(nvg);
 
                 canvasBorderResizer->render(nvg);
             }
@@ -727,34 +678,37 @@ void Canvas::performRender(NVGcontext* nvg, Rectangle<int> invalidRegion)
             NVGScopedState scopedState(nvg);
 
             // background colour to crop outside of border area
-            nvgBeginPath(nvg);
-            nvgRect(nvg, 0, 0, infiniteCanvasSize, infiniteCanvasSize);
-            nvgPathWinding(nvg, NVG_HOLE);
-            nvgRoundedRect(nvg, pos.getX(), pos.getY(), borderWidth, borderHeight, windowCorner);
-            nvgFillColor(nvg, presentationBackgroundCol);
-            nvgFill(nvg);
+            nanovg::nvgBeginPath(nvg);
+            nanovg::nvgRect(nvg, 0, 0, infiniteCanvasSize, infiniteCanvasSize);
+            nanovg::nvgPathWinding(nvg, NVG_HOLE);
+            nanovg::nvgRoundedRect(nvg, pos.getX(), pos.getY(), borderWidth, borderHeight, windowCorner);
+            nanovg::nvgFillColor(nvg, nvgColour(colours.presentationBackgroundColour));
+            nanovg::nvgFill(nvg);
 
             // background drop shadow to simulate a virtual plugin
-            nvgBeginPath(nvg);
-            nvgRect(nvg, 0, 0, infiniteCanvasSize, infiniteCanvasSize);
-            nvgPathWinding(nvg, NVG_HOLE);
-            nvgRoundedRect(nvg, pos.getX(), pos.getY(), borderWidth, borderHeight, windowCorner);
+            nanovg::nvgBeginPath(nvg);
+            nanovg::nvgRect(nvg, 0, 0, infiniteCanvasSize, infiniteCanvasSize);
+            nanovg::nvgPathWinding(nvg, NVG_HOLE);
+            nanovg::nvgRoundedRect(nvg, pos.getX(), pos.getY(), borderWidth, borderHeight, windowCorner);
 
             int const shadowSize = 24 / scale;
             auto borderArea = Rectangle<int>(0, 0, borderWidth, borderHeight).expanded(shadowSize);
             if (presentationShadowImage.needsUpdate(borderArea.getWidth(), borderArea.getHeight())) {
-                presentationShadowImage = NVGImage(nvg, borderArea.getWidth(), borderArea.getHeight(), [borderArea, shadowSize, windowCorner](Graphics& g) {
-                    auto shadowPath = Path();
-                    shadowPath.addRoundedRectangle(borderArea.reduced(shadowSize).withPosition(shadowSize, shadowSize), windowCorner);
-                    StackShadow::renderDropShadow(0, g, shadowPath, Colours::white.withAlpha(0.3f), shadowSize, Point<int>(0, 2)); }, NVGImage::AlphaImage);
+                // The image is in canvas units: draw the shadow in screen units, so it keeps its size at any zoom
+                presentationShadowImage = NVGImage(nvg, borderArea.getWidth(), borderArea.getHeight(), [borderArea, shadowSize, scale](Graphics& g) {
+                    g.addTransform(AffineTransform::scale(1.0f / scale));
+                    auto const window = (borderArea.reduced(shadowSize).withPosition(shadowSize, shadowSize).toFloat() * scale).toNearestInt();
+                    StackShadow::drawShadowForRect(g, window, Corners::windowCornerRadius, StackShadow::Window);
+                },
+                    NVGImage::AlphaImage);
             }
-            auto const shadowImage = nvgImageAlphaPattern(nvg, pos.getX() - shadowSize, pos.getY() - shadowSize, borderArea.getWidth(), borderArea.getHeight(), 0, presentationShadowImage.getImageId(), convertColour(Colours::black));
+            auto const shadowImage = nanovg::nvgImageAlphaPattern(nvg, pos.getX() - shadowSize, pos.getY() - shadowSize, borderArea.getWidth(), borderArea.getHeight(), 0, presentationShadowImage.getImageId(), nvgColour(Colours::black));
 
-            nvgStrokeColor(nvg, presentationWindowOutlineCol);
-            nvgStrokeWidth(nvg, 0.5f / scale);
-            nvgFillPaint(nvg, shadowImage);
-            nvgFill(nvg);
-            nvgStroke(nvg);
+            nanovg::nvgStrokeColor(nvg, nvgColour(colours.presentationBackgroundColour.contrasting(0.3f)));
+            nanovg::nvgStrokeWidth(nvg, 0.5f / scale);
+            nanovg::nvgFillPaint(nvg, shadowImage);
+            nanovg::nvgFill(nvg);
+            nanovg::nvgStroke(nvg);
         }
     }
     // render connections infront or behind objects depending on lock mode or overlay setting
@@ -775,7 +729,7 @@ void Canvas::performRender(NVGcontext* nvg, Rectangle<int> invalidRegion)
 
     if (graphArea) {
         NVGScopedState scopedState(nvg);
-        nvgTranslate(nvg, graphArea->getX(), graphArea->getY());
+        nanovg::nvgTranslate(nvg, graphArea->getX(), graphArea->getY());
         graphArea->render(nvg);
     }
 
@@ -784,10 +738,11 @@ void Canvas::performRender(NVGcontext* nvg, Rectangle<int> invalidRegion)
     if (viewport && lasso.isVisible() && !lasso.getBounds().isEmpty()) {
         auto lassoBounds = lasso.getBounds();
         lassoBounds = lassoBounds.withSize(jmax(lasso.getWidth(), 2), jmax(lasso.getHeight(), 2));
-        nvgDrawRoundedRect(nvg, lassoBounds.getX(), lassoBounds.getY(), lassoBounds.getWidth(), lassoBounds.getHeight(), lassoCol, lassoOutlineCol, 0.0f);
+        nanovg::nvgDrawRoundedRect(nvg, lassoBounds.getX(), lassoBounds.getY(), lassoBounds.getWidth(), lassoBounds.getHeight(), nvgColour(colours.objectSelectedOutlineColour.withAlpha(0.075f)), nvgColour(colours.canvasBackgroundColour.interpolatedWith(colours.objectSelectedOutlineColour, 0.65f)), 0.0f);
     }
 
-    suggestor->renderAutocompletion(nvg);
+    if (suggestor)
+        suggestor->renderAutocompletion(nvg);
 
     // Draw the search panel's selected object over all other objects
     // Because objects can be underneath others
@@ -804,11 +759,11 @@ void Canvas::performRender(NVGcontext* nvg, Rectangle<int> invalidRegion)
     if (objectsDistributeResizer)
         objectsDistributeResizer->render(nvg);
 
-    nvgRestore(nvg);
+    nanovg::nvgRestore(nvg);
 
     // Draw scrollbars
     if (viewport) {
-        reinterpret_cast<CanvasViewport*>(viewport.get())->render(nvg, viewport->getLocalArea(this, invalidRegion));
+        viewport->render(nvg, viewport->getLocalArea(this, invalidRegion));
     }
 }
 
@@ -819,7 +774,7 @@ void Canvas::renderAllObjects(NVGcontext* nvg, Rectangle<int> const area)
             auto b = obj->getBounds();
             if (b.intersects(area) && obj->isVisible()) {
                 NVGScopedState scopedState(nvg);
-                nvgTranslate(nvg, b.getX(), b.getY());
+                nanovg::nvgTranslate(nvg, b.getX(), b.getY());
                 obj->render(nvg);
             }
         }
@@ -832,9 +787,6 @@ void Canvas::renderAllConnections(NVGcontext* nvg, Rectangle<int> const area)
 {
     if (!connectionLayer.isVisible())
         return;
-
-    // TODO: Can we clean this up? We will want to have selected connections in-front,
-    //  and take precedence over non-selected for resize handles
 
     SmallArray<Connection*> connectionsToDraw;
     SmallArray<Connection*> connectionsToDrawSelected;
@@ -885,11 +837,7 @@ void Canvas::settingsChanged(String const& name, var const& value)
         showBorder = static_cast<int>(value);
         repaint();
         break;
-    case hash("edit"):
-    case hash("lock"):
-    case hash("run"):
-    case hash("alt"):
-    case hash("alt_mode"): {
+    case hash("overlays"): {
         updateOverlays();
         break;
     }
@@ -922,18 +870,18 @@ int Canvas::getOverlays() const
 {
     int overlayState = 0;
 
-    auto const overlaysTree = SettingsFile::getInstance()->getValueTree().getChildWithName("Overlays");
+    auto const overlaysTree = SettingsFile::getInstance()->getProperty<DynamicObject>("overlays");
 
-    auto const altModeEnabled = overlaysTree.getProperty("alt_mode") && !isGraph;
+    auto const altModeEnabled = overlaysTree->getProperty("alt_mode") && !isGraph;
 
     if (!locked.getValue()) {
-        overlayState = overlaysTree.getProperty("edit");
+        overlayState = overlaysTree->getProperty("edit");
     }
     if (locked.getValue() || commandLocked.getValue()) {
-        overlayState = overlaysTree.getProperty("lock");
+        overlayState = overlaysTree->getProperty("lock");
     }
     if (altModeEnabled) {
-        overlayState = overlaysTree.getProperty("alt");
+        overlayState = overlaysTree->getProperty("alt");
     }
 
     return overlayState;
@@ -961,23 +909,22 @@ void Canvas::updateOverlays()
 void Canvas::jumpToOrigin()
 {
     if (viewport)
-        viewport->setViewPosition((canvasOrigin + Point<int>(1, 1)).transformedBy(getTransform()));
+        viewport->setViewPositionAnimated((canvasOrigin.toFloat() + Point<float>(1, 1)) * getValue<float>(zoomScale));
 }
 
 void Canvas::restoreViewportState()
 {
     if (viewport) {
-        viewport->setViewPosition((patch.lastViewportPosition + canvasOrigin).transformedBy(getTransform()));
         zoomScale.setValue(patch.lastViewportScale);
-        setTransform(AffineTransform().scaled(patch.lastViewportScale));
+        viewport->setViewPosition((patch.lastViewportPosition + canvasOrigin.toFloat()) * patch.lastViewportScale);
     }
 }
 
 void Canvas::saveViewportState()
 {
     if (viewport) {
-        patch.lastViewportPosition = viewport->getViewPosition().transformedBy(getTransform().inverted()) - canvasOrigin;
         patch.lastViewportScale = getValue<float>(zoomScale);
+        patch.lastViewportPosition = ((viewport->getViewPosition() / patch.lastViewportScale) - canvasOrigin.toFloat());
     }
 }
 
@@ -986,45 +933,33 @@ void Canvas::zoomToFitAll()
     if (objects.empty() || !viewport)
         return;
 
-    auto scale = getValue<float>(zoomScale);
-
-    auto regionOfInterest = Rectangle<int>(canvasOrigin.x, canvasOrigin.y, 20, 20);
-
+    auto regionOfInterest = Rectangle<float>(canvasOrigin.x, canvasOrigin.y, 20, 20);
     if (!presentationMode.getValue()) {
         for (auto const* object : objects) {
-            regionOfInterest = regionOfInterest.getUnion(object->getBounds().reduced(Object::margin));
+            regionOfInterest = regionOfInterest.getUnion(object->getBounds().toFloat());
         }
     }
+    regionOfInterest = regionOfInterest.expanded(24); // Nice margin
 
-    // Add a bit of margin to make it nice
-    regionOfInterest = regionOfInterest.expanded(16);
+    auto const viewportW = static_cast<float>(viewport->getWidth());
+    auto const viewportH = static_cast<float>(viewport->getHeight());
 
-    auto const viewArea = viewport->getViewArea() / scale;
+    auto const scaleX = viewportW / regionOfInterest.getWidth();
+    auto const scaleY = viewportH / regionOfInterest.getHeight();
 
-    auto const roiHeight = static_cast<float>(regionOfInterest.getHeight());
-    auto const roiWidth = static_cast<float>(regionOfInterest.getWidth());
+    auto targetScale = std::clamp(jmin(scaleX, scaleY), 0.25f, 3.0f);
 
-    auto const scaleWidth = viewArea.getWidth() / roiWidth;
-    auto const scaleHeight = viewArea.getHeight() / roiHeight;
-    scale = jmin(scaleWidth, scaleHeight);
-    scale = std::clamp(scale, 0.05f, 3.0f);
+    // zoomScale = targetScale;
 
-    auto transform = getTransform();
-    transform = transform.scaled(scale);
-    setTransform(transform);
+    auto const roiCentreScaled = regionOfInterest.getCentre() * targetScale;
+    auto const screenCentre = Point<float>(viewportW * 0.5f, viewportH * 0.5f);
 
-    scale = std::sqrt(std::abs(transform.getDeterminant()));
-    zoomScale.setValue(scale);
-
-    auto const viewportCentre = viewport->getViewArea().withZeroOrigin().getCentre();
-    auto const newViewPos = regionOfInterest.transformedBy(getTransform()).getCentre() - viewportCentre;
-    viewport->setViewPosition(newViewPos);
+    auto const targetViewPos = roiCentreScaled - screenCentre;
+    viewport->setViewPositionAnimated(targetViewPos, targetScale);
 }
 
 void Canvas::tabChanged()
 {
-    patch.setCurrent();
-
     synchronise();
     updateDrawables();
 
@@ -1039,20 +974,34 @@ void Canvas::tabChanged()
     editor->repaint(); // Make sure everything it up to date
 }
 
-void Canvas::save(std::function<void()> const& nestedCallback)
+pd::Patch::Ptr Canvas::getPatchToSave() const
 {
-    auto const* canvasToSave = this;
+    // Subpatches get saved as part of the patch that contains them, which may be open in another window
     if (patch.isSubpatch()) {
-        for (auto const& parentCanvas : editor->getCanvases()) {
-            if (patch.getRoot() == parentCanvas->patch.getRawPointer()) {
-                canvasToSave = parentCanvas;
+        auto const* root = patch.getRoot();
+        for (auto const& openedPatch : pd->patches) {
+            if (openedPatch->getRawPointer() == root)
+                return openedPatch;
+        }
+        // The abstraction around it isn't open, like when the subpatch was opened from search
+        if (auto p = patch.getPointer()) {
+            if (auto* abstraction = canvas_getrootfor(p.get()); canvas_isabstraction(abstraction)) {
+                pd::Patch::Ptr abstractionPatch = new pd::Patch(pd::WeakReference(abstraction, pd), pd, false);
+                abstractionPatch->setCurrentFile(URL(abstractionPatch->getPatchFile()));
+                return abstractionPatch;
             }
         }
     }
 
-    if (canvasToSave->patch.getCurrentFile().existsAsFile()) {
-        canvasToSave->patch.savePatch();
-        SettingsFile::getInstance()->addToRecentlyOpened(canvasToSave->patch.getCurrentURL());
+    return refCountedPatch;
+}
+
+void Canvas::save(std::function<void()> const& nestedCallback)
+{
+    auto const patchToSave = getPatchToSave();
+    if (patchToSave->getCurrentFile().existsAsFile()) {
+        patchToSave->savePatch();
+        SettingsFile::getInstance()->addToRecentlyOpened(patchToSave->getCurrentURL());
         pd->titleChanged();
         nestedCallback();
     } else {
@@ -1062,20 +1011,23 @@ void Canvas::save(std::function<void()> const& nestedCallback)
 
 void Canvas::saveAs(std::function<void()> const& nestedCallback)
 {
-    Dialogs::showSaveDialog([this, nestedCallback](URL const& resultURL) mutable {
+    // The dialog stays attached to this canvas, even when saving a parent patch:
+    // on iOS, the file picker is shown inside it, and the parent patch's tab might not be visible
+    auto const patchToSave = getPatchToSave();
+    Dialogs::showSaveDialog([this, patchToSave, nestedCallback](URL const& resultURL) mutable {
         auto result = resultURL.getLocalFile();
         if (result.getFullPathName().isNotEmpty()) {
             if (result.exists())
                 result.deleteFile();
-            
-            patch.savePatch(resultURL);
-            SettingsFile::getInstance()->addToRecentlyOpened(resultURL);
+
+            patchToSave->savePatch(resultURL);
+            SettingsFile::getInstance()->addToRecentlyOpened(patchToSave->getCurrentURL());
             pd->titleChanged();
         }
 
         nestedCallback();
     },
-        "*.pd", "Patch", this);
+        "*.pd", "Patch", this, false, patchToSave->getPatchFile().getFileNameWithoutExtension());
 }
 
 void Canvas::handleAsyncUpdate()
@@ -1110,12 +1062,16 @@ void Canvas::synchroniseSplitCanvas()
 // Used for loading and for complicated actions like undo/redo
 void Canvas::performSynchronise()
 {
+    // Write pending connection paths first, or popPathState() below reverts them to Pd's old path
+    if (pathUpdater && pathUpdater->isTimerRunning())
+        pathUpdater->timerCallback();
+
     static bool alreadyFlushed = false;
     bool const needsFlush = !alreadyFlushed;
     ScopedValueSetter<bool> flushGuard(alreadyFlushed, true);
-    // By flushing twice, we can make sure that any message sent before this point will be dequeued
+    // Dequeue every message Pd sent before this point
     if (needsFlush && !isGraph)
-        pd->doubleFlushMessageQueue();
+        pd->flushMessageQueue();
 
     // Remove deleted connections
     for (int n = connections.size() - 1; n >= 0; n--) {
@@ -1143,19 +1099,30 @@ void Canvas::performSynchronise()
     auto pdObjects = patch.getObjects();
     objects.reserve(pdObjects.size());
 
-    for (auto object : pdObjects) {
-        auto const* it = std::ranges::find_if(objects, [&object](Object const* b) { return b->getPointer() && b->getPointer() == object.getRawUnchecked<void>(); });
+    // Matched objects are moved to the front in Pd order, so the search usually hits on the first element
+    size_t numSorted = 0;
+    for (auto const& object : pdObjects) {
         if (!object.isValid())
             continue;
 
+        auto it = std::find_if(objects.begin() + numSorted, objects.end(), [ptr = object.getRawUnchecked<void>()](Object const* b) { return b->getPointer() == ptr; });
         if (it == objects.end()) {
             auto* newObject = objects.add(object, this);
+
+            // Check if the object was deleted in the meantime (we're not holding the lock!)
+            if (!newObject->gui) {
+                objects.remove_one(newObject);
+                continue;
+            }
+            std::rotate(objects.begin() + numSorted++, objects.end() - 1, objects.end());
+
             newObject->toFront(false);
 
-            if (newObject->gui && newObject->gui->getLabel())
+            if (newObject->gui->getLabel())
                 newObject->gui->getLabel()->toFront(false);
         } else {
             auto* object = *it;
+            std::rotate(objects.begin() + numSorted++, it, it + 1);
 
             // Check if number of inlets/outlets is correct
             object->updateIolets();
@@ -1164,68 +1131,67 @@ void Canvas::performSynchronise()
             object->toFront(false);
             if (object->gui && object->gui->getLabel())
                 object->gui->getLabel()->toFront(false);
-            
+
             if (object->gui)
                 object->gui->updateProperties();
         }
     }
 
-    // Make sure objects have the same order
-    std::ranges::sort(objects,
-        [&pdObjects](Object const* first, Object const* second) mutable {
-            return pdObjects.index_of(first->getPointer()) < pdObjects.index_of(second->getPointer());
-        });
+    // Objects without a Pd counterpart (e.g. an unfinished new object) go in front
+    std::rotate(objects.begin(), objects.begin() + numSorted, objects.end());
 
     auto pdConnections = isGraph ? pd::Connections() : patch.getConnections();
     connections.reserve(pdConnections.size());
 
+    UnorderedMap<t_gobj*, Object*> objectsByPtr;
+    for (auto* obj : objects)
+        if (auto* ptr = obj->getPointer())
+            objectsByPtr[ptr] = obj;
+
+    UnorderedMap<t_outconnect*, Connection*> connectionsByPtr;
+    for (auto* c : connections)
+        if (auto* ptr = c->getPointer())
+            connectionsByPtr.emplace(ptr, c);
+
+    auto findObject = [&objectsByPtr](t_object* ptr) -> Object* {
+        auto const it = ptr ? objectsByPtr.find(&ptr->te_g) : objectsByPtr.end();
+        return it != objectsByPtr.end() ? it->second : nullptr;
+    };
+
     for (auto& connection : pdConnections) {
         auto& [ptr, inno, inobj, outno, outobj] = connection;
 
+        // Skip connections that Pd deleted since we collected them (we're not holding the lock!)
+        if (!ptr.isValid())
+            continue;
+
         Iolet *inlet = nullptr, *outlet = nullptr;
 
-        // Find the objects that this connection is connected to
-        for (auto* obj : objects) {
-            if (outobj && &outobj->te_g == obj->getPointer()) {
+        // Find the iolets this connection is connected to, checking that they exist (should never fail)
+        if (auto* obj = findObject(outobj); obj && isPositiveAndBelow(obj->numInputs + outno, obj->iolets.size()))
+            outlet = obj->iolets[obj->numInputs + outno];
+        if (auto* obj = findObject(inobj); obj && isPositiveAndBelow(inno, obj->iolets.size()))
+            inlet = obj->iolets[inno];
 
-                // Check if we have enough outlets, should never return false
-                if (isPositiveAndBelow(obj->numInputs + outno, obj->iolets.size())) {
-                    outlet = obj->iolets[obj->numInputs + outno];
-                } else {
-                    break;
-                }
-            }
-            if (inobj && &inobj->te_g == obj->getPointer()) {
-
-                // Check if we have enough inlets, should never return false
-                if (isPositiveAndBelow(inno, obj->iolets.size())) {
-                    inlet = obj->iolets[inno];
-                } else {
-                    break;
-                }
-            }
-        }
-
-        // This shouldn't be necessary, but just to be sure...
-        if (!inlet || !outlet) {
-            jassertfalse;
+        if (!inlet || !outlet)
             continue;
-        }
 
-        auto const* it = std::ranges::find_if(connections,
-            [c_ptr = ptr](auto* c) {
-                return c_ptr == c->getPointer();
-            });
+        auto const it = connectionsByPtr.find(ptr.getRawUnchecked<t_outconnect>());
+        if (it == connectionsByPtr.end()) {
+            auto* newConnection = connections.add(this, inlet, outlet, ptr);
 
-        if (it == connections.end()) {
-            connections.add(this, inlet, outlet, ptr);
+            // Check if the connection was deleted in the meantime
+            if (!newConnection->getPointer())
+                connections.remove_one(newConnection);
         } else {
             // This is necessary to make resorting a subpatchers iolets work
             // And it can't hurt to check if the connection is valid anyway
-            if (auto& c = **it; c.inlet != inlet || c.outlet != outlet) {
-                int const idx = connections.index_of(*it);
-                connections.remove_one(*it);
+            if (auto& c = *it->second; c.inlet != inlet || c.outlet != outlet) {
+                int const idx = connections.index_of(&c);
+                connections.remove_one(&c);
                 connections.insert(idx, this, inlet, outlet, ptr);
+                if (!connections[idx]->getPointer())
+                    connections.remove_at(idx);
             } else {
                 c.popPathState();
             }
@@ -1233,7 +1199,7 @@ void Canvas::performSynchronise()
     }
 
     if (!isGraph) {
-        setTransform(AffineTransform().scaled(getValue<float>(zoomScale)));
+        viewport->updateCanvasTransform();
     }
 
     if (graphArea)
@@ -1262,57 +1228,56 @@ void Canvas::shiftKeyChanged(bool const isHeld)
     shiftDown = isHeld;
 
     if (!isGraph) {
-        SettingsFile::getInstance()->getValueTree().getChildWithName("Overlays").setProperty("alt_mode", altDown && shiftDown, nullptr);
+        SettingsFile::getInstance()->getProperty<DynamicObject>("overlays")->setProperty("alt_mode", altDown && shiftDown);
+        SettingsFile::getInstance()->triggerSettingsChange("overlays");
     }
 
     if (!isHeld)
         return;
 
     if (connectionsBeingCreated.size() == 1) {
-        Iolet* connectingOutlet = connectionsBeingCreated[0]->getIolet();
-        Iolet* targetInlet = nullptr;
         for (auto const& object : objects) {
             for (auto const& iolet : object->iolets) {
-                if (iolet->isTargeted && iolet != connectingOutlet) {
-                    targetInlet = iolet;
-                    break;
-                }
-            }
-        }
-
-        if (targetInlet) {
-            bool const inverted = connectingOutlet->isInlet;
-            if (inverted)
-                std::swap(connectingOutlet, targetInlet);
-
-            if (auto x = patch.getPointer()) {
-                auto* outObj = connectingOutlet->object->getPointer();
-                auto* inObj = targetInlet->object->getPointer();
-                auto const outletIndex = connectingOutlet->ioletIdx;
-                auto const inletIndex = targetInlet->ioletIdx;
-
-                SmallArray<t_gobj*> selectedObjects;
-                for (auto const* object : getSelectionOfType<Object>()) {
-                    if (auto* ptr = object->getPointer()) {
-                        selectedObjects.add(ptr);
-                    }
-                }
-
-                // If we autopatch from inlet to outlet with multiple selection, pure-data can't handle it
-                if (inverted && selectedObjects.size() > 1)
+                if (iolet->isTargeted() && iolet != connectionsBeingCreated[0]->getIolet()) {
+                    shiftConnect(iolet);
                     return;
-
-                t_outconnect const* connection = nullptr;
-                if (auto selectedConnections = getSelectionOfType<Connection>(); selectedConnections.size() == 1) {
-                    connection = selectedConnections[0]->getPointer();
                 }
-
-                pd::Interface::shiftAutopatch(x.get(), inObj, inletIndex, outObj, outletIndex, selectedObjects, connection);
             }
         }
-
-        synchronise();
     }
+}
+
+// Lets Pd connect the selection like a shift-connect in vanilla, returns false if Pd can't
+bool Canvas::shiftConnect(Iolet* target)
+{
+    Iolet* connectingOutlet = connectionsBeingCreated[0]->getIolet();
+    bool const inverted = connectingOutlet->isInlet();
+    if (inverted)
+        std::swap(connectingOutlet, target);
+
+    auto x = patch.getPointer();
+    if (!x)
+        return false;
+
+    SmallArray<t_gobj*> selectedObjects;
+    for (auto const* object : getSelectionOfType<Object>()) {
+        if (auto* ptr = object->getPointer()) {
+            selectedObjects.add(ptr);
+        }
+    }
+
+    // If we autopatch from inlet to outlet with multiple selection, pure-data can't handle it
+    if (inverted && selectedObjects.size() > 1)
+        return false;
+
+    t_outconnect const* connection = nullptr;
+    if (auto selectedConnections = getSelectionOfType<Connection>(); selectedConnections.size() == 1) {
+        connection = selectedConnections[0]->getPointer();
+    }
+
+    pd::Interface::shiftAutopatch(x.get(), target->getObject()->getPointer(), target->getIndex(), connectingOutlet->getObject()->getPointer(), connectingOutlet->getIndex(), selectedObjects, connection);
+    synchronise();
+    return true;
 }
 
 void Canvas::commandKeyChanged(bool const isHeld)
@@ -1330,7 +1295,8 @@ void Canvas::altKeyChanged(bool const isHeld)
     altDown = isHeld;
 
     if (!isGraph) {
-        SettingsFile::getInstance()->getValueTree().getChildWithName("Overlays").setProperty("alt_mode", altDown && shiftDown, nullptr);
+        SettingsFile::getInstance()->getProperty<DynamicObject>("overlays")->setProperty("alt_mode", altDown && shiftDown);
+        SettingsFile::getInstance()->triggerSettingsChange("overlays");
     }
 }
 
@@ -1352,7 +1318,6 @@ void Canvas::mouseDown(MouseEvent const& e)
 
     // Left-click
     if (!e.mods.isRightButtonDown()) {
-
         if (source == this) {
             dragState.duplicateOffset = { 0, 0 };
             dragState.lastDuplicateOffset = { 0, 0 };
@@ -1400,7 +1365,7 @@ void Canvas::mouseDown(MouseEvent const& e)
 bool Canvas::hitTest(int const x, int const y)
 {
     // allow panning to happen anywhere, even when in presentation mode
-    if (panningModifierDown())
+    if (panningModifierDown() || (viewport && viewport->isPerformingGesture()))
         return true;
 
     // disregard mouse drag if outside of patch
@@ -1413,8 +1378,16 @@ bool Canvas::hitTest(int const x, int const y)
 
 void Canvas::mouseDrag(MouseEvent const& e)
 {
-    if (canvasRateReducer.tooFast() || panningModifierDown())
+    if (canvasRateReducer.tooFast())
         return;
+
+    if (panningModifierDown() || (viewport && viewport->isPerformingGesture())) {
+        if (isDraggingLasso) {
+            lasso.endLasso();
+            isDraggingLasso = false;
+        }
+        return;
+    }
 
     if (connectingWithDrag) {
         for (auto* obj : objects) {
@@ -1487,7 +1460,7 @@ bool Canvas::autoscroll(MouseEvent const& e)
     }
 
     if (x != oldX || y != oldY) {
-        viewport->setViewPosition(x, y);
+        viewport->setViewPosition(Point<float>(x, y));
         return true;
     }
 
@@ -1556,13 +1529,17 @@ void Canvas::updateSidebarSelection()
         for (auto* object : lassoSelection) {
             if (!object->gui)
                 continue;
-            auto parameters = object->gui ? object->gui->getParameters() : ObjectParameters();
+            auto parameters = object->gui ? object->gui->getParameters() : ObjectParameters(nullptr);
             showOnSelect = object->gui && object->gui->showParametersWhenSelected();
             allParameters.add(parameters);
             toShow.add(object);
         }
 
-        editor->sidebar->showParameters(toShow, allParameters, showOnSelect);
+        if (auto* s = editor->getSidebarForPanel(Sidebar::InspectorPanel))
+            s->showParameters(toShow, allParameters, showOnSelect);
+
+        if (auto* s = editor->getSidebarForPanel(Sidebar::ObjectReferencePanel))
+            s->updateReference(lassoSelection.size() == 1 ? lassoSelection[0]->getType().toString() : String());
     });
 }
 
@@ -1571,21 +1548,45 @@ bool Canvas::keyPressed(KeyPress const& key)
     if (editor->getCurrentCanvas() != this || isGraph)
         return false;
 
+    pd->keyHandler.sendKeyPress(key); // Send keypress for listers to #key, #keyup and #keyname
+
     int const keycode = key.getKeyCode();
 
-    auto moveSelection = [this](int const x, int const y) {
+    auto moveSelection = [this](Point<int> move, bool autorepeat) {
         auto objects = getSelectionOfType<Object>();
         if (objects.empty())
             return false;
 
+        auto const step = std::abs(move.x + move.y);
+        auto const direction = move / step;
+
+        Object* leadingObject = nullptr;
+        Rectangle<int> selectionBounds;
         SmallArray<t_gobj*> pdObjects;
-        for (auto const* object : objects) {
+        for (auto* object : objects) {
+            selectionBounds = selectionBounds.getUnion(object->getBounds());
             if (auto* ptr = object->getPointer()) {
                 pdObjects.add(ptr);
+                if (!leadingObject || object->getPosition().getDotProduct(direction) > leadingObject->getPosition().getDotProduct(direction))
+                    leadingObject = object;
             }
         }
 
-        patch.moveObjects(pdObjects, x, y);
+        // After stopping at an alignment, the next move returns to the original step grid
+        auto const gridSize = objectGrid.gridSize;
+        if (selectionBounds != arrowMoveBounds || step < gridSize)
+            arrowMoveOffset = { };
+        auto const offset = roundToInt(arrowMoveOffset.getDotProduct(direction));
+        move -= direction * (((offset % gridSize) + gridSize) % gridSize);
+
+        if (!autorepeat && leadingObject)
+            move = objectGrid.performKeyMove(leadingObject, move);
+
+        arrowMoveOffset += move;
+        patch.moveObjects(pdObjects, move.x, move.y);
+
+        if (dragState.wasDuplicated)
+            dragState.duplicateOffset = (dragState.duplicateOffset == dragState.lastDuplicateOffset ? Point<int>() : dragState.duplicateOffset) + move;
 
         // Update object bounds and store the total bounds of the selection
         auto totalBounds = Rectangle<int>();
@@ -1593,9 +1594,8 @@ bool Canvas::keyPressed(KeyPress const& key)
             object->updateBounds();
             totalBounds = totalBounds.getUnion(object->getBounds());
         }
+        arrowMoveBounds = totalBounds;
 
-        // TODO: consider calculating the totalBounds with object->getBounds().reduced(Object::margin)
-        // then adding viewport padding in screen pixels so it's consistent regardless of scale
         auto const scale = ::getValue<float>(zoomScale);
         constexpr auto viewportPadding = 10;
 
@@ -1603,17 +1603,17 @@ bool Canvas::keyPressed(KeyPress const& key)
         auto viewY = viewport->getViewPositionY() / scale;
         auto const viewWidth = (viewport->getWidth() - viewportPadding) / scale;
         auto const viewHeight = (viewport->getHeight() - viewportPadding) / scale;
-        if (x < 0 && totalBounds.getX() < viewX) {
+        if (move.x < 0 && totalBounds.getX() < viewX) {
             viewX = totalBounds.getX();
         } else if (totalBounds.getRight() > viewX + viewWidth) {
             viewX = totalBounds.getRight() - viewWidth;
         }
-        if (y < 0 && totalBounds.getY() < viewY) {
+        if (move.y < 0 && totalBounds.getY() < viewY) {
             viewY = totalBounds.getY();
         } else if (totalBounds.getBottom() > viewY + viewHeight) {
             viewY = totalBounds.getBottom() - viewHeight;
         }
-        viewport->setViewPosition(viewX * scale, viewY * scale);
+        viewport->setViewPosition(Point<float>(viewX * scale, viewY * scale));
         return true;
     };
 
@@ -1632,19 +1632,19 @@ bool Canvas::keyPressed(KeyPress const& key)
     }
 
     if (keycode == KeyPress::leftKey) {
-        moveSelection(-moveDistance, 0);
+        moveSelection({ -moveDistance, 0 }, key.isAutoRepeat());
         return false;
     }
     if (keycode == KeyPress::rightKey) {
-        moveSelection(moveDistance, 0);
+        moveSelection({ moveDistance, 0 }, key.isAutoRepeat());
         return false;
     }
     if (keycode == KeyPress::upKey) {
-        moveSelection(0, -moveDistance);
+        moveSelection({ 0, -moveDistance }, key.isAutoRepeat());
         return false;
     }
     if (keycode == KeyPress::downKey) {
-        moveSelection(0, moveDistance);
+        moveSelection({ 0, moveDistance }, key.isAutoRepeat());
         return false;
     }
     if (keycode == KeyPress::tabKey) {
@@ -1661,11 +1661,16 @@ void Canvas::deselectAll(bool const broadcastChange)
         selectedComponents.removeChangeListener(this);
 
     selectedComponents.deselectAll();
-    editor->sidebar->hideParameters();
+    if (!isGraph) {
+        if (auto* s = editor->getSidebarForPanel(Sidebar::InspectorPanel))
+            s->hideParameters();
+    }
 
     if (!broadcastChange) {
-        // Add back the listener, but make sure it's added back 'after' the last event on the message queue
-        MessageManager::callAsync([this] { selectedComponents.addChangeListener(this); });
+        MessageManager::callAsync([_this = SafePointer(this)] {
+            if (_this)
+                _this->selectedComponents.addChangeListener(_this);
+        });
     }
 }
 
@@ -1702,10 +1707,8 @@ void Canvas::focusGained(FocusChangeType cause)
             // canvas.active listener
             char buf[MAXPDSTRING];
             snprintf(buf, MAXPDSTRING - 1, ".x%lx.c", reinterpret_cast<unsigned long>(patchPtr));
-            pd->lockAudioThread();
             pd->sendTypedMessage(activeGui, "_focus", { pd->generateSymbol(buf), hasFocus });
             pd->sendTypedMessage(hammarGui, "_focus", { pd->generateSymbol(buf), hasFocus });
-            pd->unlockAudioThread();
         }
     });
 }
@@ -1719,15 +1722,13 @@ void Canvas::focusLost(FocusChangeType cause)
             // canvas.active listener
             char buf[MAXPDSTRING];
             snprintf(buf, MAXPDSTRING - 1, ".x%lx.c", reinterpret_cast<unsigned long>(patchPtr));
-            pd->lockAudioThread();
             pd->sendTypedMessage(activeGui, "_focus", { pd->generateSymbol(buf), hasFocus });
             pd->sendTypedMessage(hammarGui, "_focus", { pd->generateSymbol(buf), hasFocus });
-            pd->unlockAudioThread();
         }
     });
 }
 
-void Canvas::dragAndDropPaste(String const& patchString, Point<int> const mousePos, int const patchWidth, int const patchHeight, String const& name)
+void Canvas::dragAndDropPaste(String const& patchString, Point<int> const mousePos, int const patchWidth, int const patchHeight)
 {
     locked = false;
     presentationMode = false;
@@ -1741,10 +1742,8 @@ void Canvas::dragAndDropPaste(String const& patchString, Point<int> const mouseP
             _this->grabKeyboardFocus();
     });
 
-    auto undoText = String("Add object");
-    if (name.isNotEmpty())
-        undoText = String("Add " + name.toLowerCase());
-
+    auto args = StringArray::fromTokens(patchString, false);
+    auto undoText = args.size() > 4 ? String("Add " + args[4]) : String("Add object");
     patch.startUndoSequence(undoText);
 
     auto const patchSize = Point<int>(patchWidth, patchHeight);
@@ -1757,12 +1756,10 @@ void Canvas::dragAndDropPaste(String const& patchString, Point<int> const mouseP
     deselectAll();
 
     // Load state from pd
-    performSynchronise();
-
-    patch.setCurrent();
+    synchronise();
+    handleUpdateNowIfNeeded();
 
     SmallArray<t_gobj*> pastedObjects;
-
     if (auto patchPtr = patch.getPointer()) {
         for (auto* object : objects) {
             auto* objectPtr = object->getPointer();
@@ -1799,9 +1796,8 @@ void Canvas::pasteSelection()
     deselectAll();
 
     // Load state from pd
-    performSynchronise();
-
-    patch.setCurrent();
+    synchronise();
+    handleUpdateNowIfNeeded();
 
     SmallArray<t_gobj*> pastedObjects;
 
@@ -1862,7 +1858,8 @@ void Canvas::duplicateSelection()
     deselectAll();
 
     // Load state from pd immediately
-    performSynchronise();
+    synchronise();
+    handleUpdateNowIfNeeded();
 
     auto* patchPtr = patch.getRawPointer();
     if (!patchPtr)
@@ -1896,7 +1893,7 @@ void Canvas::duplicateSelection()
         selectionBounds = selectionBounds.getUnion(obj->getBounds());
     }
 
-    selectionBounds = selectionBounds.transformedBy(getTransform());
+    selectionBounds = selectionBounds * getValue<float>(zoomScale);
 
     // Adjust the viewport position to ensure the duplicated objects are visible
     auto const viewportPos = viewport->getViewPosition();
@@ -1918,7 +1915,7 @@ void Canvas::duplicateSelection()
         }
 
         // Set the new viewport position
-        viewport->setViewPosition(viewportPos + Point<int>(deltaX, deltaY));
+        viewport->setViewPosition(viewportPos + Point<float>(deltaX, deltaY));
     }
 
     dragState.wasDuplicated = true;
@@ -1935,7 +1932,8 @@ void Canvas::removeSelection()
 {
     patch.startUndoSequence("Remove object/s");
     // Make sure object isn't selected and stop updating gui
-    editor->sidebar->hideParameters();
+    if (auto* s = editor->getSidebarForPanel(Sidebar::InspectorPanel))
+        s->hideParameters();
 
     // Find selected objects and make them selected in pd
     SmallArray<t_gobj*> objects;
@@ -2071,7 +2069,8 @@ void Canvas::triggerizeSelection()
         triggerizedObject = pd::Interface::triggerize(patchPtr.get(), selectedObjects, connection);
     }
 
-    performSynchronise();
+    synchronise();
+    handleUpdateNowIfNeeded();
 
     if (triggerizedObject) {
         for (auto* object : objects) {
@@ -2088,43 +2087,64 @@ void Canvas::encapsulateSelection()
 {
     auto selectedObjects = getSelectionOfType<Object>();
 
+    if(auto* sidebar = editor->getSidebarForPanel(Sidebar::SidePanel::InspectorPanel))
+        sidebar->clearInspector();
+
     // Sort by index in pd patch
     selectedObjects.sort([this](auto const* a, auto const* b) -> bool {
         return objects.index_of(a) < objects.index_of(b);
     });
 
-    // If two connections have the same target inlet/outlet, we only need 1 [inlet/outlet] object
-    auto usedIolets = SmallArray<Iolet*>();
-    auto targetIolets = UnorderedMap<Iolet*, SmallArray<Iolet*>>();
-
-    auto newInternalConnections = String();
-    auto newExternalConnections = UnorderedMap<int, SmallArray<Iolet*>>();
-
-    // First, find all the incoming and outgoing connections
-    for (auto* connection : connections) {
-        if (selectedObjects.contains(connection->inobj.get()) && !selectedObjects.contains(connection->outobj.get())) {
-            auto* inlet = connection->inlet.get();
-            targetIolets[inlet].add(connection->outlet.get());
-            usedIolets.add_unique(inlet);
-        }
-    }
-    for (auto* connection : connections) {
-        if (selectedObjects.contains(connection->outobj.get()) && !selectedObjects.contains(connection->inobj.get())) {
-            auto* outlet = connection->outlet.get();
-            targetIolets[outlet].add(connection->inlet.get());
-            usedIolets.add_unique(outlet);
+    // Objects without a valid pointer can't be copied, so they can't be part of the subpatch
+    auto encapsulatedObjects = SmallArray<Object*>();
+    auto encapsulatedPointers = SmallArray<t_gobj*>();
+    auto selectionBounds = Rectangle<int>();
+    for (auto* object : selectedObjects) {
+        if (auto* ptr = object->getPointer()) {
+            encapsulatedObjects.add(object);
+            encapsulatedPointers.add(ptr);
+            selectionBounds = selectionBounds.getUnion(object->getObjectBounds());
         }
     }
 
-    auto newEdgeObjects = String();
+    if (encapsulatedObjects.empty())
+        return;
 
-    usedIolets.sort([](auto* a, auto* b) -> bool {
-        // Inlets before outlets
-        if (a->isInlet != b->isInlet)
-            return a->isInlet;
+    struct IoletGroup {
+        bool isInlet;
+        bool isSignal;
+        SmallArray<Iolet*> internalIolets; // iolets on the objects that move into the subpatch
+        SmallArray<Iolet*> externalIolets; // iolets on the objects that stay behind
+    };
 
-        auto apos = a->getCanvasBounds().getPosition();
-        auto bpos = b->getCanvasBounds().getPosition();
+    auto internalIolets = SmallArray<Iolet*>();
+    auto externalIoletsFor = UnorderedMap<Iolet*, SmallArray<Iolet*>>();
+
+    for (auto* connection : connections) {
+        bool const inletInside = encapsulatedObjects.contains(connection->inobj.get());
+        bool const outletInside = encapsulatedObjects.contains(connection->outobj.get());
+
+        // Connections that are entirely inside or entirely outside the selection stay as they are
+        if (inletInside == outletInside)
+            continue;
+
+        auto* internalIolet = inletInside ? connection->inlet.get() : connection->outlet.get();
+        auto* externalIolet = inletInside ? connection->outlet.get() : connection->inlet.get();
+        if (!internalIolet || !externalIolet)
+            continue;
+
+        internalIolets.add_unique(internalIolet);
+        externalIoletsFor[internalIolet].add_unique(externalIolet);
+    }
+
+    // Inlets before outlets, then left to right. Pd numbers a subpatch's iolets by the horizontal
+    // position of the [inlet]/[outlet] objects, so this is also the order we lay them out in below
+    internalIolets.sort([](auto* a, auto* b) -> bool {
+        if (a->isInlet() != b->isInlet())
+            return a->isInlet();
+
+        auto const apos = a->getCanvasBounds().getPosition();
+        auto const bpos = b->getCanvasBounds().getPosition();
 
         if (apos.x == bpos.x) {
             return apos.y < bpos.y;
@@ -2133,76 +2153,115 @@ void Canvas::encapsulateSelection()
         return apos.x < bpos.x;
     });
 
-    int i = 0;
-    int numIn = 0;
-    for (auto* iolet : usedIolets) {
-        auto type = String(iolet->isInlet ? "inlet" : "outlet") + String(iolet->isSignal ? "~" : "");
-        auto* targetEdge = targetIolets[iolet][0];
-        auto pos = targetEdge->object->getObjectBounds().getPosition();
-        newEdgeObjects += "#X obj " + String(pos.x) + " " + String(pos.y) + " " + type + ";\n";
+    auto ioletGroups = SmallArray<IoletGroup>();
+    for (auto* iolet : internalIolets) {
+        auto const& externalIolets = externalIoletsFor[iolet];
 
-        int objIdx = selectedObjects.index_of(iolet->object);
-        int ioletObjectIdx = selectedObjects.size() + i;
-        if (iolet->isInlet) {
-            newInternalConnections += "#X connect " + String(ioletObjectIdx) + " 0 " + String(objIdx) + " " + String(iolet->ioletIdx) + ";\n";
-            numIn++;
-        } else {
-            newInternalConnections += "#X connect " + String(objIdx) + " " + String(iolet->ioletIdx) + " " + String(ioletObjectIdx) + " 0;\n";
+        IoletGroup* group = nullptr;
+        for (auto& candidate : ioletGroups) {
+            // A signal and a data iolet can never share an object, even if they connect to the same things
+            if (candidate.isInlet != iolet->isInlet() || candidate.isSignal != iolet->isSignal())
+                continue;
+            if (candidate.externalIolets.size() != externalIolets.size())
+                continue;
+
+            if (std::all_of(externalIolets.begin(), externalIolets.end(), [&candidate](auto* target) { return candidate.externalIolets.contains(target); })) {
+                group = &candidate;
+                break;
+            }
         }
 
-        for (auto* target : targetIolets[iolet]) {
-            newExternalConnections[i].add(target);
+        if (!group) {
+            ioletGroups.add(IoletGroup { iolet->isInlet(), iolet->isSignal(), {}, externalIolets });
+            group = &ioletGroups.back();
         }
 
-        i++;
+        group->internalIolets.add(iolet);
+    }
+
+    constexpr int ioletObjectSpacing = 45;
+
+    auto newIoletObjects = String();
+    auto newInternalConnections = String();
+
+    int numInlets = 0;
+    int lastX[2] = {};
+    bool hasPlaced[2] = {};
+
+    for (int i = 0; i < static_cast<int>(ioletGroups.size()); i++) {
+        auto const& group = ioletGroups[i];
+        int const row = group.isInlet ? 0 : 1;
+
+        // Put the object above (or below) the iolet it feeds, but never to the left of the previous one:
+        // pd derives the iolet index from the horizontal position, and the connections below rely on it
+        int x = group.internalIolets[0]->getCanvasBounds().getCentreX() - canvasOrigin.x;
+        if (hasPlaced[row])
+            x = jmax(x, lastX[row] + ioletObjectSpacing);
+        lastX[row] = x;
+        hasPlaced[row] = true;
+
+        int const y = group.isInlet ? selectionBounds.getY() - ioletObjectSpacing : selectionBounds.getBottom() + ioletObjectSpacing;
+        auto const type = String(group.isInlet ? "inlet" : "outlet") + String(group.isSignal ? "~" : "");
+        newIoletObjects += "#X obj " + String(x) + " " + String(y) + " " + type + ";\n";
+
+        int const ioletObjectIdx = static_cast<int>(encapsulatedObjects.size()) + i;
+        for (auto* internalIolet : group.internalIolets) {
+            int const objIdx = encapsulatedObjects.index_of(internalIolet->getObject());
+            if (objIdx < 0)
+                continue;
+
+            if (group.isInlet) {
+                newInternalConnections += "#X connect " + String(ioletObjectIdx) + " 0 " + String(objIdx) + " " + String(internalIolet->getIndex()) + ";\n";
+            } else {
+                newInternalConnections += "#X connect " + String(objIdx) + " " + String(internalIolet->getIndex()) + " " + String(ioletObjectIdx) + " 0;\n";
+            }
+        }
+
+        numInlets += group.isInlet;
     }
 
     patch.deselectAll();
 
-    auto bounds = Rectangle<int>();
-    SmallArray<t_gobj*> objects;
-    for (auto* object : selectedObjects) {
-        if (auto* ptr = object->getPointer()) {
-            bounds = bounds.getUnion(object->getBounds());
-            objects.add(ptr);
-        }
-    }
-    auto centre = bounds.getCentre() - canvasOrigin;
-
-    auto copypasta = String("#N canvas 733 172 450 300 0 1;\n") + "$$_COPY_HERE_$$" + newEdgeObjects + newInternalConnections + "#X restore " + String(centre.x) + " " + String(centre.y) + " pd;\n";
+    auto const centre = selectionBounds.getCentre();
+    auto copypasta = String("#N canvas 733 172 450 300 0 1;\n") + "$$_COPY_HERE_$$" + newIoletObjects + newInternalConnections + "#X restore " + String(centre.x) + " " + String(centre.y) + " pd;\n";
 
     // Apply the changed on Pd's thread
     if (auto patchPtr = patch.getPointer()) {
         int size;
-        char const* text = pd::Interface::copy(patchPtr.get(), &size, objects);
+        char const* text = pd::Interface::copy(patchPtr.get(), &size, encapsulatedPointers);
         auto copied = String::fromUTF8(text, size);
 
         // Wrap it in an undo sequence, to allow undoing everything in 1 step
         patch.startUndoSequence("Encapsulate");
 
-        pd::Interface::removeObjects(patchPtr.get(), objects);
+        pd::Interface::removeObjects(patchPtr.get(), encapsulatedPointers);
+        pd::Interface::finishRemove(patchPtr.get());
 
         auto replacement = copypasta.replace("$$_COPY_HERE_$$", copied);
 
         pd::Interface::paste(patchPtr.get(), replacement.toRawUTF8());
-        auto lastObject = patch.getObjects().back();
-        if (!lastObject.isValid())
-            return;
 
-        auto* newObject = pd::Interface::checkObject(lastObject.getRaw<t_pd>());
-        if (!newObject) {
-            patch.endUndoSequence("Encapsulate");
-            pd->unlockAudioThread();
-            return;
-        }
+        auto patchObjects = patch.getObjects();
+        t_object* newObject = nullptr;
+        if (!patchObjects.empty() && patchObjects.back().isValid())
+            newObject = pd::Interface::checkObject(patchObjects.back().getRaw<t_pd>());
 
-        for (auto& [idx, iolets] : newExternalConnections) {
-            for (auto* iolet : iolets) {
-                if (auto* externalObject = reinterpret_cast<t_object*>(iolet->object->getPointer())) {
-                    if (iolet->isInlet) {
-                        pd::Interface::createConnection(patchPtr.get(), newObject, idx - numIn, externalObject, iolet->ioletIdx);
+        if (newObject) {
+            for (int i = 0; i < static_cast<int>(ioletGroups.size()); i++) {
+                auto const& group = ioletGroups[i];
+
+                // Inlets and outlets are numbered separately, and all the inlet groups come first
+                int const subpatchIoletIdx = group.isInlet ? i : i - numInlets;
+
+                for (auto* externalIolet : group.externalIolets) {
+                    auto* externalObject = reinterpret_cast<t_object*>(externalIolet->getObject()->getPointer());
+                    if (!externalObject)
+                        continue;
+
+                    if (group.isInlet) {
+                        pd::Interface::createConnection(patchPtr.get(), externalObject, externalIolet->getIndex(), newObject, subpatchIoletIdx);
                     } else {
-                        pd::Interface::createConnection(patchPtr.get(), externalObject, iolet->ioletIdx, newObject, idx);
+                        pd::Interface::createConnection(patchPtr.get(), newObject, subpatchIoletIdx, externalObject, externalIolet->getIndex());
                     }
                 }
             }
@@ -2245,8 +2304,7 @@ void Canvas::cancelConnectionCreation()
         connectingWithDrag = false;
         connectionCancelled = true;
         if (nearestIolet) {
-            nearestIolet->isTargeted = false;
-            nearestIolet->repaint();
+            nearestIolet->setTargeted(false);
             nearestIolet = nullptr;
         }
     }
@@ -2439,13 +2497,59 @@ void Canvas::alignObjects(Align const alignment)
         break;
     }
 
-    performSynchronise();
+    synchronise();
+    handleUpdateNowIfNeeded();
 
     for (auto* connection : connections) {
         connection->forceUpdate();
     }
 
     patch.endUndoSequence("Align objects");
+}
+
+void Canvas::arrangeObjects(SmallArray<Object*> const& selection, Arrange const arrangement)
+{
+    static constexpr char const* undoNames[] = { "ToFront", "MoveForward", "MoveBackward", "ToBack" };
+    auto const undoName = undoNames[static_cast<int>(arrangement)];
+
+    // Move the objects nearest to their destination first, so they keep their order. One-step moves
+    // leave selected objects that are already bunched at the front or back where they are.
+    bool const backToFront = arrangement == Arrange::ToFront || arrangement == Arrange::Backward;
+    auto pdObjects = patch.getObjects();
+    int const numObjects = pdObjects.size();
+    bool atEdge = true;
+
+    patch.startUndoSequence(undoName);
+    for (int n = 0; n < numObjects; n++) {
+        auto const& ptr = pdObjects[backToFront ? n : numObjects - 1 - n];
+        Object* obj = nullptr;
+        for (auto* selected : selection) {
+            if (ptr == selected->getPointer())
+                obj = selected;
+        }
+        atEdge = atEdge && obj;
+        if (!obj || !obj->gui)
+            continue;
+
+        switch (arrangement) {
+        case Arrange::ToFront:
+            obj->gui->moveToFront();
+            break;
+        case Arrange::Forward:
+            if (!atEdge)
+                obj->gui->moveForward();
+            break;
+        case Arrange::Backward:
+            if (!atEdge)
+                obj->gui->moveBackward();
+            break;
+        case Arrange::ToBack:
+            obj->gui->moveToBack();
+            break;
+        }
+    }
+    patch.endUndoSequence(undoName);
+    synchronise();
 }
 
 void Canvas::undo()
@@ -2488,6 +2592,15 @@ void Canvas::redo()
     updateSidebarSelection();
 }
 
+
+void Canvas::updateGraphBounds()
+{
+    if (auto glist = patch.getPointer()) {
+        graphSize = VarArray { var(glist->gl_pixwidth), var(glist->gl_pixheight) };
+        graphPosition = VarArray { var(glist->gl_xmargin), var(glist->gl_ymargin) };
+    }
+}
+
 void Canvas::valueChanged(Value& v)
 {
     // Update zoom
@@ -2528,8 +2641,13 @@ void Canvas::valueChanged(Value& v)
         bool const editMode = !getValue<bool>(v);
 
         if (auto ptr = patch.getPointer()) {
-            pd->sendDirectMessage(ptr.get(), "editmode", { static_cast<float>(editMode) });
+            if (ptr->gl_edit != editMode) {
+                pd->sendDirectMessage(ptr.get(), "editmode", { static_cast<float>(editMode) });
+            }
         }
+
+        for(auto* object : objects)
+            object->repaint();
 
         cancelConnectionCreation();
         deselectAll();
@@ -2547,7 +2665,8 @@ void Canvas::valueChanged(Value& v)
     }
     // Should only get called when the canvas isn't a real graph
     else if (v.refersToSameSourceAs(presentationMode)) {
-        connectionLayer.setVisible(!getValue<bool>(presentationMode));
+        patch.presentationMode = getValue<bool>(presentationMode);
+        connectionLayer.setVisible(!patch.presentationMode);
         deselectAll();
     } else if (v.refersToSameSourceAs(hideNameAndArgs)) {
         if (!patch.getPointer())
@@ -2568,6 +2687,7 @@ void Canvas::valueChanged(Value& v)
 
         if (auto glist = patch.getPointer()) {
             canvas_setgraph(glist.get(), graphChild + 2 * (graphChild && glist->gl_hidetext), 0);
+            updateGraphBounds();
         }
 
         if (!graphChild) {
@@ -2581,6 +2701,11 @@ void Canvas::valueChanged(Value& v)
             graphArea->updateBounds();
         } else {
             graphArea.reset(nullptr);
+        }
+
+        for (auto* editorWindow : pd->getEditors()) {
+            for (auto* canvas : editorWindow->getTabComponent().getCanvases())
+                canvas->synchronise();
         }
 
         updateOverlays();
@@ -2598,6 +2723,23 @@ void Canvas::valueChanged(Value& v)
         }
         updateDrawables();
     }
+    else if (v.refersToSameSourceAs(graphSize)) {
+        if (auto glist = patch.getPointer()) {
+            glist->gl_pixwidth = static_cast<float>(graphSize.getValue().getArray()->getReference(0));
+            glist->gl_pixheight = static_cast<float>(graphSize.getValue().getArray()->getReference(1));
+            if(graphArea) graphArea->updateBounds();
+            updateGraphBounds();
+            updateDrawables();
+        }
+    }
+    else if (v.refersToSameSourceAs(graphPosition)) {
+        if (auto glist = patch.getPointer()) {
+            glist->gl_xmargin = static_cast<float>(graphPosition.getValue().getArray()->getReference(0));
+            glist->gl_ymargin = static_cast<float>(graphPosition.getValue().getArray()->getReference(1));
+            if(graphArea) graphArea->updateBounds();
+            updateDrawables();
+        }
+    }
 }
 
 void Canvas::orderConnections()
@@ -2613,11 +2755,14 @@ void Canvas::orderConnections()
 
 void Canvas::showSuggestions(Object* object, TextEditor* textEditor)
 {
+    if (!suggestor)
+        suggestor = std::make_unique<SuggestionComponent>();
     suggestor->createCalloutBox(object, textEditor);
 }
 void Canvas::hideSuggestions()
 {
-    suggestor->removeCalloutBox();
+    if (suggestor)
+        suggestor->removeCalloutBox();
 }
 
 // Makes component selected
@@ -2638,8 +2783,10 @@ void Canvas::setSelected(Component* component, bool const shouldNowBeSelected, b
     }
 
     if (!broadcastChange) {
-        // Add back the listener, but make sure it's added back 'after' the last event on the message queue
-        MessageManager::callAsync([this] { selectedComponents.addChangeListener(this); });
+        MessageManager::callAsync([_this = SafePointer(this)] {
+            if (_this)
+                _this->selectedComponents.addChangeListener(_this);
+        });
     }
 }
 
@@ -2658,7 +2805,7 @@ bool Canvas::checkPanDragMode()
 
 bool Canvas::setPanDragMode(bool const shouldPan)
 {
-    if (auto* v = dynamic_cast<CanvasViewport*>(viewport.get())) {
+    if (auto* v = viewport.get()) {
         v->enableMousePanning(shouldPan);
         return true;
     }
@@ -2718,13 +2865,12 @@ ObjectParameters& Canvas::getInspectorParameters()
 
 bool Canvas::panningModifierDown() const
 {
-    if(isGraph)
+    if (isGraph)
         return false;
-    
-#if JUCE_IOS
-    return OSUtils::ScrollTracker::isScrolling();
-#endif
-    
+
+    if (viewport->isPerformingGesture())
+        return true;
+
     auto const& commandManager = editor->commandManager;
     // check the command manager for the keycode that is assigned to pan drag key
     auto const panDragKeycode = commandManager.getKeyMappings()->getKeyPressesAssignedToCommand(CommandIDs::PanDragKey).getFirst().getKeyCode();
@@ -2774,6 +2920,22 @@ void Canvas::receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& atoms)
         synchronise();
         break;
     }
+    case hash("array"): {
+        if (isGraph) {
+            // Async because this will destroy the current canvas, which the caller might be in the middle of using
+            MessageManager::callAsync([_this = SafePointer<Canvas>(this)]() {
+                if (!_this)
+                    return;
+                if (auto* object = _this->findParentComponentOfClass<Object>()) {
+                    _this->setSelected(object, false);
+                    if (auto* s = _this->editor->getSidebarForPanel(Sidebar::InspectorPanel))
+                        s->hideParameters();
+                    object->setType(object->gui->getText().toString(), object->gui->ptr);
+                }
+            });
+        }
+        break;
+    }
     case hash("editmode"): {
         if (::getValue<bool>(commandLocked))
             return;
@@ -2799,7 +2961,11 @@ void Canvas::receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& atoms)
 
         break;
     }
-    case hash("coords"):
+    case hash("goprect"): {
+        if (graphArea)
+            graphArea->updateBounds();
+        break;
+    }
     case hash("donecanvasdialog"): {
         synchroniseSplitCanvas();
         break;
@@ -2815,9 +2981,11 @@ void Canvas::resized()
     objectLayer.setBounds(getLocalBounds());
 }
 
-void Canvas::activateCanvasSearchHighlight(Object* obj)
+void Canvas::activateCanvasSearchHighlight(Point<float> viewPos, Object* obj)
 {
-    canvasSearchHighlight.reset(std::make_unique<CanvasSearchHighlight>(this, obj).release());
+    canvasSearchHighlight = std::make_unique<CanvasSearchHighlight>(this, obj);
+    if (viewport)
+        canvasSearchHighlight->chainAnimation(viewport->getMoveAnimation(viewPos));
 }
 
 void Canvas::removeCanvasSearchHighlight()

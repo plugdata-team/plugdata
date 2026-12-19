@@ -1,0 +1,144 @@
+{
+  "title": [
+    "tempo"
+  ],
+  "description": "metronome",
+  "origin": "ELSE",
+  "categories": [
+    "Triggers and Clocks"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "toggle (on/off)"
+        },
+        {
+          "type": "bang",
+          "description": "sync the metronome"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "tempo in ms, Hz or bpm"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "swing deviation parameter (in %)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "swing deviation parameter (in %)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "bpm/Hz/ms",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "swing deviation in %",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "swing cycle",
+      "default": "0"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-on",
+      "description": "initially turn it on"
+    },
+    {
+      "name": "-ms",
+      "description": "sets time measure to ms (default bpm)"
+    },
+    {
+      "name": "-hz",
+      "description": "sets time measure to Hz (default bpm)"
+    },
+    {
+      "name": "-mul <float>",
+      "description": "sets tempo subdivision (default 1)"
+    },
+    {
+      "name": "-seed <float>",
+      "description": "sets seed (default no float sets a unique internal)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "start",
+      "description": "turn the metronome on"
+    },
+    {
+      "type": "set <float>",
+      "description": "set tempo in bpm, hz or ms for the next beat"
+    },
+    {
+      "type": "tempo <float>",
+      "description": "set tempo (in bpm, Hz or ms, depending on mode)"
+    },
+    {
+      "type": "swing <float>",
+      "description": "set swing deviation in %"
+    },
+    {
+      "type": "mul <float>",
+      "description": "sets tempo subdivision"
+    },
+    {
+      "type": "stop",
+      "description": "turn the metronome off"
+    },
+    {
+      "type": "ms <float, float>",
+      "description": "sets time to ms, optional floats set tempo and swing"
+    },
+    {
+      "type": "hz <float, float>",
+      "description": "sets time to Hz, optional floats set tempo and swing"
+    },
+    {
+      "type": "bpm <float, float>",
+      "description": "sets time to bpm, optional floats set tempo and swing"
+    },
+    {
+      "type": "sync <float>",
+      "description": "nonzero sets to sync mode"
+    },
+    {
+      "type": "seed <float>",
+      "description": "a float sets seed, no float sets a unique internal"
+    },
+    {
+      "type": "cycle <float>",
+      "description": "set swing cycle"
+    }
+  ],
+  "body": "The [tempo] object sends bang at a time specified in bpm or ms. It has a swing parameter and is turned on and off by a toggle."
+}

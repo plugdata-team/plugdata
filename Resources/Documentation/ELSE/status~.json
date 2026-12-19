@@ -1,0 +1,51 @@
+{
+  "title": [
+    "status~"
+  ],
+  "description": "report 0/nonzero transitions",
+  "origin": "ELSE",
+  "categories": [
+    "Triggers and Clocks"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "signal to detect transitions from"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "impulse if a zero to nonzero transition is detected"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "impulse if a nonzero to zero transition is detected"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "initial status value",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[status~] is a signal version of [status]. It sends an impulse in the left outlet for \"zero to nonzero\" transitions and an impulse in the right outlet for \"nonzero to zero\" transitions."
+}

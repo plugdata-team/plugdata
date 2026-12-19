@@ -1,0 +1,79 @@
+{
+  "title": [
+    "GEMglTexEnvi"
+  ],
+  "description": "set texture environment parameters",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "texture environment"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "symbolic name of a single-valued texture environment parameter"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "texture environment value, e.g. GL_MODULATE, GL_DECAL or GL_REPLACE"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "texture environment",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "symbolic name of a single-valued texture environment parameter",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "texture environment value, e.g. GL_MODULATE, GL_DECAL or GL_REPLACE",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglTexEnvi] calls glTexEnvi() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. GL constants are numbers here: [GLdefine] turns a name like GL_LINES into its value. See glTexEnv in the OpenGL reference."
+}

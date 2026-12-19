@@ -1,0 +1,36 @@
+{
+  "title": [
+    "flanger.m~"
+  ],
+  "description": "flanger effect module",
+  "origin": "MERDA",
+  "categories": [
+    "Effects"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "audio in"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "audio out"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[flanger.m~] is a MERDA module wrapper around [flanger~], a flanger effect. It has no CV inputs yet, so it works like an effect pedal."
+}

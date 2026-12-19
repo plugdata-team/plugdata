@@ -4,282 +4,10 @@
  // WARRANTIES, see the file, "LICENSE.txt," in this distribution.
  */
 #pragma once
+#include "AllGuis.h"
 #include "Utility/GlobalMouseListener.h"
 #include <raw_keyboard_input/raw_keyboard_input.h>
 #include <Objects/ImplementationBase.h>
-
-// Wrapper for Pd's key, keyup and keyname objects
-class KeyObject final : public ImplementationBase
-    , public KeyListener
-    , public ModifierKeyListener {
-
-    SmallArray<KeyPress> heldKeys;
-    SmallArray<double> keyPressTimes;
-
-    int const shiftKey = -1;
-    int const commandKey = -2;
-    int const altKey = -3;
-    int const ctrlKey = -4;
-
-public:
-    enum KeyObjectType {
-        Key,
-        KeyUp,
-        KeyName
-    };
-    KeyObjectType type;
-    Component::SafePointer<PluginEditor> attachedEditor = nullptr;
-
-    KeyObject(t_gobj* ptr, t_canvas const* parent, PluginProcessor* pd, KeyObjectType const keyObjectType)
-        : ImplementationBase(ptr, parent, pd)
-        , type(keyObjectType)
-    {
-    }
-
-    ~KeyObject() override
-    {
-        if (attachedEditor) {
-            attachedEditor->removeModifierKeyListener(this);
-            attachedEditor->removeKeyListener(this);
-        }
-    }
-
-    void update() override
-    {
-        if (auto const* canvas = getMainCanvas(cnv, true)) {
-            attachedEditor = canvas->editor;
-            attachedEditor->addModifierKeyListener(this);
-            attachedEditor->addKeyListener(this);
-        }
-    }
-
-    bool keyPressed(KeyPress const& key, Component* originatingComponent) override
-    {
-        if (pd->isPerformingGlobalSync)
-            return false;
-
-        auto const keyIdx = heldKeys.index_of(key);
-        auto const alreadyDown = keyIdx >= 0;
-        auto const currentTime = Time::getMillisecondCounterHiRes();
-        if (alreadyDown && currentTime - keyPressTimes[keyIdx] > 80) {
-            keyPressTimes[keyIdx] = currentTime;
-        } else if (!alreadyDown) {
-            heldKeys.add(key);
-            keyPressTimes.add(currentTime);
-        } else {
-            return false;
-        }
-
-        int keyCode = key.getKeyCode();
-
-        if (type == Key) {
-            t_symbol* dummy;
-            parseKey(keyCode, dummy);
-            if (auto obj = ptr.get<t_pd>())
-                pd->sendDirectMessage(obj.get(), keyCode);
-        } else if (type == KeyName) {
-
-            String keyString = key.getTextDescription().fromLastOccurrenceOf(" ", false, false);
-
-            if (keyString.startsWith("#")) {
-                keyString = String::charToString(key.getTextCharacter());
-            }
-            if (!key.getModifiers().isShiftDown()) {
-                keyString = keyString.toLowerCase();
-            }
-
-            t_symbol* keysym = pd->generateSymbol(keyString);
-            parseKey(keyCode, keysym);
-
-            if (auto obj = ptr.get<t_pd>())
-                pd->sendDirectMessage(obj.get(), { 1.0f, keysym });
-        }
-
-        // Never claim the keypress
-        return false;
-    }
-
-    void shiftKeyChanged(bool const isHeld) override
-    {
-        if (isHeld)
-            keyPressed(KeyPress(shiftKey), nullptr);
-        else
-            keyStateChanged(false, nullptr);
-    }
-    void commandKeyChanged(bool const isHeld) override
-    {
-        if (isHeld)
-            keyPressed(KeyPress(commandKey), nullptr);
-        else
-            keyStateChanged(false, nullptr);
-    }
-    void altKeyChanged(bool const isHeld) override
-    {
-        if (isHeld)
-            keyPressed(KeyPress(altKey), nullptr);
-        else
-            keyStateChanged(false, nullptr);
-    }
-    void ctrlKeyChanged(bool const isHeld) override
-    {
-        if (isHeld)
-            keyPressed(KeyPress(ctrlKey), nullptr);
-        else
-            keyStateChanged(false, nullptr);
-    }
-
-    void spaceKeyChanged(bool const isHeld) override
-    {
-        if (isHeld)
-            keyPressed(KeyPress(KeyPress::spaceKey), nullptr);
-        else
-            keyStateChanged(false, nullptr);
-    }
-
-    bool keyStateChanged(bool const isKeyDown, Component* originatingComponent) override
-    {
-        if (pd->isPerformingGlobalSync)
-            return false;
-
-        if (!isKeyDown) {
-            for (int n = heldKeys.size() - 1; n >= 0; n--) {
-                auto key = heldKeys[n];
-
-                bool const keyDown = key.getKeyCode() < 0 ? isKeyDown : key.isCurrentlyDown();
-
-                if (!keyDown) {
-                    int keyCode = key.getKeyCode();
-
-                    if (type == KeyUp) {
-                        t_symbol* dummy;
-                        parseKey(keyCode, dummy);
-                        if (auto obj = ptr.get<t_pd>())
-                            pd->sendDirectMessage(obj.get(), keyCode);
-                    } else if (type == KeyName) {
-
-                        String keyString = key.getTextDescription().fromLastOccurrenceOf(" ", false, false);
-
-                        if (keyString.startsWith("#")) {
-                            keyString = String::charToString(key.getTextCharacter());
-                        }
-                        if (!key.getModifiers().isShiftDown()) {
-                            keyString = keyString.toLowerCase();
-                        }
-
-                        t_symbol* keysym = pd->generateSymbol(keyString);
-                        parseKey(keyCode, keysym);
-                        if (auto obj = ptr.get<t_pd>())
-                            pd->sendDirectMessage(obj.get(), { 0.0f, keysym });
-                    }
-
-                    keyPressTimes.remove_at(n);
-                    heldKeys.remove_at(n);
-                }
-            }
-        }
-
-        // Never claim the keychange
-        return false;
-    }
-
-    void parseKey(int& keynum, t_symbol*& keysym) const
-    {
-        if (keynum == shiftKey) {
-            keysym = pd->generateSymbol("Shift_L");
-            keynum = 0;
-        } else if (keynum == commandKey) {
-            keysym = pd->generateSymbol("Meta_L");
-            keynum = 0;
-        } else if (keynum == altKey) {
-            keysym = pd->generateSymbol("Alt_L");
-            keynum = 0;
-        } else if (keynum == ctrlKey) {
-            keysym = pd->generateSymbol("Control_L");
-            keynum = 0;
-        } else if (keynum == KeyPress::backspaceKey) {
-            keysym = pd->generateSymbol("BackSpace");
-            keynum = 8;
-        } else if (keynum == KeyPress::tabKey)
-            keynum = 9, keysym = pd->generateSymbol("Tab");
-        else if (keynum == KeyPress::returnKey)
-            keynum = 10, keysym = pd->generateSymbol("Return");
-        else if (keynum == KeyPress::escapeKey)
-            keynum = 27, keysym = pd->generateSymbol("Escape");
-        else if (keynum == KeyPress::spaceKey)
-            keynum = 32, keysym = pd->generateSymbol("Space");
-        else if (keynum == KeyPress::deleteKey)
-            keynum = 127, keysym = pd->generateSymbol("Delete");
-
-        else if (keynum == KeyPress::upKey)
-            keynum = 0, keysym = pd->generateSymbol("Up");
-        else if (keynum == KeyPress::downKey)
-            keynum = 0, keysym = pd->generateSymbol("Down");
-        else if (keynum == KeyPress::leftKey)
-            keynum = 0, keysym = pd->generateSymbol("Left");
-        else if (keynum == KeyPress::rightKey)
-            keynum = 0, keysym = pd->generateSymbol("Right");
-        else if (keynum == KeyPress::homeKey)
-            keynum = 0, keysym = pd->generateSymbol("Home");
-        else if (keynum == KeyPress::endKey)
-            keynum = 0, keysym = pd->generateSymbol("End");
-        else if (keynum == KeyPress::pageUpKey)
-            keynum = 0, keysym = pd->generateSymbol("Prior");
-        else if (keynum == KeyPress::pageDownKey)
-            keynum = 0, keysym = pd->generateSymbol("Next");
-        else if (keynum == KeyPress::F1Key)
-            keynum = 0, keysym = pd->generateSymbol("F1");
-        else if (keynum == KeyPress::F2Key)
-            keynum = 0, keysym = pd->generateSymbol("F2");
-        else if (keynum == KeyPress::F3Key)
-            keynum = 0, keysym = pd->generateSymbol("F3");
-        else if (keynum == KeyPress::F4Key)
-            keynum = 0, keysym = pd->generateSymbol("F4");
-        else if (keynum == KeyPress::F5Key)
-            keynum = 0, keysym = pd->generateSymbol("F5");
-        else if (keynum == KeyPress::F6Key)
-            keynum = 0, keysym = pd->generateSymbol("F6");
-        else if (keynum == KeyPress::F7Key)
-            keynum = 0, keysym = pd->generateSymbol("F7");
-        else if (keynum == KeyPress::F8Key)
-            keynum = 0, keysym = pd->generateSymbol("F8");
-        else if (keynum == KeyPress::F9Key)
-            keynum = 0, keysym = pd->generateSymbol("F9");
-        else if (keynum == KeyPress::F10Key)
-            keynum = 0, keysym = pd->generateSymbol("F10");
-        else if (keynum == KeyPress::F11Key)
-            keynum = 0, keysym = pd->generateSymbol("F11");
-        else if (keynum == KeyPress::F12Key)
-            keynum = 0, keysym = pd->generateSymbol("F12");
-
-        else if (keynum == KeyPress::numberPad0)
-            keynum = 48, keysym = pd->generateSymbol("0");
-        else if (keynum == KeyPress::numberPad1)
-            keynum = 49, keysym = pd->generateSymbol("1");
-        else if (keynum == KeyPress::numberPad2)
-            keynum = 50, keysym = pd->generateSymbol("2");
-        else if (keynum == KeyPress::numberPad3)
-            keynum = 51, keysym = pd->generateSymbol("3");
-        else if (keynum == KeyPress::numberPad4)
-            keynum = 52, keysym = pd->generateSymbol("4");
-        else if (keynum == KeyPress::numberPad5)
-            keynum = 53, keysym = pd->generateSymbol("5");
-        else if (keynum == KeyPress::numberPad6)
-            keynum = 54, keysym = pd->generateSymbol("6");
-        else if (keynum == KeyPress::numberPad7)
-            keynum = 55, keysym = pd->generateSymbol("7");
-        else if (keynum == KeyPress::numberPad8)
-            keynum = 56, keysym = pd->generateSymbol("8");
-        else if (keynum == KeyPress::numberPad9)
-            keynum = 57, keysym = pd->generateSymbol("9");
-
-        // on macOS, alphanumeric characters are offset
-#if JUCE_MAC || JUCE_WINDOWS
-        else if (keynum >= 65 && keynum <= 90) {
-            keynum += 32;
-        }
-#endif
-    }
-};
 
 class CanvasMouseObject final : public ImplementationBase
     , public pd::MessageListener
@@ -441,14 +169,51 @@ class CanvasVisibleObject final : public ImplementationBase
     , public ComponentListener
     , public Timer {
 
-    bool lastFocus = false;
+    std::optional<bool> lastShown;
+    uint32 hiddenSince = 0;
     Component::SafePointer<Canvas> cnv;
 
+    static inline SpinLock shownLock;
+    static inline UnorderedSet<void const*> shownObjects;
+
+    // Replaces ELSE's bang, which outputs glist_isvisible(). In plugdata that's true for every loaded
+    // patch, even in a plugin instance whose editor was never opened
+    static void bang(t_object* x)
+    {
+        bool shown;
+        {
+            SpinLock::ScopedLockType lock(shownLock);
+            shown = shownObjects.contains(x);
+        }
+        outlet_float(x->ob_outlet, shown);
+    }
+
+    void setShown(bool const shown) const
+    {
+        SpinLock::ScopedLockType lock(shownLock);
+        if (shown)
+            shownObjects.insert(ptr.getRawUnchecked<void>());
+        else
+            shownObjects.erase(ptr.getRawUnchecked<void>());
+    }
+
 public:
-    using ImplementationBase::ImplementationBase;
+    CanvasVisibleObject(t_gobj* obj, t_canvas const* parent, PluginProcessor* pd)
+        : ImplementationBase(obj, parent, pd)
+    {
+        static bool bangReplaced = false;
+        if (!bangReplaced) {
+            pd->lockAudioThread();
+            class_addbang(pd_class(&obj->g_pd), bang);
+            pd->unlockAudioThread();
+            bangReplaced = true;
+        }
+    }
 
     ~CanvasVisibleObject() override
     {
+        setShown(false);
+
         if (!cnv)
             return;
 
@@ -461,11 +226,13 @@ public:
             cnv = getMainCanvas(canvas_vis->x_canvas);
         }
 
-        if (!cnv)
-            return;
+        if (cnv)
+            cnv->addComponentListener(this);
 
-        cnv->addComponentListener(this);
         startTimer(100);
+
+        // Report the first state even when it's 0: a bang during loadbang may have run ELSE's version
+        updateVisibility();
     }
 
     void updateVisibility()
@@ -473,19 +240,23 @@ public:
         if (pd->isPerformingGlobalSync)
             return;
 
-        // We use a safepointer to the canvas to determine if it's still open
-        bool const showing = cnv != nullptr;
+        bool const showing = cnv != nullptr && cnv->isShowing();
+        if (lastShown == showing)
+            return;
 
-        if (showing && !lastFocus) {
-            lastFocus = true;
-            if (auto vis = ptr.get<t_fake_canvas_vis>()) {
-                outlet_float(vis->x_obj.ob_outlet, 1.0f);
-            }
-        } else if (lastFocus && !showing) {
-            lastFocus = false;
-            if (auto vis = ptr.get<t_fake_canvas_vis>()) {
-                outlet_float(vis->x_obj.ob_outlet, 0.0f);
-            }
+        // The canvas usually appears just after loading, so hold back an initial 0 to avoid a 0 -> 1 blip
+        if (!lastShown && !showing) {
+            auto const now = Time::getMillisecondCounter();
+            if (!hiddenSince)
+                hiddenSince = now;
+            if (now - hiddenSince < 300)
+                return;
+        }
+
+        lastShown = showing;
+        setShown(showing);
+        if (auto vis = ptr.get<t_fake_canvas_vis>()) {
+            outlet_float(vis->x_obj.ob_outlet, showing);
         }
     }
 
@@ -505,11 +276,11 @@ public:
     }
 };
 
-class CanvasZoomObject final : public ImplementationBase
+class CanvasEditObject final : public ImplementationBase
     , public Value::Listener {
 
-    float lastScale;
-    Value zoomScaleValue = SynchronousValue();
+    bool wasLocked;
+    Value isLocked = SynchronousValue();
 
     Component::SafePointer<Canvas> cnv;
 
@@ -525,16 +296,16 @@ public:
             cnv->locked.removeListener(this);
         }
 
-        if (auto canvas_zoom = ptr.get<t_fake_zoom>()) {
-            cnv = getMainCanvas(canvas_zoom->x_canvas);
+        if (auto canvasEdit = ptr.get<t_fake_edit>()) {
+            cnv = getMainCanvas(canvasEdit->x_canvas);
         }
 
         if (!cnv)
             return;
 
-        zoomScaleValue.referTo(cnv->zoomScale);
-        zoomScaleValue.addListener(this);
-        lastScale = getValue<float>(zoomScaleValue);
+        isLocked.referTo(cnv->locked);
+        isLocked.addListener(this);
+        wasLocked = getValue<float>(isLocked);
     }
 
     void valueChanged(Value&) override
@@ -542,14 +313,91 @@ public:
         if (pd->isPerformingGlobalSync)
             return;
 
-        auto const newScale = getValue<float>(zoomScaleValue);
-        if (!approximatelyEqual(lastScale, newScale)) {
-            if (auto zoom = ptr.get<t_fake_zoom>()) {
-                outlet_float(zoom->x_obj.ob_outlet, newScale);
+        auto const locked = getValue<float>(isLocked);
+        if (wasLocked != locked) {
+            if (auto edit = ptr.get<t_fake_edit>()) {
+                outlet_float(edit->x_obj.ob_outlet, !locked);
             }
-
-            lastScale = newScale;
+            wasLocked = locked;
         }
+    }
+};
+
+class CanvasSelectedObject final : public ImplementationBase
+    , public ChangeListener {
+
+    t_gobj const* subpatch = nullptr;
+    Component::SafePointer<Canvas> parentCanvas;
+
+    static inline SpinLock selectedLock;
+    static inline UnorderedSet<void const*> selectedObjects;
+
+    // Replaces ELSE's bang, which reads Pd's selection. plugdata keeps the selection in the parent Canvas instead
+    static void bang(t_object* x)
+    {
+        bool selected;
+        {
+            SpinLock::ScopedLockType lock(selectedLock);
+            selected = selectedObjects.contains(x);
+        }
+        outlet_float(x->ob_outlet, selected);
+    }
+
+    void setSelected(bool const selected) const
+    {
+        SpinLock::ScopedLockType lock(selectedLock);
+        if (selected)
+            selectedObjects.insert(ptr.getRawUnchecked<void>());
+        else
+            selectedObjects.erase(ptr.getRawUnchecked<void>());
+    }
+
+public:
+    CanvasSelectedObject(t_gobj* obj, t_canvas const* parent, PluginProcessor* pd)
+        : ImplementationBase(obj, parent, pd)
+    {
+        static bool bangReplaced = false;
+        if (!bangReplaced) {
+            pd->lockAudioThread();
+            class_addbang(pd_class(&obj->g_pd), bang);
+            pd->unlockAudioThread();
+            bangReplaced = true;
+        }
+    }
+
+    ~CanvasSelectedObject() override
+    {
+        setSelected(false);
+        if (parentCanvas)
+            parentCanvas->selectedComponents.removeChangeListener(this);
+    }
+
+    void update() override
+    {
+        if (parentCanvas)
+            parentCanvas->selectedComponents.removeChangeListener(this);
+
+        t_canvas const* owner = nullptr;
+        if (auto selected = ptr.get<t_fake_canvas_selected>(); selected && selected->x_canvas) {
+            subpatch = &selected->x_canvas->gl_gobj;
+            owner = selected->x_canvas->gl_owner;
+        }
+
+        parentCanvas = owner ? getMainCanvas(owner) : nullptr;
+        if (parentCanvas)
+            parentCanvas->selectedComponents.addChangeListener(this);
+
+        changeListenerCallback(nullptr);
+    }
+
+    void changeListenerCallback(ChangeBroadcaster*) override
+    {
+        bool selected = false;
+        if (parentCanvas) {
+            for (auto const* object : parentCanvas->getSelectionOfType<Object>())
+                selected |= object->getPointer() == subpatch;
+        }
+        setSelected(selected);
     }
 };
 
@@ -565,9 +413,15 @@ public:
         lastPosition = mouseSource.getScreenPosition();
         lastMouseDownTime = mouseSource.getLastMouseDownTime();
         startTimer(timerInterval);
-        if (auto mouse = this->ptr.get<t_fake_mouse>()) {
-            canvas = mouse->x_glist;
-        }
+
+        globalMouseListener.globalMouseWheel = [this](MouseEvent const& e, MouseWheelDetails const& details) {
+            if (auto obj = this->ptr.get<void>()) {
+                if (details.deltaY != 0.0f)
+                    this->pd->sendDirectMessage(obj.get(), "_wheel", { details.deltaY * 50.f, 0.f });
+                if (details.deltaX != 0.0f)
+                    this->pd->sendDirectMessage(obj.get(), "_wheel", { details.deltaX * 50.f, 1.f });
+            }
+        };
     }
 
     void timerCallback() override
@@ -609,17 +463,18 @@ public:
     }
 
     MouseInputSource mouseSource;
+    GlobalMouseListener globalMouseListener;
 
     Time lastMouseDownTime;
     Point<float> lastPosition;
     bool isDown = false;
     int const timerInterval = 30;
-    t_glist* canvas;
 };
 
 class MouseStateObject final : public ImplementationBase
     , public pd::MessageListener
-    , public MouseListener {
+    , public MouseListener
+    , public Timer {
 
     Point<int> lastPosition;
     Point<int> currentPosition;
@@ -654,18 +509,43 @@ public:
         if (pd->isPerformingGlobalSync)
             return;
 
-        if (hash(symbol->s_name) == hash("bang")) {
-            auto const currentPosition = Desktop::getMousePosition();
-
-            if (auto obj = ptr.get<t_fake_mousestate>()) {
-                outlet_float(obj->x_hposout, currentPosition.x);
-                outlet_float(obj->x_vposout, currentPosition.y);
-                outlet_float(obj->x_hdiffout, currentPosition.x - lastPosition.x);
-                outlet_float(obj->x_vdiffout, currentPosition.y - lastPosition.y);
-
-                lastPosition = currentPosition;
-            }
+        switch (hash(symbol->s_name)) {
+        case hash("poll"):
+            startTimer(50);
+            sendPosition();
+            break;
+        case hash("nopoll"):
+            stopTimer();
+            break;
+        case hash("bang"):
+        case hash("zero"):
+        case hash("reset"):
+            sendPosition();
+            break;
+        default:
+            break;
         }
+    }
+
+    void timerCallback() override
+    {
+        sendPosition(true);
+    }
+
+    // The object applies its own mode, zero point and deltas
+    void sendPosition(bool const onlyIfMoved = false)
+    {
+        auto const position = Desktop::getMousePosition();
+        if (onlyIfMoved && position == lastPosition)
+            return;
+
+        lastPosition = position;
+        auto const mouse = position.toFloat();
+        auto const* window = TopLevelWindow::getActiveTopLevelWindow();
+        auto const origin = window ? window->getScreenPosition().toFloat() : Point<float>();
+
+        if (auto obj = ptr.get<void>())
+            pd->sendDirectMessage(obj.get(), "_getscreenfocused", { mouse.x, mouse.y, origin.x, origin.y });
     }
 };
 
@@ -691,31 +571,38 @@ public:
 #if !JUCE_IOS
     void update() override
     {
-        if (auto const* canvas = getMainCanvas(cnv, true)) {
-            attachedEditor = canvas->editor;
-            attachedEditor->addModifierKeyListener(this);
-            // attachedEditor->addKeyListener(this);
-            keyboard.reset(nullptr);
-            keyboard = std::unique_ptr<Keyboard>(KeyboardFactory::instance(attachedEditor));
+        auto const* canvas = getMainCanvas(cnv, true);
+        if (!canvas)
+            return;
 
-            // Install callbacks
-            keyboard->onKeyDownFn = [&](int const keynum) {
-                auto const hid = OSUtils::keycodeToHID(keynum);
+        auto* editor = canvas->editor;
+        if (keyboard && attachedEditor == editor && (!keyboard->peer || keyboard->peer == editor->getPeer()))
+            return;
 
-                if (auto obj = ptr.get<t_fake_keycode>()) {
-                    outlet_float(obj->x_outlet2, hid);
-                    outlet_float(obj->x_outlet1, 1.0f);
-                }
-            };
-            keyboard->onKeyUpFn = [&](int const keynum) {
-                auto const hid = OSUtils::keycodeToHID(keynum);
+        if (attachedEditor)
+            attachedEditor->removeModifierKeyListener(this);
+        attachedEditor = editor;
+        attachedEditor->addModifierKeyListener(this);
+        // attachedEditor->addKeyListener(this);
+        keyboard.reset(nullptr);
+        keyboard = std::unique_ptr<Keyboard>(KeyboardFactory::instance(attachedEditor));
 
-                if (auto obj = ptr.get<t_fake_keycode>()) {
-                    outlet_float(obj->x_outlet2, hid);
-                    outlet_float(obj->x_outlet1, 0.0f);
-                }
-            };
-        }
+        keyboard->onKeyDownFn = [this](int const keynum) {
+            sendKey(keynum, true);
+        };
+        keyboard->onKeyUpFn = [this](int const keynum) {
+            sendKey(keynum, false);
+        };
+    }
+
+    // On Linux the keyboard calls this from its input thread, so enqueue an async function
+    void sendKey(int const keynum, bool const isDown)
+    {
+        auto const hid = OSUtils::keycodeToHID(keynum);
+        pd->enqueueFunctionAsync<t_fake_keycode>(ptr, [hid, isDown](t_fake_keycode* obj) {
+            outlet_float(obj->x_outlet2, hid);
+            outlet_float(obj->x_outlet1, isDown ? 1.0f : 0.0f);
+        });
     }
 #endif
 };

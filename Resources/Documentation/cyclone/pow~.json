@@ -1,0 +1,51 @@
+{
+  "title": [
+    "cyclone/pow~"
+  ],
+  "description": "signal power function",
+  "origin": "cyclone",
+  "categories": [
+    "Signal Math"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "sets exponent"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "sets the base value"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "the base raised to the exponent"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "sets base value",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[cyclone/pow~] works like Pd Vanilla's [pow~], but with the inlets swapped: it raises the base value (right inlet) to the power of the exponent (left inlet). Either inlet takes a signal or a float. It can be useful for generating curves from [line~]."
+}

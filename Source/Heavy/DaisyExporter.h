@@ -8,38 +8,53 @@
 class DaisyExporter final : public ExporterBase {
 public:
     Value targetBoardValue = SynchronousValue(var(1));
-    Value exportTypeValue = SynchronousValue(var(3));
     Value usbMidiValue = SynchronousValue(var(0));
     Value debugPrintValue = SynchronousValue(var(0));
     Value blocksizeValue = SynchronousValue(48);
     Value samplerateValue = SynchronousValue(var(4));
     Value patchSizeValue = SynchronousValue(var(1));
     Value appTypeValue = SynchronousValue(var(0));
+    Value customBoardValue = SynchronousValue(String());
+    Value customLinkerValue = SynchronousValue(String());
 
-    bool dontOpenFileChooser = false;
-
-    File customBoardDefinition;
-    File customLinker;
-
-    TextButton flashButton = TextButton("Flash");
-    TextButton flashBootloaderButton = TextButton("Bootloader");
+    PropertiesPanel::PathComponent* boardFileProperty;
+    PropertiesPanel::PathComponent* linkerFileProperty;
     PropertiesPanelProperty* usbMidiProperty;
     PropertiesPanelProperty* appTypeProperty;
+    PropertiesPanelProperty* debugPrintProperty;
+    PropertiesPanel::EditableComponent<int>* blocksizeProperty;
+    PropertiesPanelProperty* samplerateProperty;
+    PropertiesPanelProperty* patchSizeProperty;
 
     DaisyExporter(PluginEditor* editor, ExportingProgressView* exportingView)
         : ExporterBase(editor, exportingView)
     {
+        exportTypeValue = var(3);
+
         PropertiesArray properties;
-        properties.add(new PropertiesPanel::ComboComponent("Target board", targetBoardValue, { "Pod", "Petal", "Patch", "Patch.Init()", "Field", "Versio", "Terrarium", "Hothouse", "Simple", "Custom JSON..." }));
-        properties.add(new PropertiesPanel::ComboComponent("Export type", exportTypeValue, { "Source code", "Binary", "Flash", "Flash Bootloader" }));
+        properties.add(new PropertiesPanel::ComboComponent("Target board", targetBoardValue,
+            PropertiesPanel::ComboComponent::Sections {
+                PropertiesPanel::ComboComponent::OptionSection { "Official", { "Pod", "Petal", "Patch", "Patch.Init()", "Field", "Desktop Devkit", "Eurorack Devkit", "Pedal Devkit" } },
+                PropertiesPanel::ComboComponent::OptionSection { "Community", { "Versio", "Terrarium", "Hothouse", "Simple Touch" } },
+            },
+            { "Custom JSON..." }
+        ));
+        boardFileProperty = new PropertiesPanel::PathComponent("Board file", customBoardValue, PropertiesPanel::PathComponent::OpenMode, "*.json", "DaisyCustomBoard");
+        properties.add(boardFileProperty);
+        properties.add(new PropertiesPanel::ComboComponent("Export type", exportTypeValue, getExportTypes()));
         usbMidiProperty = new PropertiesPanel::BoolComponent("USB MIDI", usbMidiValue, { "No", "Yes" });
         properties.add(usbMidiProperty);
-        properties.add(new PropertiesPanel::BoolComponent("Debug printing", debugPrintValue, { "No", "Yes" }));
-        auto const blocksizeProperty = new PropertiesPanel::EditableComponent<int>("Blocksize", blocksizeValue, true, 1, 256);
+        debugPrintProperty = new PropertiesPanel::BoolComponent("Debug printing", debugPrintValue, { "No", "Yes" });
+        properties.add(debugPrintProperty);
+        blocksizeProperty = new PropertiesPanel::EditableComponent<int>("Blocksize", blocksizeValue, true, 1, 256);
         blocksizeProperty->editableOnClick(false);
         properties.add(blocksizeProperty);
-        properties.add(new PropertiesPanel::ComboComponent("Samplerate", samplerateValue, { "8000", "16000", "32000", "48000", "96000" }));
-        properties.add(new PropertiesPanel::ComboComponent("Patch size", patchSizeValue, { "Small", "Big", "Big + SDRAM", "Huge", "Huge + SDRAM", "Custom Linker..." }));
+        samplerateProperty = new PropertiesPanel::ComboComponent("Samplerate", samplerateValue, { "8000", "16000", "32000", "48000", "96000" });
+        properties.add(samplerateProperty);
+        patchSizeProperty = new PropertiesPanel::ComboComponent("Patch size", patchSizeValue, { "Small", "Big", "Big + SDRAM", "Huge", "Huge + SDRAM", "Custom Linker..." });
+        properties.add(patchSizeProperty);
+        linkerFileProperty = new PropertiesPanel::PathComponent("Linker file", customLinkerValue, PropertiesPanel::PathComponent::OpenMode, "*.lds", "DaisyCustomLinker");
+        properties.add(linkerFileProperty);
         appTypeProperty = new PropertiesPanel::ComboComponent("App type", appTypeValue, { "NONE", "SRAM", "QSPI" });
         properties.add(appTypeProperty);
 
@@ -49,19 +64,6 @@ public:
 
         panel.addSection("Daisy", properties);
 
-        exportButton.setVisible(false);
-        addAndMakeVisible(flashButton);
-        addAndMakeVisible(flashBootloaderButton);
-
-        auto const backgroundColour = findColour(PlugDataColour::panelBackgroundColourId);
-        flashButton.setColour(TextButton::buttonColourId, backgroundColour.contrasting(0.05f));
-        flashButton.setColour(TextButton::buttonOnColourId, backgroundColour.contrasting(0.1f));
-        flashButton.setColour(ComboBox::outlineColourId, Colours::transparentBlack);
-
-        flashBootloaderButton.setColour(TextButton::buttonColourId, backgroundColour.contrasting(0.05f));
-        flashBootloaderButton.setColour(TextButton::buttonOnColourId, backgroundColour.contrasting(0.1f));
-        flashBootloaderButton.setColour(ComboBox::outlineColourId, Colours::transparentBlack);
-
         exportTypeValue.addListener(this);
         targetBoardValue.addListener(this);
         usbMidiValue.addListener(this);
@@ -70,101 +72,93 @@ public:
         samplerateValue.addListener(this);
         patchSizeValue.addListener(this);
         appTypeValue.addListener(this);
+        customBoardValue.addListener(this);
+        customLinkerValue.addListener(this);
 
-        flashButton.onClick = [this] {
-            auto const tempFolder = File::getSpecialLocation(File::tempDirectory).getChildFile("Heavy-" + Uuid().toString().substring(10));
-            deleteTempFileLater(tempFolder);
-            startExport(tempFolder);
-        };
-
-        flashBootloaderButton.onClick = [this, exportingView] {
-            addJob([this, exportingView]() mutable {
-                exportingView->monitorProcessOutput(this);
-                exportingView->showState(ExportingProgressView::Flashing);
-
-                auto const bin = toolchainDir.getChildFile("bin");
-                auto const make = bin.getChildFile("make" + exeSuffix);
-                auto const& gccPath = bin.getFullPathName();
-                auto const sourceDir = toolchainDir.getChildFile("lib").getChildFile("libdaisy").getChildFile("core");
-
-                int const result = flashBootloader(bin, sourceDir, make, gccPath);
-
-                exportingView->showState(result ? ExportingProgressView::BootloaderFlashFailure : ExportingProgressView::BootloaderFlashSuccess);
-                exportingView->stopMonitoring();
-
-                MessageManager::callAsync([this] {
-                    repaint();
-                });
-            });
-        };
+        updatePropertiesEnabled();
     }
 
-    ValueTree getState() override
+    StringArray getExportTypes() const override
     {
-        ValueTree stateTree("Daisy");
-        stateTree.setProperty("inputPatchValue", getValue<String>(inputPatchValue), nullptr);
-        stateTree.setProperty("projectNameValue", getValue<String>(projectNameValue), nullptr);
-        stateTree.setProperty("projectCopyrightValue", getValue<String>(projectCopyrightValue), nullptr);
-        stateTree.setProperty("customBoardDefinitionValue", customBoardDefinition.getFullPathName(), nullptr);
-        stateTree.setProperty("targetBoardValue", getValue<int>(targetBoardValue), nullptr);
-        stateTree.setProperty("exportTypeValue", getValue<int>(exportTypeValue), nullptr);
-        stateTree.setProperty("usbMidiValue", getValue<int>(usbMidiValue), nullptr);
-        stateTree.setProperty("debugPrintValue", getValue<int>(debugPrintValue), nullptr);
-        stateTree.setProperty("blocksizeValue", getValue<int>(blocksizeValue), nullptr);
-        stateTree.setProperty("samplerateValue", getValue<int>(samplerateValue), nullptr);
-        stateTree.setProperty("patchSizeValue", getValue<int>(patchSizeValue), nullptr);
-        stateTree.setProperty("appTypeValue", getValue<int>(appTypeValue), nullptr);
-        stateTree.setProperty("customLinkerValue", customLinker.getFullPathName(), nullptr);
-        return stateTree;
+        return { "Source code", "Binary", "Flash", "Flash Bootloader" };
     }
 
-    void setState(ValueTree& stateTree) override
+    ExportAction getExportAction() const override
     {
-        ScopedValueSetter<bool> scopedValueSetter(dontOpenFileChooser, true);
-
-        auto const tree = stateTree.getChildWithName("Daisy");
-        inputPatchValue = tree.getProperty("inputPatchValue");
-        projectNameValue = tree.getProperty("projectNameValue");
-        projectCopyrightValue = tree.getProperty("projectCopyrightValue");
-        customBoardDefinition = File(tree.getProperty("customBoardDefinitionValue").toString());
-        targetBoardValue = tree.getProperty("targetBoardValue");
-        exportTypeValue = tree.getProperty("exportTypeValue");
-        usbMidiValue = tree.getProperty("usbMidiValue");
-        debugPrintValue = tree.getProperty("debugPrintValue");
-        blocksizeValue = tree.getProperty("blocksizeValue");
-        samplerateValue = tree.getProperty("samplerateValue");
-        patchSizeValue = tree.getProperty("patchSizeValue");
-        appTypeValue = tree.getProperty("appTypeValue");
-        customLinker = File(tree.getProperty("customLinkerValue").toString());
+        switch (getExportType()) {
+        case 3:
+            return Flash;
+        case 4:
+            return FlashBootloader;
+        default:
+            return Export;
+        }
     }
 
-    void resized() override
+    void getState(DynamicObject::Ptr globalState) override
     {
-        ExporterBase::resized();
-        flashButton.setBounds(exportButton.getBounds());
-        flashBootloaderButton.setBounds(exportButton.getBounds());
+        auto* state = new DynamicObject();
+        state->setProperty("input_patch_value", getValue<String>(inputPatchValue));
+        state->setProperty("project_name_value", getValue<String>(projectNameValue));
+        state->setProperty("project_copyright_value", getValue<String>(projectCopyrightValue));
+        state->setProperty("export_type_value", getValue<int>(exportTypeValue));
+        state->setProperty("target_board_value", getValue<int>(targetBoardValue));
+        state->setProperty("custom_board_definition_value", getValue<String>(customBoardValue));
+        state->setProperty("usb_midi_value", getValue<int>(usbMidiValue));
+        state->setProperty("debug_print_value", getValue<int>(debugPrintValue));
+        state->setProperty("blocksize_value", getValue<int>(blocksizeValue));
+        state->setProperty("samplerate_value", getValue<int>(samplerateValue));
+        state->setProperty("patch_size_value", getValue<int>(patchSizeValue));
+        state->setProperty("app_type_value", getValue<int>(appTypeValue));
+        state->setProperty("custom_linker_value", getValue<String>(customLinkerValue));
+        globalState->setProperty("daisy", state);
+    }
+
+    void setState(DynamicObject::Ptr globalState) override
+    {
+        auto const state = globalState->getProperty("daisy").getDynamicObject();
+        if (!state)
+            return;
+        inputPatchValue = state->getProperty("input_patch_value");
+        projectNameValue = state->getProperty("project_name_value");
+        projectCopyrightValue = state->getProperty("project_copyright_value");
+        exportTypeValue = state->getProperty("export_type_value");
+        targetBoardValue = state->getProperty("target_board_value");
+        customBoardValue = state->getProperty("custom_board_definition_value");
+        usbMidiValue = state->getProperty("usb_midi_value");
+        debugPrintValue = state->getProperty("debug_print_value");
+        blocksizeValue = state->getProperty("blocksize_value");
+        samplerateValue = state->getProperty("samplerate_value");
+        patchSizeValue = state->getProperty("patch_size_value");
+        appTypeValue = state->getProperty("app_type_value");
+        customLinkerValue = state->getProperty("custom_linker_value");
+    }
+
+    void updatePropertiesEnabled()
+    {
+        bool const flashingBootloader = getValue<int>(exportTypeValue) == 4;
+        debugPrintProperty->setEnabled(!flashingBootloader);
+        blocksizeProperty->setEnabled(!flashingBootloader);
+        samplerateProperty->setEnabled(!flashingBootloader);
+        patchSizeProperty->setEnabled(!flashingBootloader);
+
+        bool const debugPrint = getValue<int>(debugPrintValue);
+        usbMidiProperty->setEnabled(!debugPrint && !flashingBootloader);
+
+        boardFileProperty->setEnabled(getValue<int>(targetBoardValue) == 13);
+
+        // need to actually hide these properties until needed
+        bool const customLinker = getValue<int>(patchSizeValue) == 6;
+        linkerFileProperty->setEnabled(customLinker && !flashingBootloader);
+        appTypeProperty->setEnabled(customLinker && !flashingBootloader);
     }
 
     void valueChanged(Value& v) override
     {
         ExporterBase::valueChanged(v);
+        updatePropertiesEnabled();
 
-        flashButton.setEnabled(validPatchSelected);
-
-        bool const flash = getValue<int>(exportTypeValue) == 3;
-        exportButton.setVisible(!flash);
-        flashButton.setVisible(flash);
-
-        bool const flashBootloader = getValue<int>(exportTypeValue) == 4;
-        exportButton.setVisible(!flashBootloader);
-        flashBootloaderButton.setVisible(flashBootloader);
-
-        bool const debugPrint = getValue<int>(debugPrintValue);
-        usbMidiProperty->setEnabled(!debugPrint);
-
-        // need to actually hide this property until needed
         int const patchSize = getValue<int>(patchSizeValue);
-        appTypeProperty->setEnabled(patchSize == 6);
 
         if (patchSize == 1) {
             appTypeValue.setValue(1);
@@ -174,43 +168,45 @@ public:
             appTypeValue.setValue(3);
         }
 
-        if (v.refersToSameSourceAs(targetBoardValue)) {
-            int const idx = getValue<int>(targetBoardValue);
+        if (v.refersToSameSourceAs(targetBoardValue) && getValue<int>(targetBoardValue) == 13 && !blockDialog)
+            boardFileProperty->browse();
 
-            // Custom board option
-            if (idx == 10 && !dontOpenFileChooser) {
-                Dialogs::showOpenDialog([this](URL const& url) {
-                    auto const result = url.getLocalFile();
-                    if (result.existsAsFile()) {
-                        customBoardDefinition = result;
-                    } else {
-                        customBoardDefinition = File();
-                    }
-                },
-                    true, false, "*.json", "DaisyCustomBoard", nullptr);
-            }
-        }
+        if (v.refersToSameSourceAs(patchSizeValue) && patchSize == 6 && !blockDialog)
+            linkerFileProperty->browse();
+    }
 
-        if (v.refersToSameSourceAs(patchSizeValue)) {
-            int const idx = getValue<int>(patchSizeValue);
+    bool hasDfuError()
+    {
+        // dfu-util will always return 2, even if everything worked
+        // We just test for the search for any dfu-util errors in
+        // the console to decide if the export was successful
+        StringArray errorMessages = {
+            "No DFU capable USB device available",
+            "More than one DFU capable USB device found!",
+            "Cannot open device",
+            "unable to initialize libusb:",
+            "Cannot claim interface",
+            "Cannot set alt interface zero",
+            "Cannot set alternate interface",
+            "error resetting ",
+            "error clear_status",
+            "Lost device after RESET?",
+            "Device still in Runtime Mode!",
+            "can't send DFU_ABORT",
+            "USB communication error",
+            "Transfer size must be specified",
+            "Cannot open file",
+            "Error: File ID",
+            "Unsupported mode:",
+            "error resetting after download"
+        };
 
-            // Custom linker option
-            if (idx == 6 && !dontOpenFileChooser) {
-                Dialogs::showOpenDialog([this](URL const& url) {
-                    auto const result = url.getLocalFile();
-                    if (result.existsAsFile()) {
-                        customLinker = result;
-                    } else {
-                        customLinker = File();
-                    }
-                },
-                    true, false, "*.lds", "DaisyCustomLinker", nullptr);
-            }
-        }
+        return exportingView->hasConsoleMessage(errorMessages);
     }
 
     int flashBootloader(auto bin, auto sourceDir, auto make, auto gccPath)
     {
+        exportingView->reportStatus("Flashing bootloader");
         exportingView->logToConsole("Flashing bootloader...\n");
 
         String bootloaderScript = "export PATH=\"" + pathToString(bin) + ":$PATH\"\n"
@@ -225,14 +221,29 @@ public:
 
         Time::waitForMillisecondCounter(Time::getMillisecondCounter() + 900);
 
-        return getExitCode();
+        auto const hadError = hasDfuError();
+
+        if (!hadError && exportingView->hasConsoleMessage({ "Error 74" })) {
+            exportingView->logToConsole("\x1b[1;36mnote:\x1b[0m Error 74 is not fatal and may be ignored\n");
+        }
+
+        bool const dfuSucceeded = exportingView->hasConsoleMessage({ "File downloaded successfully", "Download done." });
+        return (hadError || !dfuSucceeded) ? 1 : 0;
     }
 
     bool performExport(String const& pdPatch, String const& outdir, String const& name, String const& copyright, StringArray const& searchPaths) override
     {
+        auto const bin = toolchainDir.getChildFile("bin");
+        auto const make = bin.getChildFile("make" + exeSuffix);
+
+        if (getExportAction() == FlashBootloader) {
+            auto const coreDir = toolchainDir.getChildFile("lib").getChildFile("libdaisy").getChildFile("core");
+            return flashBootloader(bin, coreDir, make, bin.getFullPathName());
+        }
+
         auto target = getValue<int>(targetBoardValue) - 1;
-        bool compile = getValue<int>(exportTypeValue) - 1;
-        bool flash = getValue<int>(exportTypeValue) == 3;
+        bool compile = getExportType() - 1;
+        bool flash = getExportType() == 3;
         bool usbMidi = getValue<int>(usbMidiValue);
         bool print = getValue<int>(debugPrintValue);
         auto blocksize = getValue<int>(blocksizeValue);
@@ -251,16 +262,16 @@ public:
         }
 
         // set board definition
-        auto boards = StringArray { "pod", "petal", "patch", "patch_init", "field", "versio", "terrarium", "hothouse", "simple", "custom" };
+        auto boards = StringArray { "pod", "petal", "patch", "patch_init", "field", "desktop_devkit", "eurorack_devkit", "pedal_devkit", "versio", "terrarium", "hothouse", "simple_touch", "custom" };
         auto const& board = boards[target];
 
-        auto extra_boards = StringArray { "versio", "terrarium", "hothouse", "simple" };
+        auto extra_boards = StringArray { "versio", "terrarium", "hothouse", "simple_touch" };
 
         DynamicObject::Ptr metaJson(new DynamicObject());
         var metaDaisy(new DynamicObject());
 
         if (board == "custom") {
-            metaDaisy.getDynamicObject()->setProperty("board_file", customBoardDefinition.getFullPathName());
+            metaDaisy.getDynamicObject()->setProperty("board_file", customBoardValue.toString());
         } else if (extra_boards.contains(board)) {
             metaDaisy.getDynamicObject()->setProperty("board_file", toolchainDir.getChildFile("etc").getChildFile(board + ".json").getFullPathName());
         } else {
@@ -312,7 +323,7 @@ public:
                 toolchainDir.getChildFile("etc").getChildFile("linkers").getChildFile("qspi_linker_sdram.lds").getFullPathName());
             metaDaisy.getDynamicObject()->setProperty("bootloader", "BOOT_QSPI");
         } else if (size == 6) {
-            metaDaisy.getDynamicObject()->setProperty("linker_script", customLinker.getFullPathName());
+            metaDaisy.getDynamicObject()->setProperty("linker_script", customLinkerValue.toString());
             if (appType == 2) {
                 metaDaisy.getDynamicObject()->setProperty("bootloader", "BOOT_SRAM");
             } else if (appType == 3) {
@@ -334,10 +345,11 @@ public:
 
         auto const command = args.joinIntoString(" ");
         startShellScript(command);
-        
+
         waitForProcessToFinish(-1);
         exportingView->flushConsole();
 
+        exportingView->reportStatus("Compiling");
         exportingView->logToConsole("Compiling for " + board + "...\n");
 
         if (shouldQuit)
@@ -353,10 +365,7 @@ public:
         metaJsonFile.copyFileTo(outputFile.getChildFile("meta.json"));
 
         if (compile) {
-            auto bin = toolchainDir.getChildFile("bin");
             auto libDaisy = toolchainDir.getChildFile("lib").getChildFile("libdaisy");
-            auto make = bin.getChildFile("make" + exeSuffix);
-            auto compiler = bin.getChildFile("arm-none-eabi-gcc" + exeSuffix);
 
             libDaisy.copyDirectoryTo(outputFile.getChildFile("libdaisy"));
 
@@ -374,8 +383,8 @@ public:
             // Bit hacky, but the only way to get colour coding on daisy builds for Windows
 #if JUCE_WINDOWS
             sourceDir.getChildFile("Makefile").appendText("\nCFLAGS += -fdiagnostics-color=always");
-#endif      
-            
+#endif
+
             auto buildScript = pathToString(make)
                 + " -j4 -f "
                 + pathToString(sourceDir.getChildFile("Makefile")).quoted()
@@ -393,6 +402,10 @@ public:
 
             // Restore original working directory
             workingDir.setAsCurrentWorkingDirectory();
+
+            // A cancelled build doesn't get flashed
+            if (shouldQuit)
+                return true;
 
             // Delay to get correct exit code
             Time::waitForMillisecondCounter(Time::getMillisecondCounter() + 300);
@@ -430,6 +443,7 @@ public:
                     }
                 }
 
+                exportingView->reportStatus("Flashing");
                 exportingView->logToConsole("Flashing...\n");
 
                 String flashScript = "export PATH=\"" + pathToString(bin) + ":$PATH\"\n"
@@ -446,39 +460,16 @@ public:
                 // Delay to get correct exit code
                 Time::waitForMillisecondCounter(Time::getMillisecondCounter() + 300);
 
-                // dfu-util will always return 2, even if everything worked
-                // We just test for the search for any dfu-util errors in the console to decide if the export was successful
-                StringArray errorMessages = {
-                    "No DFU capable USB device available",
-                    "More than one DFU capable USB device found!",
-                    "Cannot open device",
-                    "unable to initialize libusb:",
-                    "Cannot claim interface",
-                    "Cannot set alt interface zero",
-                    "Cannot set alternate interface",
-                    "error resetting ",
-                    "error clear_status",
-                    "Lost device after RESET?",
-                    "Device still in Runtime Mode!",
-                    "can't send DFU_ABORT",
-                    "USB communication error",
-                    "Transfer size must be specified",
-                    "Cannot open file",
-                    "Error: File ID",
-                    "Unsupported mode:",
-                    "error resetting after download"
-                };
-                auto flashExitCode = exportingView->hasConsoleMessage(errorMessages);
-                
-                if(!flashExitCode && exportingView->hasConsoleMessage({"Error 74"})) {
+                auto const flashExitCode = hasDfuError();
+
+                if (!flashExitCode && exportingView->hasConsoleMessage({ "Error 74" })) {
                     exportingView->logToConsole("\x1b[1;36mnote:\x1b[0m Error 74 is not fatal and may be ignored\n");
                 }
-                
 
                 return heavyExitCode || flashExitCode || bootloaderExitCode;
             }
             auto binLocation = outputFile.getChildFile(name + ".bin");
-            sourceDir.getChildFile("build").getChildFile("HeavyDaisy_" + name + ".bin").moveFileTo(binLocation);
+            OSUtils::moveFileTo(sourceDir.getChildFile("build").getChildFile("HeavyDaisy_" + name + ".bin"), binLocation);
 
             outputFile.getChildFile("daisy").deleteRecursively();
             outputFile.getChildFile("libdaisy").deleteRecursively();

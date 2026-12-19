@@ -1,0 +1,79 @@
+{
+  "title": [
+    "GEMglDrawArrays"
+  ],
+  "description": "render primitives from array data",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "what kind of primitives to render"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "starting index in the enabled arrays"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "number of indices to be rendered"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "what kind of primitives to render",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "starting index in the enabled arrays",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "number of indices to be rendered",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglDrawArrays] calls glDrawArrays() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. GL constants are numbers here: [GLdefine] turns a name like GL_LINES into its value. See glDrawArrays in the OpenGL reference."
+}

@@ -1,0 +1,66 @@
+{
+  "title": [
+    "pix_chroma_key"
+  ],
+  "description": "mix 2 images based on their color",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        },
+        {
+          "type": "float",
+          "description": "nonzero turns processing on (default 1)"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "value <list>",
+      "description": "pixel value to key out: R G B (or Y U V)"
+    },
+    {
+      "type": "range <list>",
+      "description": "range around the value that is keyed out: R G B (or Y U V)"
+    },
+    {
+      "type": "direction <float>",
+      "description": "which image is the key source: 0 the left, 1 the right"
+    },
+    {
+      "type": "mode <float>",
+      "description": "keying method for YUV images, 0 or 1 (default 1)"
+    }
+  ],
+  "body": ""
+}

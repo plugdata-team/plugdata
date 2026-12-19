@@ -91,7 +91,7 @@ private:
     //   unsequenced with respect to each other.
     static void* atomic_load_per_byte_memcpy(void* dest, void const* source, size_t const count, std::memory_order const order)
     {
-        assert(order == std::memory_order_acquire || order == std::memory_order_relaxed);
+        jassert(order == std::memory_order_acquire || order == std::memory_order_relaxed);
 
         auto* dest_bytes = static_cast<char*>(dest);
         auto const* src_bytes = static_cast<char const*>(source);
@@ -124,7 +124,7 @@ private:
     //   stores are unsequenced with respect to each other.
     static void* atomic_store_per_byte_memcpy(void* dest, void const* source, size_t const count, std::memory_order order)
     {
-        assert(order == std::memory_order_release || order == std::memory_order_relaxed);
+        jassert(order == std::memory_order_release || order == std::memory_order_relaxed);
 
         std::atomic_thread_fence(order);
 

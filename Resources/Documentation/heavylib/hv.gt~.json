@@ -1,0 +1,45 @@
+{
+  "title": [
+    "hv.gt~"
+  ],
+  "description": "signal rate greater-than operation",
+  "origin": "heavylib",
+  "categories": [
+    "Logic"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "left-hand signal"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "right-hand signal"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "1 if left is greater than right input, 0 otherwise"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[hv.gt~] outputs a signal that is 1 where its left input is greater than its right input, and 0 elsewhere."
+}

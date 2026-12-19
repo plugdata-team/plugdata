@@ -1,0 +1,93 @@
+{
+  "title": [
+    "GEMgluPerspective"
+  ],
+  "description": "set up a perspective projection matrix",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "field of view angle in the y direction, in degrees"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "aspect ratio (width/height) of the field of view"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "distance to the near clipping plane (positive)"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "distance to the far clipping plane (positive)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "field of view angle in the y direction, in degrees",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "aspect ratio (width/height) of the field of view",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "distance to the near clipping plane (positive)",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "distance to the far clipping plane (positive)",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMgluPerspective] calls gluPerspective() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See gluPerspective in the OpenGL reference."
+}

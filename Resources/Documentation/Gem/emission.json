@@ -1,0 +1,51 @@
+{
+  "title": [
+    "emission"
+  ],
+  "description": "set the emission color of the material",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "RGB or RGBA float values"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "list",
+      "description": "emission color: 3 (RGB) or 4 (RGBA) values",
+      "default": "0 0 0 1"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": ""
+}

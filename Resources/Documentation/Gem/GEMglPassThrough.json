@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglPassThrough"
+  ],
+  "description": "place a marker in the feedback buffer",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "marker value to put in the feedback buffer"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "marker value to put in the feedback buffer",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglPassThrough] calls glPassThrough() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glPassThrough in the OpenGL reference."
+}

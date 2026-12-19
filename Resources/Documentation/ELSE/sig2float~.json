@@ -1,0 +1,89 @@
+{
+  "title": [
+    "sig2float~",
+    "s2f~"
+  ],
+  "description": "converted float",
+  "origin": "ELSE",
+  "categories": [
+    "Signal Math",
+    "Data Math",
+    "Converters"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "signal value(s) to convert to float(s)"
+        },
+        {
+          "type": "bang",
+          "description": "syncs the conversion rate"
+        },
+        {
+          "type": "float",
+          "description": "nonzero turns on, zero turns off"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "conversion time in ms"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "converted float(s) from signal(s)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "self-clocking interval in ms",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "sample offset within the block",
+      "default": "0"
+    }
+  ],
+  "flags": [
+    {
+      "name": "-off",
+      "description": "turns it off (default on)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "set <float>",
+      "description": "sets the time without syncing"
+    },
+    {
+      "type": "start",
+      "description": "turns on"
+    },
+    {
+      "type": "stop",
+      "description": "turns off"
+    },
+    {
+      "type": "offset <float>",
+      "description": "sets the sample offset within the block"
+    }
+  ],
+  "body": "[sig2float~] converts signals to floats. The conversion occurs at a time rate defined by the 1st argument or right inlet."
+}

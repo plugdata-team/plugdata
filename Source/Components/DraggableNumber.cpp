@@ -10,8 +10,14 @@
 #include "Utility/CachedStringWidth.h"
 #include "Utility/NVGGraphicsContext.h"
 #include "Utility/NVGUtils.h"
-
+#include "LookAndFeel.h"
 #include "DraggableNumber.h"
+
+// Tint of the number's own text colour, so the dragged digit stands out on any background, including custom IEM colours
+static Colour getDigitHighlightColour(Colour const textColour, bool const isDragging)
+{
+    return textColour.withAlpha(isDragging ? 0.24f : 0.14f);
+}
 
 DraggableNumber::DraggableNumber(bool const integerDrag)
     : dragMode(integerDrag ? Integer : Regular)
@@ -20,6 +26,7 @@ DraggableNumber::DraggableNumber(bool const integerDrag)
     setFont(Fonts::getTabularNumbersFont().withHeight(14.0f));
     lookAndFeelChanged();
     setInterceptsMouseClicks(true, true);
+    setViewportIgnoreDragFlag(true);
 }
 
 DraggableNumber::~DraggableNumber()
@@ -33,7 +40,6 @@ void DraggableNumber::colourChanged()
 
 void DraggableNumber::lookAndFeelChanged()
 {
-    outlineColour = findColour(ComboBox::outlineColourId);
     textColour = findColour(Label::textColourId);
 }
 
@@ -128,6 +134,13 @@ void DraggableNumber::setEditableOnClick(bool const editableOnClick, bool const 
     this->editableOnSingleClick = editableOnClick;
     this->editableOnDoubleClick = editableOnClick || editableOnDoubleClick; // ?? TODO: this doesn't make sense
     setWantsKeyboardFocus(true);
+}
+
+void DraggableNumber::setRange(double const minimum, double const maximum)
+{
+    min = minimum;
+    max = maximum;
+    isMinLimited = isMaxLimited = min != 0.0 || max != 0.0;
 }
 
 void DraggableNumber::setMaximum(double const maximum)
@@ -351,7 +364,8 @@ void DraggableNumber::mouseDown(MouseEvent const& e)
         }
     }
 
-    dragValue = currentValue.getDoubleValue();
+    dragValue = limitValue(currentValue.getDoubleValue());
+    wasDragged = false;
 
     if (dragMode != Regular) {
         decimalDrag = 0;
@@ -446,26 +460,20 @@ int DraggableNumber::getDecimalAtPosition(int const x, Rectangle<float>* positio
     return draggedDecimal;
 }
 
-void DraggableNumber::render(NVGcontext* nvg)
+
+void DraggableNumber::render(NVGcontext* nvg, NVGGraphicsContext* llgc)
 {
     NVGScopedState scopedState(nvg);
-    nvgIntersectScissor(nvg, 0, 0, getWidth(), getHeight());
+    nanovg::nvgIntersectScissor(nvg, 0, 0, getWidth(), getHeight());
 
     if (editor) {
-        if (!nvgCtx || nvgCtx->getContext() != nvg)
-            nvgCtx = std::make_unique<NVGGraphicsContext>(nvg);
-        nvgCtx->setPhysicalPixelScaleFactor(2.0f);
-        {
-            Graphics g(*nvgCtx);
-            paintEntireComponent(g, true);
-        }
+        llgc->renderComponent(*this);
         return;
     }
 
     if (hoveredDecimal >= 0) {
-        auto const highlightColour = outlineColour.withAlpha(isMouseButtonDown() ? 0.5f : 0.3f);
-        nvgFillColor(nvg, NVGComponent::convertColour(highlightColour));
-        nvgFillRoundedRect(nvg, hoveredDecimalPosition.getX(), hoveredDecimalPosition.getY(), hoveredDecimalPosition.getWidth(), hoveredDecimalPosition.getHeight(), 2.5f);
+        nanovg::nvgFillColor(nvg, nvgColour(getDigitHighlightColour(textColour, isMouseButtonDown())));
+        nanovg::nvgFillRoundedRect(nvg, hoveredDecimalPosition.getX(), hoveredDecimalPosition.getY(), hoveredDecimalPosition.getWidth(), hoveredDecimalPosition.getHeight(), 2.5f);
     }
 
     auto textArea = border.subtractedFrom(getLocalBounds()).toDouble();
@@ -489,11 +497,6 @@ void DraggableNumber::render(NVGcontext* nvg)
         }
     }
 
-    nvgFontFace(nvg, "Inter-Tabular");
-    nvgFontSize(nvg, font.getHeight() * 0.856f);
-    nvgTextLetterSpacing(nvg, -0.15f);
-    nvgTextAlign(nvg, NVG_ALIGN_MIDDLE | NVG_ALIGN_LEFT);
-    nvgFillColor(nvg, NVGComponent::convertColour(textColour));
 
     // NOTE: We could simply do `String(numberText.getDoubleValue(), 0)` but using string manipulation
     // bypasses any potential issues with precision
@@ -515,19 +518,23 @@ void DraggableNumber::render(NVGcontext* nvg)
     // Only display the decimal point if fractional exists, but make sure to show it as a user hovers over the fractional decimal places
     auto const formatedNumber = isMouseOverOrDragging() && hoveredDecimal > 0 ? numberText : removeDecimalNumString(numberText);
 
-    nvgText(nvg, textArea.getX(), textArea.getCentreY() + 1.5f, formatedNumber.toRawUTF8(), nullptr);
+    NVGGraphicsContext::ScopedAnchoredDraw anchor(*llgc, getLocalBounds().toFloat());
+    llgc->setFill(textColour);
+    llgc->setFont(font);
+    llgc->drawText(formatedNumber, textArea.toFloat());
 
     if (dragMode == Regular) {
         textArea = textArea.withTrimmedLeft(numberTextLength);
-        nvgFillColor(nvg, NVGComponent::convertColour(textColour.withAlpha(0.4f)));
-        nvgText(nvg, textArea.getX(), textArea.getCentreY() + 1.5f, extraNumberText.toRawUTF8(), nullptr);
+
+        llgc->setFill(textColour.withAlpha(0.55f));
+        llgc->drawText(extraNumberText, textArea.toFloat());
     }
 }
 
 void DraggableNumber::paint(Graphics& g)
 {
     if (hoveredDecimal >= 0) {
-        g.setColour(outlineColour.withAlpha(isMouseButtonDown() ? 0.5f : 0.3f));
+        g.setColour(getDigitHighlightColour(textColour, isMouseButtonDown()));
         g.fillRoundedRectangle(hoveredDecimalPosition, 2.5f);
     }
 
@@ -554,11 +561,11 @@ void DraggableNumber::paint(Graphics& g)
         }
 
         g.setFont(font);
-        g.setColour(textColour);
+        g.setColour(textColour.withMultipliedAlpha(isEnabled() ? 1.0f : 0.5f));
         g.drawText(numberText, textArea, Justification::centredLeft, showEllipses);
 
         if (dragMode == Regular) {
-            g.setColour(textColour.withAlpha(0.4f));
+            g.setColour(textColour.withAlpha(0.55f));
             g.drawText(extraNumberText, textArea.withTrimmedLeft(numberTextLength), Justification::centredLeft, false);
         }
     }
@@ -600,26 +607,20 @@ void DraggableNumber::mouseDrag(MouseEvent const& e)
         double const dy = lastLogarithmicDragPosition - e.y;
         double const k = std::exp(log(logMax / logMin) / std::max(logarithmicHeight, 10.0));
         double const factor = std::pow(k, dy);
-        setValue(std::clamp(getValue(), logMin, logMax) * factor);
+        auto const [low, high] = std::minmax(logMin, logMax);
+        setValue(std::clamp(getValue(), low, high) * factor);
 
         lastLogarithmicDragPosition = e.y;
     } else {
         int const decimal = decimalDrag + e.mods.isShiftDown();
-        double const increment = decimal == 0 ? 1. : 1. / std::pow(10.f, decimal);
-        double const deltaY = (e.y - e.mouseDownPosition.y) * 0.7f;
+        double const scale = std::pow(10.0, decimal);
+        // Whole steps from the click position, so a click that slips by a pixel leaves the value alone
+        double const steps = std::trunc((e.mouseDownPosition.y - e.y) * 0.7f);
+        wasDragged |= steps != 0;
 
-        // truncate value and set
-        double newValue = dragValue + increment * -deltaY;
-
-        if (decimal > 0) {
-            int const sign = newValue > 0 ? 1 : -1;
-            unsigned long long const ui_temp = newValue * std::pow(10.f, decimal) * sign;
-            newValue = static_cast<long double>(ui_temp) / std::pow(10.f, decimal) * sign;
-        } else {
-            newValue = static_cast<int64_t>(newValue);
-        }
-
-        setValue(newValue);
+        // Drop the digits below the dragged one. Nudged, or 0.57 would truncate to 0.56
+        if (wasDragged)
+            setValue((std::trunc(dragValue * scale * (1.0 + 1e-12)) + steps) / scale);
     }
 
     hoveredDecimalPosition = getDraggedNumberBounds(decimalDrag);
@@ -628,9 +629,6 @@ void DraggableNumber::mouseDrag(MouseEvent const& e)
 
 double DraggableNumber::limitValue(double valueToLimit) const
 {
-    if (min == 0.0 && max == 0.0)
-        return valueToLimit;
-
     if (isMinLimited)
         valueToLimit = std::max(valueToLimit, min);
     if (isMaxLimited)
@@ -651,12 +649,8 @@ void DraggableNumber::mouseUp(MouseEvent const& e)
     // Show cursor again
     setMouseCursor(MouseCursor::NormalCursor);
 
-    // Reset mouse position to where it was first clicked and disable unbounded movement
+    // Disable unbounded movement, JUCE puts the mouse back on the component
     auto mouseSource = Desktop::getInstance().getMainMouseSource();
-
-#ifndef ENABLE_TESTING
-    mouseSource.setScreenPosition(e.getMouseDownScreenPosition().toFloat());
-#endif
     mouseSource.enableUnboundedMouseMovement(false);
     dragEnd();
 
@@ -774,7 +768,7 @@ void DraggableListNumber::mouseDrag(MouseEvent const& e)
     mouseSource.enableUnboundedMouseMovement(true, false);
 
     double const deltaY = (e.y - e.mouseDownPosition.y) * 0.7;
-    double const increment = e.mods.isShiftDown() ? 0.01 * std::floor(-deltaY) : std::floor(-deltaY);
+    double const increment = e.mods.isShiftDown() ? 0.01 * std::trunc(-deltaY) : std::trunc(-deltaY);
 
     double newValue = dragValue + increment;
 
@@ -817,10 +811,12 @@ void DraggableListNumber::mouseUp(MouseEvent const& e)
     dragEnd();
 }
 
+
+
 void DraggableListNumber::paint(Graphics& g)
 {
     if (hoveredDecimal >= 0) {
-        g.setColour(outlineColour.withAlpha(isMouseButtonDown() ? 0.5f : 0.3f));
+        g.setColour(getDigitHighlightColour(textColour, isMouseButtonDown()));
         g.fillRoundedRectangle(hoveredDecimalPosition, 2.5f);
     }
 
@@ -833,37 +829,27 @@ void DraggableListNumber::paint(Graphics& g)
     }
 }
 
-void DraggableListNumber::render(NVGcontext* nvg)
+void DraggableListNumber::render(NVGcontext* nvg, NVGGraphicsContext* llgc)
 {
     NVGScopedState scopedState(nvg);
-    nvgIntersectScissor(nvg, 0.5f, 0.5f, getWidth() - 1, getHeight() - 1);
+    nanovg::nvgIntersectScissor(nvg, 0.5f, 0.5f, getWidth() - 1, getHeight() - 1);
 
     if (editor) {
-        if (!nvgCtx || nvgCtx->getContext() != nvg)
-            nvgCtx = std::make_unique<NVGGraphicsContext>(nvg);
-        nvgCtx->setPhysicalPixelScaleFactor(2.0f);
-        {
-            Graphics g(*nvgCtx);
-            paintEntireComponent(g, true);
-        }
+        llgc->renderComponent(*this);
         return;
     }
 
     if (hoveredDecimal >= 0) {
-        auto const highlightColour = outlineColour.withAlpha(isMouseButtonDown() ? 0.5f : 0.3f);
-        nvgFillColor(nvg, NVGComponent::convertColour(highlightColour));
-        nvgFillRoundedRect(nvg, hoveredDecimalPosition.getX(), hoveredDecimalPosition.getY() - 1, hoveredDecimalPosition.getWidth(), hoveredDecimalPosition.getHeight(), 2.5f);
+        nanovg::nvgFillColor(nvg, nvgColour(getDigitHighlightColour(textColour, isMouseButtonDown())));
+        nanovg::nvgFillRoundedRect(nvg, hoveredDecimalPosition.getX(), hoveredDecimalPosition.getY() - 1, hoveredDecimalPosition.getWidth(), hoveredDecimalPosition.getHeight(), 2.5f);
     }
 
-    nvgFontFace(nvg, "Inter-Tabular");
-    nvgFontSize(nvg, font.getHeight() * 0.862f);
-    nvgTextLetterSpacing(nvg, 0.15f);
-    nvgTextAlign(nvg, NVG_ALIGN_MIDDLE | NVG_ALIGN_LEFT);
-    nvgFillColor(nvg, NVGComponent::convertColour(textColour));
-
-    auto const listText = currentValue;
     auto const textArea = border.subtractedFrom(getBounds());
-    nvgText(nvg, textArea.getX(), textArea.getCentreY() + 1.5f, listText.toRawUTF8(), nullptr);
+
+    NVGGraphicsContext::ScopedAnchoredDraw anchor(*llgc, getLocalBounds().toFloat());
+    llgc->setFill(textColour);
+    llgc->setFont(font);
+    llgc->drawText(currentValue, textArea.toFloat());
 }
 
 void DraggableListNumber::textEditorReturnKeyPressed(TextEditor& editor)

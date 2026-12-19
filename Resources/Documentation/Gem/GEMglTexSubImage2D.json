@@ -1,0 +1,112 @@
+{
+  "title": [
+    "GEMglTexSubImage2D"
+  ],
+  "description": "specify a two-dimensional texture subimage",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "level-of-detail number"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "texel offset in the x direction within the texture array"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "texel offset in the y direction within the texture array"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "width of the texture subimage"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "height of the texture subimage"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "level-of-detail number",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "texel offset in the x direction within the texture array",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "texel offset in the y direction within the texture array",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "width of the texture subimage",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "height of the texture subimage",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "target <float>",
+      "description": "target texture"
+    }
+  ],
+  "body": "[GEMglTexSubImage2D] calls glTexSubImage2D() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glTexSubImage2D in the OpenGL reference."
+}

@@ -1,0 +1,61 @@
+{
+  "title": [
+    "bondo"
+  ],
+  "description": "sync a group of messages",
+  "origin": "cyclone",
+  "categories": [
+    "Data Management"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "outputs last stored values"
+        },
+        {
+          "type": "anything",
+          "description": "message to sync, spread over the inlets unless 'n' is given"
+        }
+      ],
+      "repeat": true
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "anything",
+          "description": "messages from corresponding input"
+        }
+      ],
+      "repeat": true
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "sets the number of inlets/outlets",
+      "default": "2"
+    },
+    {
+      "type": "float",
+      "description": "sets the sync time",
+      "default": "0"
+    },
+    {
+      "type": "symbol",
+      "description": "'n' sets outlets to send messages with more than 1 element",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "set <anything>",
+      "description": "set any input message without output"
+    }
+  ],
+  "body": "[bondo] synchronizes and outputs messages when any inlet gets a message. It can wait a time interval for input messages or send them automatically."
+}

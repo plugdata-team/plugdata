@@ -11,7 +11,6 @@
 #include "SearchEditor.h"
 #include "PluginEditor.h"
 
-class SwatchComponent;
 class PropertiesPanelProperty : public PropertyComponent {
 
 protected:
@@ -20,12 +19,16 @@ protected:
     bool roundBottomCorner : 1 = false;
 
 public:
+    static constexpr int defaultHeight = 34;
+
     explicit PropertiesPanelProperty(String const& propertyName)
-        : PropertyComponent(propertyName, 32)
+        : PropertyComponent(propertyName, defaultHeight)
     {
     }
 
     virtual PropertiesPanelProperty* createCopy() { return nullptr; }
+
+    virtual bool isValid() const { return true; }
 
     void setHideLabel(bool const labelHidden)
     {
@@ -41,10 +44,36 @@ public:
         }
     }
 
+    // Border for an inline TextEditor so its text stays exactly where the label drew it.
+    // Labels and DraggableNumbers inset their text by 1, 5, 1, 5, and the TextEditor adds a 4px indent at the left and top
+    static BorderSize<int> getInlineEditorBorder()
+    {
+        return { 0, 1, 4, 1 };
+    }
+
+    // Value area, inset for controls that fill it (segmented toggles, colour swatches)
+    // Controls stop growing at 22px, so taller rows get more whitespace instead of bigger controls
+    Rectangle<float> getControlBounds() const
+    {
+        auto const area = getLocalBounds().toFloat().removeFromRight(getWidth() / (2.0f - hideLabel));
+        return area.withSizeKeepingCentre(area.getWidth() - 8.0f, std::min(area.getHeight() - 10.0f, 22.0f));
+    }
+
     virtual void setRoundedCorners(bool const roundTop, bool const roundBottom)
     {
         roundTopCorner = roundTop;
         roundBottomCorner = roundBottom;
+        repaint();
+    }
+
+    // JUCE still sends mouse events to disabled components, which would let them be edited
+    bool hitTest(int const x, int const y) override
+    {
+        return isEnabled() && PropertyComponent::hitTest(x, y);
+    }
+
+    void enablementChanged() override
+    {
         repaint();
     }
 
@@ -62,7 +91,7 @@ public:
 
 private:
     class SectionComponent final : public Component {
-        public:
+    public:
         SectionComponent(PropertiesPanel& propertiesPanel, String const& sectionTitle,
             PropertiesArray const& newProperties, int extraPadding);
 
@@ -86,7 +115,6 @@ private:
         OwnedArray<PropertiesPanelProperty> propertyComponents;
         StringArray extraHeaderNames;
         int padding;
-        std::unique_ptr<melatonin::DropShadow> dropShadow;
         JUCE_DECLARE_NON_COPYABLE(SectionComponent)
     };
 
@@ -109,26 +137,60 @@ private:
 
 public:
     class ComboComponent : public PropertiesPanelProperty {
-        public:
-        ComboComponent(String const& propertyName, Value const& value, StringArray const& options);
+    public:
+        struct OptionSection {
+            OptionSection(String sectionTitle, StringArray sectionItems)
+                : title(std::move(sectionTitle))
+                , items(std::move(sectionItems))
+            {
+            }
 
+            String title;
+            StringArray items;
+        };
+
+        class Sections {
+        public:
+            Sections() = default;
+
+            Sections(std::initializer_list<OptionSection> sectionList)
+            {
+                for (auto const& section : sectionList)
+                    sections.add(section);
+            }
+
+            explicit Sections(Array<OptionSection> const& sectionList)
+                : sections(sectionList)
+            {
+            }
+
+            Array<OptionSection> sections;
+        };
+
+        ComboComponent(String const& propertyName, Value const& value, StringArray const& options);
         ComboComponent(String const& propertyName, StringArray const& options);
+        ComboComponent(String const& propertyName, Value const& value, Sections const& sections,
+            StringArray const& flatItems = {});
 
         void resized() override;
 
         PropertiesPanelProperty* createCopy() override;
 
         StringArray items;
+        Array<OptionSection> sections;
+        StringArray flatItems;
         ComboBox comboBox;
     };
 
-    class FontComponent final : public PropertiesPanelProperty {
-        public:
+    class FontComponent final : public PropertiesPanelProperty
+        , private Value::Listener {
+    public:
         Value fontValue;
         StringArray options = Font::findAllTypefaceNames();
         bool isFontMissing = false;
 
         FontComponent(String const& propertyName, Value const& value, File const& extraFontsDir = File());
+        ~FontComponent() override;
 
         PropertiesPanelProperty* createCopy() override;
 
@@ -139,12 +201,14 @@ public:
         void resized() override;
 
     private:
+        void valueChanged(Value& value) override;
+
         ComboBox comboBox;
     };
 
     class BoolComponent : public PropertiesPanelProperty
         , public Value::Listener {
-        public:
+    public:
         BoolComponent(String const& propertyName, Value const& value, StringArray options);
 
         // Also allow creating it without passing in a Value, makes it easier to derive from this class for custom bool components
@@ -168,6 +232,7 @@ public:
 
         void mouseEnter(MouseEvent const& e) override;
         void mouseExit(MouseEvent const& e) override;
+        void mouseMove(MouseEvent const& e) override;
         void mouseUp(MouseEvent const& e) override;
 
         void valueChanged(Value& v) override;
@@ -175,18 +240,22 @@ public:
     protected:
         StringArray textOptions;
         Value toggleStateValue;
+        bool isOnOffPair = false; // "No"/"Yes" or "Off"/"On": the "on" segment takes the selection colour
     };
 
-    class InspectorColourComponent final : public PropertiesPanelProperty
+    // Square swatch that opens the colour picker, next to an editable hex code
+    class ColourComponent final : public PropertiesPanelProperty
         , public Value::Listener {
     public:
-        InspectorColourComponent(String const& propertyName, Value const& value);
+        ColourComponent(String const& propertyName, Value const& value, bool allowAlpha = false, bool fillBackground = true);
 
-        ~InspectorColourComponent() override;
+        ~ColourComponent() override;
 
         PropertiesPanelProperty* createCopy() override;
 
         void updateHexValue();
+
+        void setFillBackground(bool fillBackground);
 
         void resized() override;
 
@@ -195,38 +264,18 @@ public:
         void valueChanged(Value& v) override;
 
         void mouseDown(MouseEvent const& e) override;
-        void mouseEnter(MouseEvent const& e) override;
+        void mouseMove(MouseEvent const& e) override;
         void mouseExit(MouseEvent const& e) override;
 
     private:
+        Rectangle<float> getSwatchBounds() const;
+
         Value currentColour;
         Value colour;
         Label hexValueEditor;
-        bool isMouseOver = false;
-    };
-
-    class ColourComponent final : public PropertiesPanelProperty
-        , public Value::Listener {
-    public:
-        ColourComponent(String const& propertyName, Value& value);
-
-        ~ColourComponent() override;
-
-        void lookAndFeelChanged() override;
-
-        PropertiesPanelProperty* createCopy() override;
-
-        void updateHexValue();
-
-        void resized() override;
-
-        void valueChanged(Value& v) override;
-
-    private:
-        std::unique_ptr<SwatchComponent> swatchComponent;
-        Value currentColour;
-        Value colour;
-        TextEditor hexValueEditor;
+        bool isMouseOverSwatch:1 = false;
+        bool allowAlpha:1;
+        bool fillBackground:1;
     };
 
     class RangeComponent final : public PropertiesPanelProperty
@@ -236,6 +285,7 @@ public:
         DraggableNumber minLabel, maxLabel;
 
         float min, max;
+
     public:
         RangeComponent(String const& propertyName, Value const& value, bool integerMode);
 
@@ -254,31 +304,27 @@ public:
         void valueChanged(Value& v) override;
     };
 
-    class FilePathComponent final : public PropertiesPanelProperty {
-        Label label;
-        SmallIconButton browseButton = SmallIconButton(Icons::File);
-        Value property;
-    public:
-        FilePathComponent(String const& propertyName, Value const& value);
-
-        PropertiesPanelProperty* createCopy() override;
-
-        void paint(Graphics& g) override;
-
-        void resized() override;
-    };
-
-    class DirectoryPathComponent final : public PropertiesPanelProperty
+    class PathComponent final : public PropertiesPanelProperty
         , public Value::Listener {
-        String label;
+    public:
+        enum Mode { OpenMode, SaveMode };
+
+    private:
         SmallIconButton browseButton = SmallIconButton(Icons::Folder);
         Value property;
+        Mode mode;
+        String fileExtension;
+        String lastFileId;
+
     public:
-        DirectoryPathComponent(String const& propertyName, Value const& value);
+        // In OpenMode, an extension selects files of that type, no extension selects a directory
+        PathComponent(String const& propertyName, Value const& value, Mode browseMode, String const& extension = { }, String const& lastFileIdentifier = { });
+
+        void setPath(String const& path) { property = path; }
 
         void valueChanged(Value& v) override;
 
-        void setPath(String path);
+        void browse();
 
         PropertiesPanelProperty* createCopy() override;
 
@@ -317,7 +363,7 @@ public:
     public:
         std::unique_ptr<Component> label;
 
-            EditableComponent(String const& propertyName, Value const& value, bool clip = false, double minimum = 0.0, double maximum = 1<<30, std::function<void(bool)> onInteractionFn = nullptr)
+        EditableComponent(String const& propertyName, Value const& value, bool clip = false, double minimum = 0.0, double maximum = 1 << 30, std::function<void(bool)> onInteractionFn = nullptr)
             : PropertiesPanelProperty(propertyName)
             , property(value)
             , min(minimum)
@@ -329,19 +375,21 @@ public:
                 label = std::unique_ptr<DraggableNumber>(draggableNumber);
 
                 // By setting the text before attaching the value, we can prevent an unnesssary/harmful call to ValueChanged
-                draggableNumber->setText(property.toString(), dontSendNotification);
+                if constexpr (std::is_floating_point_v<T>)
+                    draggableNumber->setText(formatFloat(getValue<T>(property)), dontSendNotification);
+                else
+                    draggableNumber->setText(property.toString(), dontSendNotification);
                 draggableNumber->setFont(draggableNumber->getFont().withHeight(14.5f));
                 draggableNumber->setEditableOnClick(true);
 
-                if(clip)
-                {
+                if (clip) {
                     draggableNumber->setMinimum(minimum);
                     draggableNumber->setMaximum(maximum);
                 }
 
                 if (onInteractionFn)
                     draggableNumber->onInteraction = onInteractionFn;
-                
+
                 draggableNumber->setPrecision(3);
 
                 draggableNumber->onValueChange = [this](double const newValue) {
@@ -363,7 +411,7 @@ public:
                 property.addListener(this);
                 draggableNumber->onEditorShow = [draggableNumber] {
                     auto* editor = draggableNumber->getCurrentTextEditor();
-                    editor->setBorder(BorderSize<int>(2, 1, 4, 1));
+                    editor->setBorder(getInlineEditorBorder());
                     editor->setJustification(Justification::centredLeft);
                 };
             } else {
@@ -371,38 +419,58 @@ public:
                 label = std::unique_ptr<Label>(labelComp);
                 labelComp->setEditable(true, false);
                 labelComp->getTextValue().referTo(property);
-                labelComp->setFont(Font(14.5f));
+                labelComp->setFont(Font(FontOptions(14.5f)));
 
                 labelComp->onEditorShow = [this, labelComp] {
                     auto* editor = labelComp->getCurrentTextEditor();
-                    editor->setBorder(BorderSize<int>(2, 1, 4, 1));
+                    editor->setBorder(getInlineEditorBorder());
                     editor->setJustification(Justification::centredLeft);
 
                     if (allowedCharacters.isNotEmpty()) {
                         editor->setInputRestrictions(0, allowedCharacters);
                     }
                 };
+
+                property.addListener(this);
             }
 
             addAndMakeVisible(label.get());
 
             label->addMouseListener(this, true);
         }
-            
+
+        // A float stored in a var becomes a double, which prints as e.g. 0.6000000238.
+        // Use the shortest text that reads back as the same float instead.
+        static String formatFloat(float const value)
+        {
+            std::ostringstream stream;
+            stream.imbue(std::locale::classic());
+
+            for (int digits = 6; digits <= std::numeric_limits<float>::max_digits10; digits++) {
+                stream.str({});
+                stream.precision(digits);
+                stream << value;
+                if (String(stream.str()).getFloatValue() == value)
+                    break;
+            }
+
+            return stream.str();
+        }
+
         T clampValue(T value)
         {
             if constexpr (std::is_arithmetic_v<T>) {
-                if(!limit)
+                if (!limit)
                     return value;
-                
-                if(min == max)
+
+                if (min == max)
                     return value;
-                else if(min > max)
+                else if (min > max)
                     return std::clamp<T>(value, max, min);
                 else
                     return std::clamp<T>(value, min, max);
             }
-            
+
             return value;
         }
 
@@ -415,6 +483,23 @@ public:
                     draggableNumber->setValue(value, dontSendNotification);
                 }
             }
+
+            if (validateInput)
+                repaint();
+        }
+
+        bool isValid() const override
+        {
+            return !validateInput || validateInput(getValue<T>(property));
+        }
+
+        void paintOverChildren(Graphics& g) override
+        {
+            if (isValid())
+                return;
+
+            g.setColour(Colours::red);
+            g.drawRoundedRectangle(label->getBounds().toFloat().reduced(3.0f, 6.0f), Corners::defaultCornerRadius, 2.5f);
         }
 
         PropertiesPanelProperty* createCopy() override
@@ -426,6 +511,9 @@ public:
         {
             allowedCharacters = newAllowedCharacters;
         }
+
+        // Invalid input is kept, but outlined in red and reported by isValid()
+        std::function<bool(T const&)> validateInput;
 
         void resized() override
         {
@@ -444,6 +532,7 @@ public:
         OwnedArray<T> properties;
         SmallArray<Value*> propertyValues;
         StringArray propertyOptions;
+
     public:
         MultiPropertyComponent(String const& propertyName, SmallArray<Value*> values)
             : PropertiesPanelProperty(propertyName)
@@ -455,7 +544,7 @@ public:
                 addAndMakeVisible(property);
             }
 
-            setLookAndFeel(&LookAndFeel::getDefaultLookAndFeel());
+            setLookAndFeel(nullptr);
         }
 
         MultiPropertyComponent(String const& propertyName, SmallArray<Value*> values, StringArray options)
@@ -479,10 +568,18 @@ public:
             }
         }
 
+        void applyToAll(std::function<void(T*)> applyFn)
+        {
+            for(auto* property : properties)
+            {
+                applyFn(property);
+            }
+        }
+
         void lookAndFeelChanged() override
         {
             for (auto& property : properties) {
-                property->setColour(ComboBox::textColourId, findColour(PlugDataColour::panelTextColourId));
+                property->setColour(ComboBox::textColourId, getThemeColours(*this).panelTextColour);
             }
         }
 
@@ -508,7 +605,7 @@ public:
 
             for (int i = 0; i < propertyValues.size(); i++) {
                 auto propertyBounds = b.removeFromLeft(itemWidth);
-                g.setColour(findColour(PlugDataColour::toolbarOutlineColourId).withAlpha(0.5f));
+                g.setColour(getThemeColours(*this).toolbarOutlineColour.withAlpha(0.5f));
                 g.drawVerticalLine(propertyBounds.getX(), 0, getHeight());
             }
         }
@@ -527,6 +624,9 @@ public:
 
     // Returns true if the panel contains no properties
     bool isEmpty() const;
+
+    // False if any visible property holds a value its validator rejects
+    bool isValid() const;
 
     void setContentWidth(int newContentWidth);
 

@@ -49,27 +49,23 @@
 class PlugDataApp final : public JUCEApplication {
 
 #if JUCE_IOS
-    static inline bool hasOpenFunction = OSUtils::addOpenURLMethodToDelegate();
+    static void openURL(URL const& url)
+    {
+        if (auto const* app = dynamic_cast<PlugDataApp*>(JUCEApplication::getInstance()))
+            app->fileOpened(url);
+    }
+
+    static inline bool hasOpenFunction = OSUtils::addOpenURLMethodToDelegate(openURL);
 #endif
-    Image logo = ImageFileFormat::loadFrom(BinaryData::plugdata_logo_png, BinaryData::plugdata_logo_pngSize);
+
+#if JUCE_LINUX || JUCE_BSD
+    Image logo = BinaryData::loadImage(BinaryData::plugdata_logo_png);
+#endif
 
 public:
     PlugDataApp()
     {
         PluginHostType::jucePlugInClientCurrentWrapperType = AudioProcessor::wrapperType_Standalone;
-
-        PropertiesFile::Options options;
-
-        options.applicationName = "plugdata";
-        options.filenameSuffix = ".settings";
-        options.osxLibrarySubFolder = "Application Support";
-#if JUCE_LINUX || JUCE_BSD
-        options.folderName = "~/.config";
-#else
-        options.folderName = "";
-#endif
-
-        appProperties.setStorageParameters(options);
     }
 
     String const getApplicationName() override
@@ -82,80 +78,93 @@ public:
     }
     bool moreThanOneInstanceAllowed() override
     {
+#if JUCE_WINDOWS
+        // Explorer starts the executable for each file. Let the running editor handle the open.
+        return false;
+#else
         return true;
+#endif
     }
 
-    void fileOpened(String const& commandLine) const
+    PlugDataWindow* getFrontWindow() const
     {
-        auto const tokens = StringArray::fromTokens(commandLine, true);
-        auto const file = File(tokens[0].unquoted());
-        if (file.existsAsFile()) {
-            if (file.hasFileExtension("pd")) {
-                auto const* pd = dynamic_cast<PluginProcessor*>(pluginHolder->processor.get());
-                auto const* editor = dynamic_cast<PluginEditor*>(mainWindow->mainComponent->getEditor());
-                if (pd && editor && file.existsAsFile()) {
-                    auto* editor = dynamic_cast<PluginEditor*>(mainWindow->mainComponent->getEditor());
-                    editor->getTabComponent().openPatch(URL(file));
-                }
-            } else if (file.hasFileExtension("plugdata")) {
-                auto* editor = dynamic_cast<PluginEditor*>(mainWindow->mainComponent->getEditor());
+        auto& desktop = Desktop::getInstance();
+        for (int i = desktop.getNumComponents(); --i >= 0;) {
+            if (auto* window = dynamic_cast<PlugDataWindow*>(desktop.getComponent(i)))
+                return window;
+        }
+        return nullptr;
+    }
+
+    void fileOpened(URL const& url) const
+    {
+        auto const file = url.getLocalFile();
+        auto* window = getFrontWindow();
+        if (!window || !file.existsAsFile())
+            return;
+
+        if (auto* editor = dynamic_cast<PluginEditor*>(window->mainComponent->getEditor())) {
+            if (file.hasFileExtension("pd"))
+                editor->getTabComponent().openPatch(url);
+            else if (file.hasFileExtension("plugdata"))
                 editor->installPackage(file);
-            }
         }
     }
-    // For opening files with plugdata standalone and parsing commandline arguments
+
+    void openFiles(StringArray const& args) const
+    {
+        auto const directory = File::getCurrentWorkingDirectory();
+        for (auto const& arg : args)
+            fileOpened(URL(directory.getChildFile(arg.unquoted())));
+    }
+
     void anotherInstanceStarted(String const& commandLine) override
     {
-        fileOpened(commandLine);
+        if (auto* window = getFrontWindow()) {
+            window->setMinimised(false);
+            window->toFront(true);
+        }
+        openFiles(StringArray::fromTokens(commandLine, true));
     }
 
     void initialise(String const& arguments) override
     {
         LookAndFeel::getDefaultLookAndFeel().setColour(ResizableWindow::backgroundColourId, Colours::transparentBlack);
 
-        pluginHolder = std::make_unique<StandalonePluginHolder>(appProperties.getUserSettings(), false, "");
+        auto* settings = SettingsFile::getInstance()->initialise();
 
-        mainWindow = new PlugDataWindow(pluginHolder->processor->createEditorIfNeeded());
+        auto const displayArea = Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.getSmallestIntegerContainer();
+        auto windowSize = settings->getProperty<VarArray>("window_size");
+        auto bounds = displayArea.withSizeKeepingCentre(static_cast<int>(windowSize[0]), static_cast<int>(windowSize[1])).getIntersection(displayArea);
+
+        pluginHolder = std::make_unique<StandalonePluginHolder>();
+
+        auto* pd = dynamic_cast<PluginProcessor*>(pluginHolder->processor.get());
+        pd->lastUIWidth = bounds.getWidth();
+        pd->lastUIHeight = bounds.getHeight();
+
+        auto* mainWindow = new PlugDataWindow(pluginHolder->processor->createEditorAndMakeActive());
+        mainWindow->setBoundsConstrained(bounds);
 
         mainWindow->setVisible(true);
         parseSystemArguments(arguments);
 
+        // Timers started inside initialise() fire early, so start the delay once the message loop runs
+        MessageManager::callAsync([this, pd] {
+            if (pluginHolder)
+                pluginHolder->scheduleAudioStartup(pd->patches.empty());
+        });
+
 #if JUCE_LINUX || JUCE_BSD
         mainWindow->getPeer()->setIcon(logo);
 #endif
-
-        auto getWindowScreenBounds = [this]() -> juce::Rectangle<int> {
-            auto const width = mainWindow->getWidth();
-            auto const height = mainWindow->getHeight();
-
-            auto const& displays = Desktop::getInstance().getDisplays();
-
-            if (auto const* props = pluginHolder->settings.get()) {
-                constexpr int defaultValue = -100;
-
-                auto const x = props->getIntValue("windowX", defaultValue);
-                auto const y = props->getIntValue("windowY", defaultValue);
-
-                if (x != defaultValue && y != defaultValue) {
-                    auto const screenLimits = displays.getDisplayForRect({ x, y, width, height })->userArea;
-
-                    return { jlimit(screenLimits.getX(), jmax(screenLimits.getX(), screenLimits.getRight() - width), x), jlimit(screenLimits.getY(), jmax(screenLimits.getY(), screenLimits.getBottom() - height), y), width, height };
-                }
-            }
-
-            auto const displayArea = displays.getPrimaryDisplay()->userArea;
-
-            return { displayArea.getCentreX() - width / 2, displayArea.getCentreY() - height / 2, width, height };
-        };
-        mainWindow->setBoundsConstrained(getWindowScreenBounds());
     }
 
     void shutdown() override
     {
-        mainWindow = nullptr;
-        pluginHolder->stopPlaying();
+        if (pluginHolder)
+            pluginHolder->stopPlaying();
         pluginHolder = nullptr;
-        appProperties.saveIfNeeded();
     }
 
     int parseSystemArguments(String const& arguments) const
@@ -180,20 +189,13 @@ public:
             auto toOpen = File(String(nl->nl_string).unquoted());
             if (toOpen.existsAsFile() && toOpen.hasFileExtension("pd")) {
 
-                auto* editor = dynamic_cast<PluginEditor*>(mainWindow->mainComponent->getEditor());
-                editor->getTabComponent().openPatch(URL(toOpen));
+                fileOpened(URL(toOpen));
                 openedPatches.add(toOpen.getFullPathName());
             }
         }
 
 #if JUCE_LINUX || JUCE_WINDOWS
-        for (auto arg : args) {
-            arg = arg.trim().unquoted().trim();
-
-            if (OSUtils::isFileFast(arg)) {
-                fileOpened(arg.quoted());
-            }
-        }
+        openFiles(args);
 #endif
 
         /* send messages specified with "-send" args */
@@ -219,48 +221,15 @@ public:
                     if (auto const app = JUCEApplicationBase::getInstance())
                         app->systemRequestedQuit();
                 });
-        } else if (mainWindow) {
-            mainWindow->closeButtonPressed();
+        } else if (auto* window = getFrontWindow()) {
+            window->closeButtonPressed();
         } else {
             quit();
         }
     }
 
     std::unique_ptr<StandalonePluginHolder> pluginHolder;
-
-protected:
-    ApplicationProperties appProperties;
-    PlugDataWindow* mainWindow = nullptr;
 };
-
-void PlugDataWindow::closeAllPatches()
-{
-    // Show an ask to save dialog for each patch that is dirty
-    // Because save dialog uses an asynchronous callback, we can't loop over them (so have to chain them)
-    if (auto* editor = dynamic_cast<PluginEditor*>(mainComponent->getEditor())) {
-        auto* processor = ProjectInfo::getStandalonePluginHolder()->processor.get();
-        auto const* mainEditor = dynamic_cast<PluginEditor*>(processor->getActiveEditor());
-        auto& openedEditors = editor->pd->openedEditors;
-
-        if (editor == mainEditor) {
-            processor->editorBeingDeleted(editor);
-        }
-
-        if (openedEditors.size() == 1) {
-            editor->getTabComponent().closeAllTabs(true, nullptr, [this, editor, &openedEditors] {
-                editor->nvgSurface.detachContext();
-                removeFromDesktop();
-                openedEditors.removeObject(editor);
-            });
-        } else {
-            editor->getTabComponent().closeAllTabs(false, nullptr, [this, editor, &openedEditors] {
-                editor->nvgSurface.detachContext();
-                removeFromDesktop();
-                openedEditors.removeObject(editor);
-            });
-        }
-    }
-}
 
 StandalonePluginHolder* StandalonePluginHolder::getInstance()
 {
@@ -271,14 +240,14 @@ StandalonePluginHolder* StandalonePluginHolder::getInstance()
     return nullptr;
 }
 
-void StandalonePluginHolder::setupAudioDevices(bool const enableAudioInput, String const& preferredDefaultDeviceName, AudioDeviceManager::AudioDeviceSetup const* preferredSetupOptions)
+void StandalonePluginHolder::setupAudioDevices()
 {
 #if JUCE_IOS
     deviceManager.addAudioCallback(&maxSizeEnforcer);
 #else
     deviceManager.addAudioCallback(this);
 #endif
-    reloadAudioDeviceState(enableAudioInput, preferredDefaultDeviceName, preferredSetupOptions);
+    reloadAudioDeviceState();
 }
 
 void StandalonePluginHolder::shutDownAudioDevices()

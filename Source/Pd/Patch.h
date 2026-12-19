@@ -10,7 +10,7 @@
 
 namespace pd {
 
-using Connections = HeapArray<std::tuple<t_outconnect*, int, t_object*, int, t_object*>>;
+using Connections = HeapArray<std::tuple<WeakReference, int, t_object*, int, t_object*>>;
 class Instance;
 
 // The Pd patch.
@@ -29,7 +29,7 @@ public:
     // The compare equal operator.
     bool operator==(Patch const& other) const
     {
-        return getRawPointer() == other.getRawPointer();
+        return getUncheckedPointer() == other.getUncheckedPointer() && ptr.isDeleted() == other.ptr.isDeleted();
     }
 
     // Gets the bounds of the patch.
@@ -71,8 +71,6 @@ public:
         Move
     };
 
-    void setCurrent();
-
     bool isDirty() const;
     bool canUndo() const;
     bool canRedo() const;
@@ -91,9 +89,9 @@ public:
     bool hasConnection(t_object* src, int nout, t_object* sink, int nin) const;
     bool canConnect(t_object* src, int nout, t_object* sink, int nin) const;
     void createConnection(t_object* src, int nout, t_object* sink, int nin);
-    t_outconnect* createAndReturnConnection(t_object* src, int nout, t_object* sink, int nin);
+    WeakReference createAndReturnConnection(t_object* src, int nout, t_object* sink, int nin);
     void removeConnection(t_object* src, int nout, t_object* sink, int nin, t_symbol* connectionPath);
-    t_outconnect* setConnctionPath(t_object* src, int nout, t_object* sink, int nin, t_symbol* oldConnectionPath, t_symbol* newConnectionPath);
+    void setConnctionPath(t_outconnect* oc, t_object* src, int nout, t_object* sink, int nin, t_symbol* newConnectionPath);
 
     Connections getConnections() const;
 
@@ -130,11 +128,12 @@ public:
     bool closePatchOnDelete;
 
     bool openInPluginMode = false;
+    bool presentationMode = false;
     int pluginModeScale = 100;
     int splitViewIndex = 0;
     int windowIndex = 0;
 
-    Point<int> lastViewportPosition = { 1, 1 };
+    Point<float> lastViewportPosition = { 1, 1 };
     float lastViewportScale;
 
     SmallString lastUndoSequence;

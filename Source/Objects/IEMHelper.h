@@ -18,7 +18,7 @@ EXTERN char* pdgui_strnescape(char* dst, size_t dstlen, char const* src, size_t 
 class IEMHelper {
 
 public:
-    IEMHelper(pd::WeakReference iemgui, Object* parent, ObjectBase* base)
+    IEMHelper(pd::WeakReference const& iemgui, Object* parent, ObjectBase* base)
         : object(parent)
         , gui(base)
         , ptr(iemgui)
@@ -28,30 +28,16 @@ public:
     void update()
     {
         bool colourHasChanged = false;
-        if (auto const col = getForegroundColour().toString(); col != primaryColour) {
-            primaryColour = col;
+        if (auto const col = getForegroundColour(); col != getValue<Colour>(primaryColour)) {
+            primaryColour = colourToVar(col);
             colourHasChanged = true;
         }
-        if (auto const col = getBackgroundColour().toString(); col != secondaryColour) {
-            secondaryColour = col;
+        if (auto const col = getBackgroundColour(); col != getValue<Colour>(secondaryColour)) {
+            secondaryColour = colourToVar(col);
             colourHasChanged = true;
         }
         // we only need the callback that colourHasChanged will trigger for the object ATM.
-        labelColour = getLabelColour().toString();
-
-        gui->getLookAndFeel().setColour(Label::textWhenEditingColourId, object->cnv->editor->getLookAndFeel().findColour(Label::textWhenEditingColourId));
-        gui->getLookAndFeel().setColour(Label::textColourId, Colour::fromString(primaryColour.toString()));
-
-        gui->getLookAndFeel().setColour(TextButton::buttonOnColourId, Colour::fromString(primaryColour.toString()));
-        gui->getLookAndFeel().setColour(Slider::thumbColourId, Colour::fromString(primaryColour.toString()));
-
-        gui->getLookAndFeel().setColour(TextEditor::backgroundColourId, Colour::fromString(secondaryColour.toString()));
-        gui->getLookAndFeel().setColour(TextButton::buttonColourId, Colour::fromString(secondaryColour.toString()));
-
-        auto sliderBackground = Colour::fromString(secondaryColour.toString());
-        sliderBackground = sliderBackground.getBrightness() > 0.5f ? sliderBackground.darker(0.6f) : sliderBackground.brighter(0.6f);
-
-        gui->getLookAndFeel().setColour(Slider::backgroundColourId, sliderBackground);
+        labelColour = colourToVar(getLabelColour());
 
         if (auto iemgui = ptr.get<t_iemgui>()) {
             labelPosition = VarArray { var(iemgui->x_ldx), var(iemgui->x_ldy) };
@@ -94,50 +80,25 @@ public:
 
     bool receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms)
     {
-        auto setColour = [this](Value& targetValue, pd::Atom const& atom) {
-            if (atom.isSymbol()) {
-                auto const colour = "#FF" + atom.toString().fromFirstOccurrenceOf("#", false, false);
-                gui->setParameterExcludingListener(targetValue, colour);
-            } else {
-                int iemcolor = atom.getFloat();
-
-                if (iemcolor >= 0) {
-                    while (iemcolor >= IEM_GUI_MAX_COLOR)
-                        iemcolor -= IEM_GUI_MAX_COLOR;
-                    while (iemcolor < 0)
-                        iemcolor += IEM_GUI_MAX_COLOR;
-
-                    iemcolor = iemgui_color_hex[iemcolor];
-                } else
-                    iemcolor = (-1 - iemcolor) & 0xffffff;
-
-                auto const colour = convertFromIEMColour(iemcolor);
-                gui->setParameterExcludingListener(targetValue, colour.toString());
-            }
-        };
+        // Pd has handled the message by now, so show the state it ended up with
         switch (symbol) {
         case hash("send"): {
-            if (atoms.size() >= 1)
-                gui->setParameterExcludingListener(sendSymbol, atoms[0].toString());
+            gui->setParameterExcludingListener(sendSymbol, getSendSymbol());
             object->updateIolets();
             return true;
         }
         case hash("receive"): {
-            if (atoms.size() >= 1)
-                gui->setParameterExcludingListener(receiveSymbol, atoms[0].toString());
+            gui->setParameterExcludingListener(receiveSymbol, getReceiveSymbol());
             object->updateIolets();
             return true;
         }
         case hash("color"): {
-            if (atoms.size() > 0)
-                setColour(secondaryColour, atoms[0]);
-            if (atoms.size() > 1)
-                setColour(primaryColour, atoms[1]);
-            if (atoms.size() > 2)
-                setColour(labelColour, atoms[2]);
+            gui->setParameterExcludingListener(secondaryColour, colourToVar(getBackgroundColour()));
+            gui->setParameterExcludingListener(primaryColour, colourToVar(getForegroundColour()));
+            gui->setParameterExcludingListener(labelColour, colourToVar(getLabelColour()));
 
             if (auto* label = gui->getLabel()) {
-                label->setColour(Label::textColourId, getLabelColour());
+                label->setLabelColour(getLabelColour());
             }
 
             iemColourChangedCallback();
@@ -147,24 +108,19 @@ public:
             return true;
         }
         case hash("label"): {
-            if (atoms.size() >= 1) {
-                gui->setParameterExcludingListener(labelText, atoms[0].toString());
-                gui->updateLabel();
-            }
+            gui->setParameterExcludingListener(labelText, getExpandedLabelText());
+            gui->updateLabel();
             return true;
         }
         case hash("label_pos"): {
-            if (atoms.size() >= 2) {
-                gui->setParameterExcludingListener(labelPosition, VarArray { var(atoms[0].getFloat()), var(atoms[1].getFloat()) });
-                gui->updateLabel();
-            }
+            if (auto iemgui = ptr.get<t_iemgui>())
+                gui->setParameterExcludingListener(labelPosition, VarArray { var(iemgui->x_ldx), var(iemgui->x_ldy) });
+            gui->updateLabel();
             return true;
         }
         case hash("label_font"): {
-            if (atoms.size() >= 2) {
-                gui->setParameterExcludingListener(labelHeight, static_cast<int>(atoms[1].getFloat()));
-                gui->updateLabel();
-            }
+            gui->setParameterExcludingListener(labelHeight, getFontHeight());
+            gui->updateLabel();
             return true;
         }
         case hash("vis_size"): {
@@ -174,7 +130,7 @@ public:
             return true;
         }
         case hash("init"): {
-            if (atoms.size() >= 1)
+            if (atoms.size() >= 1 && atoms[0].isFloat())
                 gui->setParameterExcludingListener(initialise, static_cast<bool>(atoms[0].getFloat()));
             return true;
         }
@@ -194,24 +150,17 @@ public:
             setReceiveSymbol(receiveSymbol.toString());
             object->updateIolets();
         } else if (v.refersToSameSourceAs(primaryColour)) {
-            auto const colour = Colour::fromString(primaryColour.toString());
+            auto const colour = getValue<Colour>(primaryColour);
             setForegroundColour(colour);
             iemColourChangedCallback();
             gui->repaint();
         } else if (v.refersToSameSourceAs(secondaryColour)) {
-            auto const colour = Colour::fromString(secondaryColour.toString());
+            auto const colour = getValue<Colour>(secondaryColour);
             setBackgroundColour(colour);
-
-            gui->getLookAndFeel().setColour(TextEditor::backgroundColourId, colour);
-            gui->getLookAndFeel().setColour(TextButton::buttonColourId, colour);
-
-            gui->getLookAndFeel().setColour(Slider::backgroundColourId, colour);
-
             iemColourChangedCallback();
-
             gui->repaint();
         } else if (v.refersToSameSourceAs(labelColour)) {
-            setLabelColour(Colour::fromString(labelColour.toString()));
+            setLabelColour(getValue<Colour>(labelColour));
             gui->updateLabel();
         } else if (v.refersToSameSourceAs(labelPosition)) {
             setLabelPosition({ labelPosition.getValue().getArray()->getReference(0), labelPosition.getValue().getArray()->getReference(1) });
@@ -249,7 +198,7 @@ public:
             return { iemgui->x_obj.te_xpix, iemgui->x_obj.te_ypix, iemgui->x_w + 1, iemgui->x_h + 1 };
         }
 
-        return {};
+        return { };
     }
 
     void setPdBounds(Rectangle<int> const b)
@@ -280,11 +229,11 @@ public:
 
                 bounds.translate(0, bounds.getHeight() / -2.0f);
 
-                label->setFont(Font(bounds.getHeight()));
+                label->setFont(Font(FontOptions(bounds.getHeight())));
                 label->setBounds(bounds + offset);
                 label->setText(text, dontSendNotification);
                 label->setVisible(true);
-                label->setColour(Label::textColourId, getLabelColour());
+                label->setLabelColour(getLabelColour());
             }
         } else {
             labels.clear();
@@ -302,7 +251,7 @@ public:
                 int const fontWidth = sys_fontwidth(fontHeight);
                 int const posx = objectBounds.getX() + iemgui->x_ldx;
                 int const posy = objectBounds.getY() + iemgui->x_ldy;
-                int const textWidth = fontHeight > 55 ? Font(fontHeight).getStringWidth(labelText) : fontWidth * (labelText.length() + 1);
+                int const textWidth = fontHeight > 55 ? Fonts::getStringWidthInt(labelText, fontHeight) : fontWidth * (labelText.length() + 1);
                 return { posx, posy, textWidth, fontHeight + 2 };
             }
         }
@@ -507,6 +456,4 @@ public:
     Value initialise = SynchronousValue();
     Value sendSymbol = SynchronousValue();
     Value receiveSymbol = SynchronousValue();
-
-    ObjectParameters objectParameters;
 };

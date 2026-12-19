@@ -1,0 +1,61 @@
+{
+  "title": [
+    "part_gravity"
+  ],
+  "description": "sets the gravity-vector of the particle-system",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": "particle system (from [part_head])"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "gravity vector: x, y and z"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "x of the gravity vector",
+      "default": ""
+    },
+    {
+      "type": "float",
+      "description": "y of the gravity vector",
+      "default": ""
+    },
+    {
+      "type": "float",
+      "description": "z of the gravity vector",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": ""
+}

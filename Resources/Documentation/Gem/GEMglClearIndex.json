@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglClearIndex"
+  ],
+  "description": "specify the clear value for the color index buffers",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "index used when the color index buffers are cleared"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "index used when the color index buffers are cleared",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglClearIndex] calls glClearIndex() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glClearIndex in the OpenGL reference."
+}

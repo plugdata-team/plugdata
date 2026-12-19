@@ -1,0 +1,78 @@
+{
+  "title": [
+    "gemmouse"
+  ],
+  "description": "output mouse events in the GEM window",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "x position"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "y position"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "left button state"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "middle button state"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "right button state"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "symbol",
+      "description": "optional: name of the context (window) to listen to",
+      "default": ""
+    },
+    {
+      "type": "float",
+      "description": "x-normalization: the x position is scaled to 0 to this value",
+      "default": ""
+    },
+    {
+      "type": "float",
+      "description": "y-normalization: the y position is scaled to 0 to this value",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": ""
+}

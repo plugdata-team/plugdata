@@ -1,0 +1,79 @@
+{
+  "title": [
+    "GEMglLighti"
+  ],
+  "description": "set light source parameters",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "light to set: GL_LIGHT0, GL_LIGHT1, ..."
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "light parameter to set, e.g. GL_SPOT_CUTOFF"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "value to set the light parameter to"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "light to set: GL_LIGHT0, GL_LIGHT1, ...",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "light parameter to set, e.g. GL_SPOT_CUTOFF",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "value to set the light parameter to",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglLighti] calls glLighti() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. GL constants are numbers here: [GLdefine] turns a name like GL_LINES into its value. See glLight in the OpenGL reference."
+}

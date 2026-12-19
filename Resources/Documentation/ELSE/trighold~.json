@@ -1,0 +1,41 @@
+{
+  "title": [
+    "trighold~"
+  ],
+  "description": "hold a trigger value",
+  "origin": "ELSE",
+  "categories": [
+    "Triggers and Clocks"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "trigger signal to be held"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "held trigger"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [
+    {
+      "type": "clear",
+      "description": "clear and set output to zero"
+    }
+  ],
+  "body": "[trighold~] holds a trigger value. A trigger happens when a transition from 0 to nonzero occurs."
+}

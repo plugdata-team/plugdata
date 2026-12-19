@@ -1,0 +1,51 @@
+{
+  "title": [
+    "GEMglIndexMask"
+  ],
+  "description": "control the writing of individual bits in the color index buffers",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "bit mask of the color index bits that may be written"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "bit mask of the color index bits that may be written",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglIndexMask] calls glIndexMask() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glIndexMask in the OpenGL reference."
+}

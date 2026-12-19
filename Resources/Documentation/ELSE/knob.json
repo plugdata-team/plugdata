@@ -1,0 +1,326 @@
+{
+  "title": [
+    "knob"
+  ],
+  "description": "knob GUI",
+  "origin": "ELSE",
+  "categories": [
+    "UI"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "sets and outputs value"
+        },
+        {
+          "type": "bang",
+          "description": "outputs value"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "knob's value"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "-size <float>",
+      "description": "sets size in pixels (default 50)"
+    },
+    {
+      "name": "-range <float, float>",
+      "description": "sets lower and upper values (default 0 127)"
+    },
+    {
+      "name": "-exp <float>",
+      "description": "sets an exponential curve (default 0, linear)"
+    },
+    {
+      "name": "-log",
+      "description": "sets to logarithmic mode"
+    },
+    {
+      "name": "-load <float>",
+      "description": "sets the value output at load time (default 0)"
+    },
+    {
+      "name": "-default <float>",
+      "description": "sets the value that 'reset' restores (default 0)"
+    },
+    {
+      "name": "-arcstart <float>",
+      "description": "sets the value the arc starts from (default 0)"
+    },
+    {
+      "name": "-angle <float>",
+      "description": "sets angular range in degrees (default 320)"
+    },
+    {
+      "name": "-offset <float>",
+      "description": "sets angular offset in degrees (default 0)"
+    },
+    {
+      "name": "-steps <float>",
+      "description": "sets number of steps (default 0, continuous)"
+    },
+    {
+      "name": "-discrete",
+      "description": "sets to discrete mode"
+    },
+    {
+      "name": "-circular <float>",
+      "description": "sets circular dragging mode, 0 to 2 (default 0)"
+    },
+    {
+      "name": "-jump",
+      "description": "sets to jump on click mode"
+    },
+    {
+      "name": "-readonly",
+      "description": "sets to read-only mode"
+    },
+    {
+      "name": "-nosquare",
+      "description": "doesn't draw the square"
+    },
+    {
+      "name": "-number <float>",
+      "description": "sets number display mode, 0 to 4 (default 0, none)"
+    },
+    {
+      "name": "-numbersize <float>",
+      "description": "sets size of the displayed number, minimum 8 (default 12)"
+    },
+    {
+      "name": "-numberpos <float, float>",
+      "description": "sets position of the displayed number (default 0 -15)"
+    },
+    {
+      "name": "-bgcolor <symbol>",
+      "description": "sets background color in hexadecimal (default #dfdfdf)"
+    },
+    {
+      "name": "-arccolor <symbol>",
+      "description": "sets arc color in hexadecimal (default #7c7c7c)"
+    },
+    {
+      "name": "-fgcolor <symbol>",
+      "description": "sets foreground color in hexadecimal (default #000000)"
+    },
+    {
+      "name": "-theme",
+      "description": "uses Pd's theme colors"
+    },
+    {
+      "name": "-transparent",
+      "description": "makes the background transparent"
+    },
+    {
+      "name": "-send <symbol>",
+      "description": "sets send symbol (default empty)"
+    },
+    {
+      "name": "-receive <symbol>",
+      "description": "sets receive symbol (default empty)"
+    },
+    {
+      "name": "-param <symbol>",
+      "description": "outputs '<symbol> <value>' messages instead of floats"
+    },
+    {
+      "name": "-var <symbol>",
+      "description": "assigns a [value] variable to the knob"
+    },
+    {
+      "name": "-savestate",
+      "description": "saves the current value with the patch"
+    },
+    {
+      "name": "-noloadbang",
+      "description": "doesn't output the value at load time"
+    }
+  ],
+  "methods": [
+    {
+      "type": "set <float>",
+      "description": "sets value (no output)"
+    },
+    {
+      "type": "dirty",
+      "description": "make the patch dirty so it asks to save changes"
+    },
+    {
+      "type": "load <float>",
+      "description": "sets load value, no float sets current"
+    },
+    {
+      "type": "default <float>",
+      "description": "sets the value 'reset' restores, no float sets current"
+    },
+    {
+      "type": "reload",
+      "description": "outputs the load value"
+    },
+    {
+      "type": "size <float>",
+      "description": "sets size in pixels"
+    },
+    {
+      "type": "arcstart <float>",
+      "description": "sets arc start value, no float sets current"
+    },
+    {
+      "type": "arc <float>",
+      "description": "nonzero sets to arc drawing mode"
+    },
+    {
+      "type": "square <float>",
+      "description": "nonzero sets to square drawing mode"
+    },
+    {
+      "type": "range <float, float>",
+      "description": "sets lower and upper values (default: 0, 127)"
+    },
+    {
+      "type": "bgcolor <list>",
+      "description": "sets background color in hexdecimal or RGB list"
+    },
+    {
+      "type": "fgcolor <list>",
+      "description": "sets foreground color in hexdecimal or RGB list"
+    },
+    {
+      "type": "colors <symbol, symbol, symbol>",
+      "description": "symbols (hexadecimal or color name) set background, arc and foreground color, respectively"
+    },
+    {
+      "type": "theme <float>",
+      "description": "nonzero sets to themed mode (default: 0)"
+    },
+    {
+      "type": "transparent <float>",
+      "description": "nonzero sets to transparent mode (default: 0)"
+    },
+    {
+      "type": "circular <float>",
+      "description": "nonzero sets to circular dragging mode"
+    },
+    {
+      "type": "angle <float>",
+      "description": "sets angular range value in degrees"
+    },
+    {
+      "type": "offset <float>",
+      "description": "sets angular offset in degrees"
+    },
+    {
+      "type": "send <symbol>",
+      "description": "sets send symbol"
+    },
+    {
+      "type": "receive <symbol>",
+      "description": "sets receive symbol"
+    },
+    {
+      "type": "exp <float>",
+      "description": "sets an exponential curve, 0 for linear"
+    },
+    {
+      "type": "log <float>",
+      "description": "sets to log mode (default: 0)"
+    },
+    {
+      "type": "ticks <float>",
+      "description": "nonzero shows tick marks"
+    },
+    {
+      "type": "steps <float>",
+      "description": "sets number of steps, 0 for continuous"
+    },
+    {
+      "type": "discrete <float>",
+      "description": "nonzero sets to discrete mode"
+    },
+    {
+      "type": "jump <float>",
+      "description": "nonzero sets to jump on click mode"
+    },
+    {
+      "type": "readonly <float>",
+      "description": "sets read-only mode"
+    },
+    {
+      "type": "number <float>",
+      "description": "sets number mode"
+    },
+    {
+      "type": "savestate <float>",
+      "description": "saves the current state"
+    },
+    {
+      "type": "lb <float>",
+      "description": "set loadbang mode"
+    },
+    {
+      "type": "numbersize <float>",
+      "description": "sets the size of the displayed number"
+    },
+    {
+      "type": "numberpos <float, float>",
+      "description": "sets the position of the displayed number"
+    },
+    {
+      "type": "active <float>",
+      "description": "activates or deactivates the knob"
+    },
+    {
+      "type": "reset",
+      "description": "resets the knob to its default state"
+    },
+    {
+      "type": "param <symbol>",
+      "description": "outputs '<symbol> <value>' messages instead of floats"
+    },
+    {
+      "type": "var <symbol>",
+      "description": "assigns a [value] variable to the knob"
+    },
+    {
+      "type": "arccolor <list>",
+      "description": "sets arc color in hexadecimal or RGB list"
+    },
+    {
+      "type": "learn",
+      "description": "sends a bang to the '-learn' receive name, for a MIDI learn mechanism"
+    },
+    {
+      "type": "forget",
+      "description": "sends a bang to the '-forget' receive name, for a MIDI forget mechanism"
+    },
+    {
+      "type": "inc",
+      "description": "increment the value, like the up arrow key"
+    },
+    {
+      "type": "dec",
+      "description": "decrement the value, like the down arrow key"
+    },
+    {
+      "type": "shift <float>",
+      "description": "increment/decrement by a given number of steps"
+    }
+  ],
+  "body": "[knob] is a knob GUI: click and drag, or scroll, to change its value. It has a range with linear, exponential or logarithmic response, an optional arc and number display, ticks and discrete steps, and can be circular, jump to the clicked position or be read only. Right click for properties."
+}

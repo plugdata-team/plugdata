@@ -1,0 +1,35 @@
+{
+  "title": [
+    "midiin"
+  ],
+  "description": "MIDI input",
+  "origin": "vanilla",
+  "categories": [
+    "MIDI"
+  ],
+  "inlets": [],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "raw MIDI byte by byte (except real-time messages)"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "MIDI channel/port"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[midiin] outputs raw MIDI input byte by byte, except real-time messages, with the port number on the right outlet."
+}

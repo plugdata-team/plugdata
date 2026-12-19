@@ -1,0 +1,98 @@
+{
+  "title": [
+    "pic"
+  ],
+  "description": "load pictures",
+  "origin": "ELSE",
+  "categories": [
+    "UI"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "open <symbol>",
+          "description": "open an image file named by the symbol"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "bang",
+          "description": "a bang is output if you click on the image"
+        },
+        {
+          "type": "float",
+          "description": "1/0 when in gate mode"
+        },
+        {
+          "type": "list",
+          "description": "pic width/height when in report size mode"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [
+    {
+      "name": "-open <symbol>",
+      "description": "sets file name to open (default empty)"
+    },
+    {
+      "name": "-send <symbol>",
+      "description": "sets send symbol (default empty)"
+    },
+    {
+      "name": "-receive <symbol>",
+      "description": "sets receive symbol (default empty)"
+    },
+    {
+      "name": "-outline",
+      "description": "sets to outline mode (default no outline)"
+    },
+    {
+      "name": "-size",
+      "description": "sets to \"report size\" mode (default no report)"
+    },
+    {
+      "name": "-gate",
+      "description": "sets to \"gate\" mode (default \"bang\" mode)"
+    }
+  ],
+  "methods": [
+    {
+      "type": "open <symbol>",
+      "description": "open an image file named by the symbol"
+    },
+    {
+      "type": "gate <float>",
+      "description": "nonzero sets to gate mode"
+    },
+    {
+      "type": "outline <float>",
+      "description": "nonzero sets to outline mode"
+    },
+    {
+      "type": "size <float>",
+      "description": "nonzero sets to report size mode"
+    },
+    {
+      "type": "offset <float, float>",
+      "description": "set offset x/y coords"
+    },
+    {
+      "type": "send <symbol>",
+      "description": "sets a send symbol"
+    },
+    {
+      "type": "receive <symbol>",
+      "description": "sets a receive symbol"
+    }
+  ],
+  "body": "[pic] loads image pictures that you can interact with. It only works with file types: .gif, .ppm & .pgm. you click on the picture and it sends a bang (default) or 1 when clicking and 0 when releasing (when in gate mode)."
+}

@@ -1,0 +1,135 @@
+{
+  "title": [
+    "GEMglCopyTexImage1D"
+  ],
+  "description": "copy pixels into a 1D texture image",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "target texture"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "level-of-detail number"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "internal format of the texture"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "window x of the left end of the row of pixels to copy"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "window y of the row of pixels to copy"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "width of the texture image"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "width of the border"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "target texture",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "level-of-detail number",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "internal format of the texture",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "window x of the left end of the row of pixels to copy",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "window y of the row of pixels to copy",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "width of the texture image",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "width of the border",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglCopyTexImage1D] calls glCopyTexImage1D() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. GL constants are numbers here: [GLdefine] turns a name like GL_LINES into its value. See glCopyTexImage1D in the OpenGL reference."
+}

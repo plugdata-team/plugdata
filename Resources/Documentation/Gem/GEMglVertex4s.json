@@ -1,0 +1,93 @@
+{
+  "title": [
+    "GEMglVertex4s"
+  ],
+  "description": "specify a vertex",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "x coordinate of the vertex"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "y coordinate of the vertex"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "z coordinate of the vertex"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "w coordinate of the vertex"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "x coordinate of the vertex",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "y coordinate of the vertex",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "z coordinate of the vertex",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "w coordinate of the vertex",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglVertex4s] calls glVertex4s() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glVertex in the OpenGL reference."
+}

@@ -1,0 +1,79 @@
+{
+  "title": [
+    "GEMglMateriali"
+  ],
+  "description": "specify material parameters for the lighting model",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "which face or faces are being updated"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "material parameter to set, e.g. GL_SHININESS or GL_DIFFUSE"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "value to set the material parameter to (GL_SHININESS takes 0 to 128)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "which face or faces are being updated",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "material parameter to set, e.g. GL_SHININESS or GL_DIFFUSE",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "value to set the material parameter to (GL_SHININESS takes 0 to 128)",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglMateriali] calls glMateriali() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. GL constants are numbers here: [GLdefine] turns a name like GL_LINES into its value. See glMaterial in the OpenGL reference."
+}

@@ -1,0 +1,80 @@
+{
+  "title": [
+    "vocoder~"
+  ],
+  "description": "channel Vocoder",
+  "origin": "ELSE",
+  "categories": [
+    "Effects",
+    "Filters"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "synth source input"
+        },
+        {
+          "type": "list",
+          "description": "list of frequencies (in MIDI) for each channel"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "control source input"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "filter Q for all channels"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "vocoder output"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "number of channels",
+      "default": "16"
+    },
+    {
+      "type": "float",
+      "description": "filter Q for all channels",
+      "default": "50"
+    },
+    {
+      "type": "list",
+      "description": "List of frequency (in MIDI) for each channel",
+      "default": "equally dividing the range in MIDI from 28 and 108 for the number of channels"
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "freq <list>",
+      "description": "list of frequency (in MIDI) for each channel"
+    }
+  ],
+  "body": "[vocoder~] is classic cross synthesis channel vocoder abstraction. The number of output channels is the maximum of both inputs' channel counts. If both inputs have the same number of channels, each synth and control source pair is independent; otherwise the input with fewer channels wraps around."
+}

@@ -14,6 +14,7 @@ extern "C" {
 #include <concurrentqueue.h>
 #include <readerwriterqueue.h>
 #include "Patch.h"
+#include "Utility/ModifierKeyListener.h"
 
 class ObjectImplementationManager;
 
@@ -22,11 +23,28 @@ class ConsoleMessageHandler;
 
 class Atom {
 public:
-    // The default constructor.
     Atom()
-        : type(FLOAT)
-        , value(0)
+        : Atom(0.0f)
     {
+    }
+
+    Atom(float const val)
+    {
+        SETFLOAT(&atom, val);
+    }
+
+    Atom(t_symbol* sym)
+    {
+        SETSYMBOL(&atom, sym);
+    }
+
+    Atom(t_atom const* a)
+        : atom(*a)
+    {
+        // atom_string() can't print other types, only a broken external sends them
+        auto const type = a->a_type;
+        if (type != A_FLOAT && type != A_SYMBOL && type != A_POINTER && type != A_SEMI && type != A_COMMA && type != A_DOLLAR && type != A_DOLLSYM)
+            SETFLOAT(&atom, 0);
     }
 
     static SmallArray<pd::Atom, 8> atomsFromString(String const& str)
@@ -46,108 +64,65 @@ public:
     {
         auto array = SmallArray<pd::Atom, 8>();
         array.reserve(ac);
-
-        for (int i = 0; i < ac; ++i) {
-            if (av[i].a_type == A_FLOAT) {
-                array.emplace_back(atom_getfloat(av + i));
-            } else if (av[i].a_type == A_SYMBOL) {
-                array.emplace_back(atom_getsymbol(av + i));
-            } else {
-                array.emplace_back();
-            }
-        }
-
+        for (int i = 0; i < ac; ++i)
+            array.emplace_back(av + i);
         return array;
     }
 
-    // The float constructor.
-    Atom(float const val)
-        : type(FLOAT)
-        , value(val)
-    {
-    }
-
-    Atom(t_symbol* sym)
-        : type(SYMBOL)
-        , symbol(sym)
-    {
-    }
-
-    Atom(t_atom const* atom)
-    {
-        if (atom->a_type == A_FLOAT) {
-            type = FLOAT;
-            value = atom->a_w.w_float;
-        } else if (atom->a_type == A_SYMBOL) {
-            type = SYMBOL;
-            symbol = atom->a_w.w_symbol;
-        }
-    }
-
-    // Check if the atom is a float.
     bool isFloat() const
     {
-        return type == FLOAT;
+        return atom.a_type == A_FLOAT;
     }
 
-    // Check if the atom is a string.
     bool isSymbol() const
     {
-        return type == SYMBOL;
+        return atom.a_type == A_SYMBOL;
     }
 
-    // Get the float value.
     float getFloat() const
     {
-        // jassert(isFloat());
-        return value;
+        return atom_getfloat(&atom);
     }
 
-    // Get the string.
     t_symbol* getSymbol() const
     {
-        jassert(isSymbol());
-
-        return symbol;
+        return atom_getsymbol(&atom);
     }
 
-    // Get the string.
     String toString() const
     {
-        if (type == FLOAT) {
-            return String(value);
-        }
-        return String::fromUTF8(symbol->s_name);
+        if (isFloat())
+            return String(atom.a_w.w_float);
+        if (isSymbol())
+            return String::fromUTF8(atom.a_w.w_symbol->s_name);
+        return toSmallString().toString();
     }
 
     SmallString toSmallString() const
     {
-        if (type == FLOAT) {
-            return SmallString(value);
-        }
-        return SmallString(symbol->s_name);
+        if (isFloat())
+            return SmallString(atom.a_w.w_float);
+        if (isSymbol())
+            return SmallString(atom.a_w.w_symbol->s_name);
+
+        char buf[MAXPDSTRING];
+        atom_string(&atom, buf, MAXPDSTRING);
+        return SmallString(buf);
     }
 
-    // Compare two atoms.
     bool operator==(Atom const& other) const
     {
-        if (type == SYMBOL) {
-            return other.type == SYMBOL && symbol == other.symbol;
-        }
-        return other.type == FLOAT && value == other.value;
+        if (atom.a_type != other.atom.a_type)
+            return false;
+        if (isFloat())
+            return atom.a_w.w_float == other.atom.a_w.w_float;
+        if (isSymbol())
+            return atom.a_w.w_symbol == other.atom.a_w.w_symbol;
+        return toSmallString() == other.toSmallString();
     }
 
 private:
-    enum Type {
-        FLOAT,
-        SYMBOL
-    };
-
-    Type type;
-    union {
-        float value;
-        t_symbol* symbol;
-    };
+    t_atom atom;
 };
 
 class MessageListener;
@@ -216,16 +191,41 @@ public:
 
     void registerWeakReference(void* ptr, pd_weak_reference* ref);
     void unregisterWeakReference(void* ptr, pd_weak_reference const* ref);
+    void moveWeakReference(void* ptr, pd_weak_reference const* from, pd_weak_reference* to);
     void clearWeakReferences(void* ptr);
 
-    static void registerLuaClass(char const* object);
-    static bool isLuaClass(hash32 objectNameHash);
-
-    virtual void updateConsole(int numMessages, bool newWarning) = 0;
+    virtual void updateConsole(SmallString const& message, bool isWarning, int numMessages, bool newWarning) = 0;
 
     virtual void titleChanged() = 0;
 
     void enqueueFunctionAsync(std::function<void()> const& fn);
+
+    struct KeyHandler : public ModifierKeyListener
+        , private Timer {
+        KeyHandler(Instance* parent)
+            : pd(parent)
+        {
+        }
+
+        static constexpr int shiftKey = -1;
+        static constexpr int commandKey = -2;
+        static constexpr int altKey = -3;
+        static constexpr int ctrlKey = -4;
+
+        void shiftKeyChanged(bool isHeld) override;
+        void commandKeyChanged(bool isHeld) override;
+        void altKeyChanged(bool isHeld) override;
+        void ctrlKeyChanged(bool isHeld) override;
+
+        void convertJUCEKeyToPd(KeyPress const& key, int& keynum, t_symbol*& keysym);
+
+        void sendKeyPress(KeyPress const& key);
+        void sendKeyEvent(KeyPress const& key, bool down);
+        void timerCallback() override;
+
+        Instance* pd;
+        SmallArray<KeyPress> heldKeys;
+    } keyHandler = { this };
 
     void enqueueGuiMessage(Message const& fn);
 
@@ -241,8 +241,8 @@ public:
         });
     }
 
-    void sendDirectMessage(void* object, SmallString const& msg, SmallArray<Atom>&& list);
-    void sendDirectMessage(void* object, SmallArray<pd::Atom>&& list);
+    void sendDirectMessage(void* object, SmallString const& msg, SmallArray<Atom> const&& list);
+    void sendDirectMessage(void* object, SmallArray<pd::Atom> const&& list);
     void sendDirectMessage(void* object, SmallString const& msg);
     void sendDirectMessage(void* object, float msg);
 
@@ -260,6 +260,7 @@ public:
     void logWarning(String const& message);
 
     std::deque<std::tuple<void*, String, int, int, int>>& getConsoleMessages() const;
+    void flushConsoleMessages();
     std::deque<std::tuple<void*, String, int, int, int>>& getConsoleHistory() const;
 
     void sendMessagesFromQueue();
@@ -267,7 +268,7 @@ public:
 
     Patch::Ptr openPatch(File const& toOpen);
 
-    virtual void reloadAbstractions(File changedPatch, t_glist* except) = 0;
+    virtual void reloadAbstractions(File changedPatch, WeakReference const& except) = 0;
 
     void setThis() const;
     t_symbol* generateSymbol(String const& symbol) const;
@@ -305,8 +306,6 @@ private:
     moodycamel::ConcurrentQueue<Message> guiMessageQueue = moodycamel::ConcurrentQueue<Message>(64);
 
     std::unique_ptr<FileChooser> openChooser;
-    static inline auto luaClasses = UnorderedSet<hash32>(); // Keep track of class names that correspond to pdlua objects
-
 protected:
     struct internal;
 

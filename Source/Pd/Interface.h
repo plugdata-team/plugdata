@@ -20,13 +20,41 @@ extern int glist_getindex(t_glist* cnv, t_gobj* y);
 extern void canvas_savedeclarationsto(t_canvas* x, t_binbuf* b);
 extern void canvas_savetemplatesto(t_canvas* x, t_binbuf* b, int wholething);
 extern void canvas_saveto(t_canvas* x, t_binbuf* b);
-extern void canvas_doclick(t_canvas* x, int xpos, int ypos, int which, int mod, int doit);
+extern void canvas_doclick(t_canvas* x, int xpos, int ypos, int mod, int doit);
 extern void canvas_doconnect(t_canvas* x, int xpos, int ypos, int mod, int doit);
 extern void set_class_prefix(t_symbol*);
 extern void clear_class_loadsym();
 }
 
 namespace pd {
+
+// Sometimes, we need to lie to Pd and say a patch has a window to get accurate information
+// This scoped helper sets a canvas as current temporarily
+struct ScopedCurrentCanvas {
+    t_canvas* glist;
+    int hadWindow = 0;
+    int hadEditor = 0;
+    ScopedCurrentCanvas(t_glist* x, bool const mayDeleteObjects = false)
+        : glist(x)
+    {
+        hadWindow = glist->gl_havewindow;
+        hadEditor = glist->gl_editor != nullptr;
+        // Like canvas_vis(): free the rtexts left in the parent's editor, or deleting objects here leaves them behind
+        if (mayDeleteObjects && !hadWindow)
+            glist_deletertextsforgraph(glist);
+        glist->gl_havewindow = 1;
+    }
+
+    ~ScopedCurrentCanvas()
+    {
+        // Free the rtexts made in the graph's own editor, or closing it later frees them twice
+        if (!hadWindow && glist->gl_editor && glist->gl_isgraph && glist->gl_owner && !glist->gl_isclone)
+            glist_clearrtexts(glist);
+        if (!hadEditor && glist->gl_owner && glist->gl_editor)
+            canvas_destroy_editor(glist);
+        glist->gl_havewindow = hadWindow;
+    }
+};
 
 struct Interface {
 
@@ -39,7 +67,7 @@ struct Interface {
         return cnv;
     }
 
-    static char const* getObjectClassName(t_pd const* ptr)
+    static SmallString getObjectClassName(t_pd const* ptr)
     {
         return class_getname(pd_class(ptr));
     }
@@ -71,15 +99,21 @@ struct Interface {
         return reinterpret_cast<_instanceeditor*>(libpd_this_instance()->pd_gui->i_editor);
     }
 
-    static void getObjectText(t_object const* ptr, char** text, int* size)
+    static SmallString getObjectText(t_object const* ptr)
     {
-        *text = nullptr;
-        *size = 0;
-        binbuf_gettext(ptr->te_binbuf, text, size);
+        char* text = nullptr;
+        int size = 0;
+        binbuf_gettext(ptr->te_binbuf, &text, &size);
+
+        SmallString result(text, static_cast<size_t>(size));
+        freebytes(text, static_cast<size_t>(size) * sizeof(char));
+        return result;
     }
 
     static void getObjectBounds(t_canvas* cnv, t_gobj* ptr, int* x, int* y, int* w, int* h)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+
         *x = 0;
         *y = 0;
         *w = 0;
@@ -118,6 +152,9 @@ struct Interface {
     /* displace the selection by (dx, dy) pixels */
     static void moveObjects(t_canvas* cnv, int const dx, int const dy, SmallArray<t_gobj*> const& objects)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv); // Pd may have hidden the canvas before its tab closed
+
         glist_noselect(cnv);
 
         for (auto* obj : objects) {
@@ -173,6 +210,9 @@ struct Interface {
 
     static void removeObjects(t_canvas* cnv, SmallArray<t_gobj*> const& objects)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv, true);
+        canvas_create_editor(cnv);
+
         canvas_undo_add(cnv, UNDO_SEQUENCE_START, "clear", nullptr);
 
         glist_noselect(cnv);
@@ -189,7 +229,7 @@ struct Interface {
         /* if text is selected, deselecting it might remake the
          object. So we deselect it and hunt for a "new" object on
          the glist to reselect. */
-        if (cnv->gl_editor->e_textedfor) {
+        if (cnv->gl_editor && cnv->gl_editor->e_textedfor) {
             // t_gobj *selwas = x->gl_editor->e_selection->sel_what;
             libpd_this_instance()->pd_newest = nullptr;
             glist_noselect(cnv);
@@ -208,28 +248,17 @@ struct Interface {
         canvas_dirty(cnv, 1);
     }
 
-    static t_outconnect* setConnectionPath(t_canvas* cnv, t_object* src, int const nout, t_object* sink, int const nin, t_symbol* old_connection_path, t_symbol* new_connection_path)
+    static void setConnectionPath(t_canvas* cnv, t_outconnect* oc, t_object* src, int const nout, t_object* sink, int const nin, t_symbol* new_connection_path)
     {
-        canvas_undo_add(cnv, UNDO_SEQUENCE_START, "ConnectionPath", nullptr);
-
-        removeConnection(cnv, src, nout, sink, nin, old_connection_path);
-
-        t_outconnect* oc = obj_connect(src, nout, sink, nin);
-        if (oc) {
-            outconnect_set_path_data(oc, new_connection_path);
-
-            canvas_undo_add(cnv, UNDO_CONNECT, "connect", canvas_undo_set_connect(cnv, canvas_getindex(cnv, &src->ob_g), nout, canvas_getindex(cnv, &sink->ob_g), nin, new_connection_path));
-
-            canvas_dirty(cnv, 1);
-        }
-
-        canvas_undo_add(cnv, UNDO_SEQUENCE_END, "ConnectionPath", nullptr);
-
-        return oc;
+        canvas_undo_add(cnv, UNDO_CONNECTION_PATH, "ConnectionPath", canvas_undo_set_connection_path(cnv, canvas_getindex(cnv, &src->ob_g), nout, canvas_getindex(cnv, &sink->ob_g), nin, outconnect_get_path_data(oc), new_connection_path));
+        outconnect_set_path_data(oc, new_connection_path);
+        canvas_dirty(cnv, 1);
     }
 
     static char const* copy(t_canvas* cnv, int* size, SmallArray<t_gobj*> const& objects)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv);
         glist_noselect(cnv);
 
         for (auto* obj : objects) {
@@ -253,7 +282,7 @@ struct Interface {
     static t_symbol* getUnusedArrayName()
     {
         sys_lock();
-        char arraybuf[80] = {};
+        char arraybuf[80] = { };
         for (int gcount = 1; gcount < 1000; gcount++) {
             snprintf(arraybuf, 80, "array%d", gcount);
             if (!pd_findbyclass(gensym(arraybuf), garray_class))
@@ -286,6 +315,8 @@ struct Interface {
 
     static void connectSelection(t_canvas* cnv, SmallArray<t_gobj*> const& objects, t_outconnect const* connection)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv);
         glist_noselect(cnv);
 
         for (auto* obj : objects) {
@@ -303,6 +334,8 @@ struct Interface {
 
     static void tidy(t_canvas* cnv, SmallArray<t_gobj*> const& objects)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv);
         glist_noselect(cnv);
 
         for (auto* obj : objects) {
@@ -367,6 +400,8 @@ struct Interface {
 
     static t_gobj* triggerize(t_canvas* cnv, SmallArray<t_gobj*> const& objects, t_outconnect const* connection)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv);
         glist_noselect(cnv);
 
         for (auto* obj : objects) {
@@ -387,17 +422,28 @@ struct Interface {
 
     static void paste(t_canvas* cnv, char const* buf)
     {
-        size_t const len = strlen(buf);
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv);
 
-        binbuf_text(getInstanceEditor()->copy_binbuf, buf, len);
+        auto atoms = std::vector<t_atom>(strlen(buf));
+        for(int c = 0; c < atoms.size(); c++)
+            SETFLOAT(&atoms[c], static_cast<float>(buf[c]));
+
+        t_atom start = {.a_type = A_FLOAT, .a_w = {-1.0f}};
+        t_atom end = {.a_type = A_FLOAT, .a_w = {-2.0f}};
 
         canvas_setcurrent(cnv);
-        pd_typedmess(reinterpret_cast<t_pd*>(cnv), gensym("paste"), 0, nullptr);
+        pd_typedmess(reinterpret_cast<t_pd*>(cnv), gensym("pastechars"), 1, &start);
+        pd_typedmess(reinterpret_cast<t_pd*>(cnv), gensym("pastechars"), atoms.size(), atoms.data());
+        pd_typedmess(reinterpret_cast<t_pd*>(cnv), gensym("pastechars"), 1, &end);
         canvas_unsetcurrent(cnv);
     }
 
     static void undo(t_canvas* cnv)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv, true);
+        canvas_create_editor(cnv);
+
         canvas_setcurrent(cnv);
         pd_typedmess(reinterpret_cast<t_pd*>(cnv), gensym("undo"), 0, nullptr);
         glist_noselect(cnv);
@@ -408,8 +454,8 @@ struct Interface {
     {
         // Temporary fix... might cause us to miss a loadbang when recreating a canvas
         libpd_this_instance()->pd_newest = nullptr;
-        if (!cnv->gl_editor)
-            return;
+        ScopedCurrentCanvas scopedCurrent(cnv, true);
+        canvas_create_editor(cnv);
 
         canvas_setcurrent(cnv);
         pd_typedmess(reinterpret_cast<t_pd*>(cnv), gensym("redo"), 0, nullptr);
@@ -439,6 +485,8 @@ struct Interface {
 
     static void duplicateSelection(t_canvas* cnv, SmallArray<t_gobj*> const& objects, t_outconnect const* connection)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv);
         glist_noselect(cnv);
 
         for (auto* obj : objects) {
@@ -454,6 +502,9 @@ struct Interface {
 
     static void shiftAutopatch(t_canvas* cnv, t_gobj* inObj, int const inletIndex, t_gobj* outObj, int const outletIndex, SmallArray<t_gobj*> selectedObjects, t_outconnect const* connection)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv);
+
         auto getRawObjectBounds = [](t_canvas* cnv, t_gobj* obj) -> Rectangle<int> {
             int x1, y1, x2, y2;
             gobj_getrect(obj, cnv, &x1, &y1, &x2, &y2);
@@ -466,15 +517,18 @@ struct Interface {
         auto const numOutlets = obj_noutlets(pd::Interface::checkObject(outObj));
         auto const numInlets = obj_ninlets(pd::Interface::checkObject(inObj));
 
-        // Reconstruct pd-vanilla iolet positions, so we can just let pure-data take care of autopatching
-        auto const outletPosX = outObjBounds.getX() + (outObjBounds.getWidth() - IOWIDTH) * outletIndex / (numOutlets == 1 ? 1 : numOutlets - 1);
-        auto const inletPosX = inObjBounds.getX() + (inObjBounds.getWidth() - IOWIDTH) * inletIndex / (numInlets == 1 ? 1 : numInlets - 1);
+        // An x position that pure-data maps back to this iolet, so we can just let it take care of autopatching
+        auto ioletPosX = [](Rectangle<int> const bounds, int const index, int const numIolets) {
+            return bounds.getX() + (numIolets > 1 ? std::clamp(bounds.getWidth() * index / (numIolets - 1), 0, std::max(bounds.getWidth() - 1, 0)) : 0);
+        };
+        auto const outletPosX = ioletPosX(outObjBounds, outletIndex, numOutlets);
+        auto const inletPosX = ioletPosX(inObjBounds, inletIndex, numInlets);
 
         auto const editWas = cnv->gl_edit;
         cnv->gl_edit = 1;
 
         // Simulate click on inlet
-        canvas_doclick(cnv, outletPosX, outObjBounds.getY(), 0, 0, 1);
+        canvas_doclick(cnv, outletPosX, outObjBounds.getY(), 0, 0);
 
         // Set selection
         glist_noselect(cnv);
@@ -560,7 +614,7 @@ struct Interface {
             char* text = nullptr;
             int len = 0;
 
-            getObjectText(textObject, &text, &len);
+            binbuf_gettext(textObject->te_binbuf, &text, &len);
             renameObject(cnv, obj, text, len);
         }
     }
@@ -568,33 +622,41 @@ struct Interface {
     static void renameObject(t_canvas* cnv, t_gobj* obj, char const* buf, size_t const bufsize)
     {
         struct _fake_rtext {
-            char* x_buf;    /*-- raw byte string, assumed UTF-8 encoded (moo) --*/
-            int x_bufsize;  /*-- byte length --*/
-            int x_selstart; /*-- byte offset --*/
-            int x_selend;   /*-- byte offset --*/
-            int x_active;
-            int x_dragfrom;
-            int x_height;
-            int x_drawnwidth;
-            int x_drawnheight;
-            t_text* x_text;
-            t_glist* x_glist;
-            char x_tag[50];
-            _rtext* x_next;
+            char* x_buf;           /*-- raw byte string, assumed UTF-8 encoded (moo) --*/
+            int x_bufsize;         /*-- byte length --*/
+            int x_selstart;        /*-- byte offset --*/
+            int x_selend;          /*-- byte offset --*/
+            int x_active;          /* 1 if 'actively' editing */
+            int x_dragfrom;        /* character onset we're dragging from */
+            t_text* x_text;        /* owner, if a text box */
+            t_scalar* x_scalar;    /* associated scalar, otherwise */
+            t_word* x_words;       /* ... and if so, associated data */
+            t_gobj* x_drawtext;    /* ... and the drawing instruction */
+            t_glist* x_glist;      /* glist owner belongs to */
+            unsigned int x_color;  /* (A)RGB value */
+            char x_tag[50];        /* tag for gui */
+            struct _rtext* x_next; /* next in editor list */
+            int x_xpix;            /* (x,y) origin in pixels */
+            int x_ypix;
+            int x_pixwidth;
+            int x_pixheight;
         };
 
+        ScopedCurrentCanvas scopedCurrent(cnv, true); // deselecting the object retypes it, which deletes it
         auto const wasEditMode = cnv->gl_edit;
         canvas_editmode(cnv, 1);
 
         glist_noselect(cnv);
         glist_select(cnv, obj);
 
-        auto* fuddy = reinterpret_cast<_fake_rtext*>(glist_findrtext(cnv, reinterpret_cast<t_text*>(obj)));
+        auto* fuddy = reinterpret_cast<_fake_rtext*>(glist_getrtext(cnv, reinterpret_cast<t_text*>(obj), 0));
         cnv->gl_editor->e_textedfor = reinterpret_cast<t_rtext*>(fuddy);
 
-        fuddy->x_buf = static_cast<char*>(resizebytes(fuddy->x_buf, fuddy->x_bufsize, bufsize));
+        // Pd keeps a hidden null byte after x_buf for its UTF-8 functions
+        fuddy->x_buf = static_cast<char*>(resizebytes(fuddy->x_buf, fuddy->x_bufsize + 1, bufsize + 1));
 
         strncpy(fuddy->x_buf, buf, bufsize);
+        fuddy->x_buf[bufsize] = 0;
         fuddy->x_bufsize = bufsize;
 
         cnv->gl_editor->e_textdirty = 1;
@@ -605,7 +667,6 @@ struct Interface {
         cnv->gl_editor->e_textdirty = 0;
 
         canvas_editmode(cnv, wasEditMode);
-
         canvas_dirty(cnv, 1);
     }
 
@@ -621,37 +682,19 @@ struct Interface {
         return count;
     }
 
-    static int canUndo(t_canvas* cnv)
-    {
-        t_undo* udo = canvas_undo_get(cnv);
-
-        if (udo && udo->u_last) {
-            return strcmp(udo->u_last->name, "no") != 0;
-        }
-
-        return 0;
-    }
-
-    static int canRedo(t_canvas* cnv)
-    {
-        t_undo* udo = canvas_undo_get(cnv);
-
-        if (udo && udo->u_last && udo->u_last->next) {
-            return strcmp(udo->u_last->next->name, "no") != 0;
-        }
-
-        return 0;
-    }
-
     // Can probably be used as a general purpose undo action on an object?
     static void undoApply(t_canvas* cnv, t_gobj* obj)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+        canvas_create_editor(cnv); // Pd copies the object through the editor's selection
         canvas_undo_add(cnv, UNDO_APPLY, "props",
             canvas_undo_set_apply(cnv, glist_getindex(cnv, obj)));
     }
 
     static void moveObject(t_canvas* cnv, t_gobj* obj, int const x, int const y)
     {
+        ScopedCurrentCanvas scopedCurrent(cnv);
+
         auto* instanceEditor = getInstanceEditor();
         if (!instanceEditor->canvas_undo_already_set_move) {
             // canvas_undo_add(cnv, UNDO_MOTION, "motion", canvas_undo_set_move(cnv, 0));
@@ -710,7 +753,19 @@ struct Interface {
         canvas_dirty(cnv, 1);
     }
 
-    static void getCanvasContent(t_canvas* cnv, char** buf, int* bufsize)
+    static String getBinbufText(t_binbuf* binbuf)
+    {
+        char* buf;
+        int bufsize;
+        binbuf_gettext(binbuf, &buf, &bufsize);
+        binbuf_free(binbuf);
+        auto content = String::fromUTF8(buf, static_cast<size_t>(bufsize));
+        freebytes(buf, static_cast<size_t>(bufsize) * sizeof(char));
+        return content;
+    }
+
+    // The canvas's content as Pd would save it. Use this part locked, getBinbufText can run without lock
+    static t_binbuf* getCanvasBinbuf(t_canvas* cnv)
     {
         t_binbuf* b = binbuf_new();
 
@@ -741,14 +796,26 @@ struct Interface {
                 cnv->gl_screeny2 - cnv->gl_screeny1,
                 cnv->gl_font);
             canvas_savedeclarationsto(cnv, b);
+            canvas_savetemplatesto(cnv, b, 1);
         }
         for (t_gobj* y = cnv->gl_list; y; y = y->g_next)
             gobj_save(y, b);
 
+        SmallArray<std::pair<t_gobj*, int>, 256> index;
+        int nobj = 0;
+        for (t_gobj* y = cnv->gl_list; y; y = y->g_next)
+            index.add({ y, nobj++ });
+        std::sort(index.begin(), index.end(), [](auto const& a, auto const& b) { return std::less<t_gobj*>()(a.first, b.first); });
+
+        t_gobj* src = cnv->gl_list;
+        int srcno = 0;
         linetraverser_start(&t, cnv);
         while ((oc = linetraverser_next_nosize(&t))) {
-            int const srcno = canvas_getindex(cnv, &t.tr_ob->ob_g);
-            int const sinkno = canvas_getindex(cnv, &t.tr_ob2->ob_g);
+            for (; src != &t.tr_ob->ob_g; src = src->g_next)
+                srcno++;
+            t_gobj* sink = &t.tr_ob2->ob_g;
+            auto const it = std::lower_bound(index.begin(), index.end(), sink, [](auto const& a, t_gobj* b) { return std::less<t_gobj*>()(a.first, b); });
+            int const sinkno = it != index.end() && it->first == sink ? it->second : nobj;
             if (t.outconnect_path_info == gensym("empty")) {
                 binbuf_addv(b, "ssiiii;", gensym("#X"), gensym("connect"),
                     srcno, t.tr_outno, sinkno, t.tr_inno);
@@ -779,8 +846,7 @@ struct Interface {
                     static_cast<t_float>(cnv->gl_isgraph));
         }
 
-        binbuf_gettext(b, buf, bufsize);
-        binbuf_free(b);
+        return b;
     }
 
     static int numOutlets(t_object const* x)
@@ -880,17 +946,14 @@ private:
     static void arrangeObjectOneStep(t_canvas* cnv, t_gobj* obj, int const forward)
     {
         t_gobj* y_begin = cnv->gl_list;
-        t_gobj const* y_end = y_begin;
-
-        while (y_end->g_next) {
-            y_end = y_end->g_next;
-        }
-
-        // TODO: this doesn't work right for moving one step, canvas_undo_set_arrange only works for going all the way to back or to front
-        canvas_undo_add(cnv, UNDO_ARRANGE, "arrange",
-            canvas_undo_set_arrange(cnv, obj, forward));
-
         int const current_idx = glist_getindex(cnv, obj);
+
+        // Already at the end or beginning
+        if (forward ? !obj->g_next : current_idx == 0)
+            return;
+
+        canvas_undo_add(cnv, UNDO_ARRANGE, "arrange",
+            canvas_undo_set_arrange_index(cnv, obj, current_idx + (forward ? 1 : -1)));
 
         // Find the previous object
         t_gobj* prev_obj;
@@ -905,10 +968,6 @@ private:
         t_gobj* next_obj = obj->g_next ? obj->g_next : nullptr;
 
         if (forward) {
-            // Already at the end
-            if (obj == y_end)
-                return;
-
             // Swap positions with the next object
             if (next_obj) {
                 obj->g_next = next_obj->g_next;
@@ -920,10 +979,6 @@ private:
                 }
             }
         } else {
-            // Already at the beginning
-            if (!prev_obj)
-                return;
-
             t_gobj* prev_prev = nullptr;
             int prev_indx = 0;
             for (prev_prev = y_begin; prev_prev; prev_prev = prev_prev->g_next, prev_indx++) {

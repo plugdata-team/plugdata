@@ -1,0 +1,69 @@
+{
+  "title": [
+    "GEMglAreTexturesResident"
+  ],
+  "description": "determine if textures are loaded in texture memory",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "list of texture IDs"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "nonzero if all textures are resident"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "residence status of each texture"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "list",
+      "description": "list of texture IDs",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[GEMglAreTexturesResident] calls glAreTexturesResident() each time a gemlist passes through it, with the parameters set by its creation arguments and inlets. See glAreTexturesResident in the OpenGL reference."
+}

@@ -1,0 +1,38 @@
+{
+  "title": [
+    "mtof~"
+  ],
+  "description": "MIDI to frequency conversion for signals",
+  "origin": "vanilla",
+  "categories": [
+    "Converters",
+    "Tuning",
+    "MIDI"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "incoming value to be converted"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "converted value"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "Takes a MIDI signal as input and outputs the corresponding frequency signal at A=440"
+}

@@ -1,0 +1,84 @@
+{
+  "title": [
+    "pm~"
+  ],
+  "description": "phase modulation unit",
+  "origin": "ELSE",
+  "categories": [
+    "Signal Generators"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "carrier frequency in Hz"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "modulation frequency as a ratio of the carrier frequency"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "modulation index"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signals",
+          "description": "phase input of modulator oscillator"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signals",
+          "description": "phase modulation output"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "carrier frequency in Hz",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "modulation frequency as a ratio of the carrier frequency",
+      "default": "1"
+    },
+    {
+      "type": "float",
+      "description": "modulation index",
+      "default": "0"
+    },
+    {
+      "type": "float",
+      "description": "phase input of modulator oscillator",
+      "default": "0"
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": "[pm~] is a very basic and simple phase modulation unit, which consists of a pair of sinusoidal oscillators, where one modulates the phase input of another."
+}

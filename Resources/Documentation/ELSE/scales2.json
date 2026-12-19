@@ -1,0 +1,55 @@
+{
+  "title": [
+    "scales2"
+  ],
+  "description": "get scale steps",
+  "origin": "ELSE",
+  "categories": [
+    "Tuning"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "sets step and outputs its pitch, 0 is the root"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "float",
+          "description": "MIDI pitch of the scale step"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "anything",
+      "description": "sets root and scale",
+      "default": "C4 major"
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "set <anything>",
+      "description": "sets root and scale with the same syntax as [scales]"
+    },
+    {
+      "type": "scale <list>",
+      "description": "sets scale as a list of steps in semitones"
+    },
+    {
+      "type": "cents <list>",
+      "description": "sets scale as a list of intervals in cents"
+    }
+  ],
+  "body": "[scales2] generates a scale and outputs a MIDI pitch for a given step. It is based on [scales], so the syntax is similar. The root note corresponds to 0, and steps can be negative and go over octaves.\n\nThe 'set' message takes a root note, optionally followed by a scale name and a degree to start from (default 1). If no scale name is given, the last one is kept. It can also start with a float, which sets the degree, followed by the root and an optional scale name."
+}

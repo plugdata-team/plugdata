@@ -1,0 +1,45 @@
+{
+  "title": [
+    "hv.freqshift~"
+  ],
+  "description": "frequency shifter effect unit",
+  "origin": "heavylib",
+  "categories": [
+    "Effects"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "signal to frequency shift"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "float/signal",
+          "description": "shift amount in Hz"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "signal",
+          "description": "frequency shifted signal"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [],
+  "flags": [],
+  "methods": [],
+  "body": "[hv.freqshift~] is a frequency shifter: it shifts all frequencies of its input by the amount in Hz set in the right inlet."
+}

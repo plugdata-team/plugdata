@@ -23,6 +23,19 @@ class AtomHelper {
 
     static inline StackArray<int, 8> const atomSizes = { 0, 8, 10, 12, 16, 24, 36 };
 
+    // Like sys_findfont: the largest size that isn't above fontHeight
+    static int getAtomSizeIndex(int const fontHeight)
+    {
+        if (fontHeight <= 0)
+            return 0;
+
+        int idx = 1;
+        while (idx < 6 && fontHeight >= atomSizes[idx + 1])
+            idx++;
+
+        return idx;
+    }
+
     Object* object;
     ObjectBase* gui;
     Canvas* cnv;
@@ -44,12 +57,13 @@ public:
 
     ObjectParameters objectParameters;
 
-    AtomHelper(pd::WeakReference pointer, Object* parent, ObjectBase* base)
+    AtomHelper(pd::WeakReference const& pointer, Object* parent, ObjectBase* base)
         : object(parent)
         , gui(base)
         , cnv(parent->cnv)
         , pd(parent->cnv->pd)
         , ptr(pointer)
+        , objectParameters(base)
     {
         objectParameters.addParamCombo("Font height", cDimensions, &fontSize, { "auto", "8", "10", "12", "16", "24", "36" });
         objectParameters.addParamReceiveSymbol(&receiveSymbol);
@@ -65,14 +79,10 @@ public:
         if (auto atom = ptr.get<t_fake_gatom>()) {
             labelPosition = static_cast<int>(atom->a_wherelabel + 1);
         }
-        int const idx = atomSizes.index_of(getFontHeight());
-        fontSize = idx + 1;
+        fontSize = getAtomSizeIndex(getFontHeight()) + 1;
 
         sendSymbol = getSendSymbol();
         receiveSymbol = getReceiveSymbol();
-
-        gui->getLookAndFeel().setColour(Label::textWhenEditingColourId, cnv->editor->getLookAndFeel().findColour(Label::textWhenEditingColourId));
-        gui->getLookAndFeel().setColour(Label::textColourId, cnv->editor->getLookAndFeel().findColour(Label::textColourId));
     }
 
     int getWidthInChars() const
@@ -108,7 +118,7 @@ public:
             return { x, y, w, getAtomHeight() };
         }
 
-        return {};
+        return { };
     }
 
     void setPdBounds(Rectangle<int> const b)
@@ -167,17 +177,17 @@ public:
                     atom->a_text.te_width = newCharWidth;
                 }
 
-                bounds = object->gui->getPdBounds().expanded(Object::margin) + object->cnv->canvasOrigin;
-
                 auto const newHeight = newBounds.getHeight();
                 auto const heightIdx = std::clamp<int>(std::ranges::lower_bound(atomSizes, newHeight) - atomSizes.begin(), 2, 7) - 1;
 
                 helper->setFontHeight(atomSizes[heightIdx]);
                 object->gui->setParameterExcludingListener(helper->fontSize, heightIdx + 1);
 
+                bounds = object->gui->getPdBounds().expanded(Object::margin) + object->cnv->canvasOrigin;
+                
                 if (isStretchingTop || isStretchingLeft) {
-                    auto const x = oldBounds.getRight() - (bounds.getWidth() - Object::doubleMargin);
-                    auto const y = oldBounds.getBottom() - (bounds.getHeight() - Object::doubleMargin);
+                    auto const x = isStretchingLeft ? oldBounds.getRight() - (bounds.getWidth() - Object::doubleMargin) : oldBounds.getX();
+                    auto const y = isStretchingTop ? oldBounds.getBottom() - (bounds.getHeight() - Object::doubleMargin) : oldBounds.getY();
 
                     if (auto atom = helper->ptr.get<t_gobj>()) {
                         auto* patch = object->cnv->patch.getRawPointer();
@@ -194,9 +204,11 @@ public:
 
     int getAtomHeight() const
     {
-        int const idx = getValue<int>(fontSize) - 1;
-        if (idx == 0 && cnv->patch.getPointer()) {
-            return cnv->patch.getPointer()->gl_font + 7;
+        int const idx = std::clamp<int>(getValue<int>(fontSize), 1, 7) - 1;
+        if (idx == 0) {
+            if (auto patch = cnv->patch.getPointer()) {
+                return patch->gl_font + 7;
+            }
         }
         return atomSizes[idx] + 7;
     }
@@ -262,7 +274,9 @@ public:
     {
         int const idx = std::clamp<int>(fontSize.getValue(), 1, 7);
 
-        setFontHeight(atomSizes[idx - 1]);
+        // Don't overwrite a size from the patch that maps to the same index (like 13)
+        if (getAtomSizeIndex(getFontHeight()) != idx - 1)
+            setFontHeight(atomSizes[idx - 1]);
 
         int const fontHeight = getAtomHeight() - 5;
         String const text = getExpandedLabelText();
@@ -278,15 +292,16 @@ public:
             auto const bounds = getLabelBounds();
 
             label->setBounds(bounds);
-            label->setFont(Font(fontHeight));
+            label->setFont(Font(FontOptions(fontHeight)));
             label->setText(text, dontSendNotification);
 
-            auto textColour = cnv->editor->getLookAndFeel().findColour(PlugDataColour::canvasTextColourId);
-            if (std::abs(textColour.getBrightness() - cnv->editor->getLookAndFeel().findColour(PlugDataColour::canvasBackgroundColourId).getBrightness()) < 0.3f) {
-                textColour = cnv->editor->getLookAndFeel().findColour(PlugDataColour::canvasBackgroundColourId).contrasting();
+            auto const& colours = getThemeColours(*object);
+            auto textColour = colours.canvasTextColour;
+            if (std::abs(textColour.getBrightness() - colours.canvasBackgroundColour.getBrightness()) < 0.3f) {
+                textColour = colours.canvasBackgroundColour.contrasting();
             }
 
-            label->setColour(Label::textColourId, textColour);
+            label->setLabelColour(textColour);
             object->cnv->addAndMakeVisible(label);
         } else {
             labels.clear();
@@ -320,7 +335,7 @@ public:
         int labelLength = lastLabelLength;
 
         if (lastFontHeight != fontHeight || lastLabelTextHash != currentHash) {
-            labelLength = Font(fontHeight).getStringWidth(getExpandedLabelText());
+            labelLength = Fonts::getStringWidthInt(getExpandedLabelText(), fontHeight);
             lastFontHeight = fontHeight;
             lastLabelTextHash = currentHash;
             lastLabelLength = labelLength;
@@ -418,7 +433,7 @@ public:
             return String::fromUTF8(atom->a_symto->s_name);
         }
 
-        return {};
+        return { };
     }
 
     String getReceiveSymbol() const
@@ -427,45 +442,51 @@ public:
             return String::fromUTF8(atom->a_symfrom->s_name);
         }
 
-        return {};
+        return { };
     }
 
     void setSendSymbol(String const& symbol) const
     {
         if (auto atom = ptr.get<t_fake_gatom>()) {
-            if (symbol.isEmpty() && *atom->a_symto->s_name) {
+            bool const hadSymbol = *atom->a_symto->s_name;
+            atom->a_symto = pd->generateSymbol(symbol);
+            atom->a_expanded_to = canvas_realizedollar(atom->a_glist, atom->a_symto);
+
+            if (symbol.isEmpty() && hadSymbol) {
                 outlet_new(&atom->a_text, nullptr);
-                cnv->performSynchronise();
-            } else if (!symbol.isEmpty() && !*atom->a_symto->s_name && atom->a_text.te_outlet) {
+                cnv->synchronise();
+                cnv->handleUpdateNowIfNeeded();
+            } else if (!symbol.isEmpty() && !hadSymbol && atom->a_text.te_outlet) {
                 canvas_deletelinesforio(atom->a_glist, &atom->a_text,
                     nullptr, atom->a_text.te_outlet);
                 outlet_free(atom->a_text.te_outlet);
-                cnv->performSynchronise();
+                cnv->synchronise();
+                cnv->handleUpdateNowIfNeeded();
             }
-
-            atom->a_symto = pd->generateSymbol(symbol);
-            atom->a_expanded_to = canvas_realizedollar(atom->a_glist, atom->a_symto);
         }
     }
 
     void setReceiveSymbol(String const& symbol) const
     {
         if (auto atom = ptr.get<t_fake_gatom>()) {
-            if (symbol.isEmpty() && *atom->a_symfrom->s_name) {
-                inlet_new(&atom->a_text, &atom->a_text.te_pd, nullptr, nullptr);
-                cnv->performSynchronise();
-            } else if (!symbol.isEmpty() && !*atom->a_symfrom->s_name && atom->a_text.te_inlet) {
-                canvas_deletelinesforio(atom->a_glist, &atom->a_text,
-                    atom->a_text.te_inlet, nullptr);
-                inlet_free(atom->a_text.te_inlet);
-                cnv->performSynchronise();
-            }
-
-            if (*atom->a_symfrom->s_name)
+            bool const hadSymbol = *atom->a_symfrom->s_name;
+            if (hadSymbol)
                 pd_unbind(&atom->a_text.te_pd, canvas_realizedollar(atom->a_glist, atom->a_symfrom));
             atom->a_symfrom = pd->generateSymbol(symbol);
             if (*atom->a_symfrom->s_name)
                 pd_bind(&atom->a_text.te_pd, canvas_realizedollar(atom->a_glist, atom->a_symfrom));
+
+            if (symbol.isEmpty() && hadSymbol) {
+                inlet_new(&atom->a_text, &atom->a_text.te_pd, nullptr, nullptr);
+                cnv->synchronise();
+                cnv->handleUpdateNowIfNeeded();
+            } else if (!symbol.isEmpty() && !hadSymbol && atom->a_text.te_inlet) {
+                canvas_deletelinesforio(atom->a_glist, &atom->a_text,
+                    atom->a_text.te_inlet, nullptr);
+                inlet_free(atom->a_text.te_inlet);
+                cnv->synchronise();
+                cnv->handleUpdateNowIfNeeded();
+            }
         }
     }
 };

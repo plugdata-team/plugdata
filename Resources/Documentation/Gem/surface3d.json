@@ -1,0 +1,75 @@
+{
+  "title": [
+    "surface3d"
+  ],
+  "description": "renders a 3D bicubic surface",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "list",
+      "description": "size of the control matrix",
+      "default": "4 4"
+    }
+  ],
+  "flags": [],
+  "methods": [
+    {
+      "type": "res <float, float>",
+      "description": "Change the subdivision of the displayed curve"
+    },
+    {
+      "type": "grid <float, float>",
+      "description": "Change the size of the control matrix"
+    },
+    {
+      "type": "set <float, float, float, float, float>",
+      "description": "move a control point: column, row, x, y, z"
+    },
+    {
+      "type": "normal <float>",
+      "description": "Enable/disable normals calculation"
+    },
+    {
+      "type": "draw <symbol>",
+      "description": "drawing style: default, line, fill, point, line1 to line4, or control_point, control_line(1/2), control_fill"
+    },
+    {
+      "type": "width <float>",
+      "description": "line width for the line drawing styles (default 1)"
+    },
+    {
+      "type": "blend <float>",
+      "description": "nonzero turns alpha blending on"
+    }
+  ],
+  "body": ""
+}

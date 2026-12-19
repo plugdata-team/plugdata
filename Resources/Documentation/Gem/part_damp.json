@@ -1,0 +1,61 @@
+{
+  "title": [
+    "part_damp"
+  ],
+  "description": "change velocity of particles",
+  "origin": "Gem",
+  "categories": [
+    "Graphics"
+  ],
+  "inlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": "particle system (from [part_head])"
+        }
+      ],
+      "repeat": false
+    },
+    {
+      "messages": [
+        {
+          "type": "list",
+          "description": "damping vector: x, y and z (below 1 slows the particles down)"
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "outlets": [
+    {
+      "messages": [
+        {
+          "type": "gemlist",
+          "description": ""
+        }
+      ],
+      "repeat": false
+    }
+  ],
+  "arguments": [
+    {
+      "type": "float",
+      "description": "x of the damping vector",
+      "default": ""
+    },
+    {
+      "type": "float",
+      "description": "y of the damping vector",
+      "default": ""
+    },
+    {
+      "type": "float",
+      "description": "z of the damping vector",
+      "default": ""
+    }
+  ],
+  "flags": [],
+  "methods": [],
+  "body": ""
+}
