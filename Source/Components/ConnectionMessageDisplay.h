@@ -367,7 +367,7 @@ private:
                 // Keep a short average of cycle length over time to prevent sudden changes
                 cycleLength[ch] = jmap<float>(0.5f, cycleLength[ch], samplesPerCycle);
 
-                Point<float> lastPoint = { channelBounds.getX(), jmap<float>(lastSamples[ch][0], valleyAmplitude, peakAmplitude, channelBounds.getY(), channelBounds.getBottom()) };
+                Point<float> lastPoint = { channelBounds.getX(), jmap<float>(lastSamples[ch][0], valleyAmplitude, peakAmplitude, channelBounds.getBottom(), channelBounds.getY()) };
 
                 Path oscopePath;
                 for (int x = channelBounds.getX() + 1; x < channelBounds.getRight(); x++) {
