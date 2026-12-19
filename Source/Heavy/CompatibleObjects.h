@@ -186,7 +186,7 @@ class HeavyCompatibleObjects {
     // Heavylib abstractions:
     // These won't be used for the compatibility testing (it will recognise any abstractions as a canvas)
     // These are only for the suggestions
-    static inline StackArray<SmallString, 31> const heavyAbstractions = {
+    static inline StackArray<SmallString, 30> const heavyAbstractions = {
         "hv.comb~",
         "hv.compressor~",
         "hv.compressor2~",
@@ -259,11 +259,10 @@ class HeavyCompatibleObjects {
         "knob" // from ELSE library
     };
 
-    static inline StackArray<SmallString, 8> const elseAbstractions = {
+    static inline StackArray<SmallString, 7> const elseAbstractions = {
         "above",
         "add",
         "avg",
-        "car2pol",
         "nop~",
         "sysrt.in",
         "sysrt.out",
