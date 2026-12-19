@@ -1149,7 +1149,6 @@ void pink_tilde_setup();
 void pluck_tilde_setup();
 void plaits_tilde_setup();
 void power_tilde_setup();
-void properties_setup();
 void pulse_tilde_setup();
 void pulsecount_tilde_setup();
 void pulsediv_tilde_setup();
@@ -1793,7 +1792,6 @@ void Setup::initialiseELSE()
     plaits_tilde_setup();
     pluck_tilde_setup();
     power_tilde_setup();
-    properties_setup();
     pulse_tilde_setup();
     pulsecount_tilde_setup();
     pulsediv_tilde_setup();
