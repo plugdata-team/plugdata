@@ -568,15 +568,11 @@ void PluginProcessor::updateSearchPaths()
 
     auto librariesTree = settingsFile->getProperty<VarArray>("libraries");
 
-    for (auto& library : librariesTree) {
-        if (library.toString().isEmpty()) {
-            librariesTree.remove(&library);
-        }
-    }
-
     // Load startup libraries that the user defined in settings
     for (auto library : librariesTree) {
         auto const libName = library.toString();
+        if (libName.isEmpty())
+            continue;
         // Load the library: this must be done after updating paths
         // If the library is already loaded, it will return true
         // This will load the libraries directly instead of on restart, not sure if Pd does that but it's actually nice
