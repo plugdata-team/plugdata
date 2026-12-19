@@ -607,7 +607,8 @@ void DraggableNumber::mouseDrag(MouseEvent const& e)
         double const dy = lastLogarithmicDragPosition - e.y;
         double const k = std::exp(log(logMax / logMin) / std::max(logarithmicHeight, 10.0));
         double const factor = std::pow(k, dy);
-        setValue(std::clamp(getValue(), logMin, logMax) * factor);
+        auto const [low, high] = std::minmax(logMin, logMax);
+        setValue(std::clamp(getValue(), low, high) * factor);
 
         lastLogarithmicDragPosition = e.y;
     } else {

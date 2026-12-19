@@ -519,7 +519,7 @@ struct Interface {
 
         // An x position that pure-data maps back to this iolet, so we can just let it take care of autopatching
         auto ioletPosX = [](Rectangle<int> const bounds, int const index, int const numIolets) {
-            return bounds.getX() + (numIolets > 1 ? std::clamp(bounds.getWidth() * index / (numIolets - 1), 0, bounds.getWidth() - 1) : 0);
+            return bounds.getX() + (numIolets > 1 ? std::clamp(bounds.getWidth() * index / (numIolets - 1), 0, std::max(bounds.getWidth() - 1, 0)) : 0);
         };
         auto const outletPosX = ioletPosX(outObjBounds, outletIndex, numOutlets);
         auto const inletPosX = ioletPosX(inObjBounds, inletIndex, numInlets);

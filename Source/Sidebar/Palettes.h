@@ -709,7 +709,7 @@ private:
 
         auto newPosition = mouseDownPos.translated(e.getDistanceFromDragStartX(), e.getDistanceFromDragStartY());
         newPosition.y = std::max(30, static_cast<int>(newPosition.y / 30) * 30) + 4; // snap to rows
-        newPosition.x = std::clamp(newPosition.x, draggedTab->getWidth() / -2, (getWidth() - draggedTab->getWidth()) + 1);
+        newPosition.x = std::clamp(newPosition.x, draggedTab->getWidth() / -2, std::max(getWidth() - draggedTab->getWidth() + 1, 0));
         draggedTab->setTopLeftPosition(newPosition);
 
         auto const dragCentre = draggedTab->getBounds().getCentre();

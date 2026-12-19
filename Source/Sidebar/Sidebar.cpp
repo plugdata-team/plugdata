@@ -474,7 +474,7 @@ void Sidebar::mouseDrag(MouseEvent const& e)
                                         : e.getDistanceFromDragStartX();
         int newWidth = dragStartWidth + delta;
 #if JUCE_IOS
-        newWidth = std::clamp(newWidth, 190, std::min(getParentWidth() / 2, 220));
+        newWidth = std::clamp(newWidth, 190, std::clamp(getParentWidth() / 2, 190, 220));
 #else
         newWidth = std::clamp(newWidth, 230, std::max(getParentWidth() / 2, 240));
 #endif
