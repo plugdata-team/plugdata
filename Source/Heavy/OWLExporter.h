@@ -205,7 +205,7 @@ public:
                 exportingView->logToConsole("Compilation finished");
             }
 
-            return heavyExitCode && compileExitCode;
+            return heavyExitCode || compileExitCode;
         } else {
             auto const outputFile = File(outdir);
 
