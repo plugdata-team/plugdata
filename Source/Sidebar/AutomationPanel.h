@@ -167,14 +167,13 @@ public:
             double minimum = static_cast<int>((*range.getValue().getArray())[0]);
             double const maximum = param->getNormalisableRange().end;
 
+            minimum = std::min(minimum, maximum - 0.000001f);
+
             valueLabel.setMinimum(minimum);
             valueLabel.setMaximum(maximum);
             valueLabel.setValue(std::clamp(valueLabel.getValue(), minimum, maximum));
 
             maximumComponent.setMinimum(minimum + 0.000001f);
-
-            // make sure min is always smaller than max
-            minimum = std::min(minimum, maximum - 0.000001f);
 
             param->setRange(minimum, maximum);
             param->notifyDAW();
@@ -185,14 +184,13 @@ public:
             double const minimum = param->getNormalisableRange().start;
             double maximum = static_cast<int>((*range.getValue().getArray())[1]);
 
+            maximum = std::max(maximum, minimum + 0.000001f);
+
             valueLabel.setMinimum(minimum);
             valueLabel.setMaximum(maximum);
             valueLabel.setValue(std::clamp(valueLabel.getValue(), minimum, maximum));
 
             minimumComponent.setMaximum(maximum);
-
-            // make sure max is always bigger than min
-            maximum = std::max(maximum, minimum + 0.000001f);
 
             param->setRange(minimum, maximum);
             param->notifyDAW();

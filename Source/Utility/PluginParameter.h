@@ -50,7 +50,7 @@ public:
     void setRange(float const min, float const max)
     {
         rangeStart = min;
-        rangeEnd = max;
+        rangeEnd = std::max({ max, min + 0.000001f, std::nextafter(min, std::numeric_limits<float>::max()) });
     }
 
     void setMode(Mode const newMode, bool const notify = true)
