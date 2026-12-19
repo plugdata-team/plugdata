@@ -100,7 +100,7 @@ void Library::updateLibrary()
             continue;
 
         for (auto const& file : OSUtils::iterateDirectory(file, false, true)) {
-            if (file.hasFileExtension("pd") || file.hasFileExtension("pd_lua")) {
+            if (file.hasFileExtension("pd") || file.hasFileExtension("pd_lua") || file.hasFileExtension("pd_luajit")) {
                 auto filename = file.getFileNameWithoutExtension();
                 if (!filename.startsWith("help-") && !filename.endsWith("-help")) {
                     allObjects.add(filename);
@@ -256,7 +256,7 @@ StringArray Library::autocomplete(String const& query, File const& patchDirector
     if (patchDirectory.isDirectory()) {
         for (auto const& file : OSUtils::iterateDirectory(patchDirectory, false, true, 20)) {
             auto filename = file.getFileNameWithoutExtension();
-            if ((file.hasFileExtension("pd") || file.hasFileExtension("pd_lua")) && filename.startsWith(query) && !filename.startsWith("help-") && !filename.endsWith("-help") && canSuggest(filename)) {
+            if ((file.hasFileExtension("pd") || file.hasFileExtension("pd_lua") || file.hasFileExtension("pd_luajit")) && filename.startsWith(query) && !filename.startsWith("help-") && !filename.endsWith("-help") && canSuggest(filename)) {
                 result.add(filename);
             }
         }
