@@ -487,6 +487,11 @@ Component* PlugDataLook::getParentComponentForMenuOptions(PopupMenu::Options con
                 if (auto* calloutHost = callout->getParentComponent())
                     return calloutHost;
             }
+#if JUCE_IOS
+            // AUv3 can't open windows of its own
+            if (!ProjectInfo::isStandalone)
+                return target->getTopLevelComponent();
+#endif
         }
     }
 

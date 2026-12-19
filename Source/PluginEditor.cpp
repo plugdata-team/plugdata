@@ -566,6 +566,17 @@ void PluginEditor::paintOverChildren(Graphics& g)
     auto const sidebarRight = drawToolbarOutlineAcrossDockedSidebars && leftSidebarCollapsed ? static_cast<float>(leftSidebar->getRight()) : (leftSidebar && leftSidebar->isVisible()) ? leftSidebar->getWidth() + 1.0f : 0.0f;
 
     g.setColour(colours.toolbarOutlineColour);
+#if JUCE_IOS
+    if (!ProjectInfo::isStandalone) {
+        // The AUv3 shows menus inside the editor, so don't draw over those
+        RectangleList<float> outline(Rectangle<float>(sidebarRight, tabbarDepth - 0.5f, sidebarLeft - sidebarRight, 1.0f));
+        if (auto const* menu = getCurrentlyModalComponent(); menu && menu->getParentComponent() == this)
+            outline.subtract(menu->getBounds().reduced(getLookAndFeel().getPopupMenuShadowMarginWithOptions({})).toFloat());
+
+        for (auto const& line : outline)
+            g.drawLine(line.getX(), tabbarDepth, line.getRight(), tabbarDepth);
+    } else
+#endif
     g.drawLine(sidebarRight, tabbarDepth, sidebarLeft, tabbarDepth);
 
     if (isDraggingFile) {
