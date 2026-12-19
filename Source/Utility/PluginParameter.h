@@ -68,7 +68,7 @@ public:
         } else if (newMode == Integer) {
             rangeSkew = 1.0f;
             rangeStart = std::floor(rangeStart);
-            rangeEnd = std::floor(rangeEnd);
+            rangeEnd = std::max(std::floor(rangeEnd), rangeStart + 1.0f); // integer mode has a minimum range of 1
             rangeInterval = 1.0f;
             setValue(getValue());
         }
