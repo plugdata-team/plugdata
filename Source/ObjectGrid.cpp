@@ -256,6 +256,7 @@ Point<int> ObjectGrid::performKeyMove(Object* toMove, Point<int> const move)
             return direction * snapped;
         }
     }
+    clearIndicators(false);
     return move;
 }
 
