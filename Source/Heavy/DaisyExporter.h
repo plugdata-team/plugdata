@@ -95,6 +95,12 @@ public:
         }
     }
 
+    bool canPerformExport() const override
+    {
+        bool const needsBoardFile = getValue<int>(targetBoardValue) == 13 && getExportAction() != FlashBootloader;
+        return ExporterBase::canPerformExport() && (!needsBoardFile || File(customBoardValue.toString()).existsAsFile());
+    }
+
     void getState(DynamicObject::Ptr globalState) override
     {
         auto* state = new DynamicObject();
@@ -349,9 +355,6 @@ public:
         waitForProcessToFinish(-1);
         exportingView->flushConsole();
 
-        exportingView->reportStatus("Compiling");
-        exportingView->logToConsole("Compiling for " + board + "...\n");
-
         if (shouldQuit)
             return true;
 
@@ -361,7 +364,15 @@ public:
         auto outputFile = File(outdir);
         auto sourceDir = outputFile.getChildFile("daisy").getChildFile("source");
 
-        bool heavyExitCode = getExitCode();
+        if (getExitCode()) {
+            for (auto const* folder : { "ir", "hv", "c", "daisy" })
+                outputFile.getChildFile(folder).deleteRecursively();
+            return true;
+        }
+
+        exportingView->reportStatus("Compiling");
+        exportingView->logToConsole("Compiling for " + board + "...\n");
+
         metaJsonFile.copyFileTo(outputFile.getChildFile("meta.json"));
 
         if (compile) {
@@ -466,7 +477,7 @@ public:
                     exportingView->logToConsole("\x1b[1;36mnote:\x1b[0m Error 74 is not fatal and may be ignored\n");
                 }
 
-                return heavyExitCode || flashExitCode || bootloaderExitCode;
+                return flashExitCode || bootloaderExitCode;
             }
             auto binLocation = outputFile.getChildFile(name + ".bin");
             OSUtils::moveFileTo(sourceDir.getChildFile("build").getChildFile("HeavyDaisy_" + name + ".bin"), binLocation);
@@ -474,7 +485,7 @@ public:
             outputFile.getChildFile("daisy").deleteRecursively();
             outputFile.getChildFile("libdaisy").deleteRecursively();
 
-            return heavyExitCode || compileExitCode;
+            return compileExitCode;
         } else {
             auto outputFile = File(outdir);
 
@@ -484,7 +495,7 @@ public:
             outputFile.getChildFile("ir").deleteRecursively();
             outputFile.getChildFile("hv").deleteRecursively();
             outputFile.getChildFile("c").deleteRecursively();
-            return heavyExitCode;
+            return false;
         }
     }
 };

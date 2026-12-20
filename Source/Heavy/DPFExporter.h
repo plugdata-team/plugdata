@@ -128,7 +128,7 @@ public:
         clapEnableValue = state->getProperty("clap_enable_value");
         jackEnableValue = state->getProperty("jack_enable_value");
         exportTypeValue = state->getProperty("export_type_value");
-        guiTypeValue = state->getProperty("gui_type_value");
+        guiTypeValue = jmax(1, static_cast<int>(state->getProperty("gui_type_value")));
         useThemeValue = state->getProperty("use_theme_value");
         pluginTypeValue = state->getProperty("plugin_type_value");
         disableSIMD = state->getProperty("disable_simd");
