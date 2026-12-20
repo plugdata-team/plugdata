@@ -728,8 +728,12 @@ void PluginProcessor::prepareToPlay(double const sampleRate, int const samplesPe
     audioVectorOut.resize(maxChannels * pdBlockSize, 0.0f);
 
     // If the block size is a multiple of 64 and we are not a plugin, we can optimise the process loop
-    // Audio plugins can choose to send in a smaller block size when automation is happening
+    // Audio plugins can choose to send in a smaller block size when automation is happening, and iOS doesn't always deliver the size it announced
+#if JUCE_IOS
+    variableBlockSize = true;
+#else
     variableBlockSize = !ProjectInfo::isStandalone || samplesPerBlock < pdBlockSize || samplesPerBlock % pdBlockSize != 0;
+#endif
 
     if (variableBlockSize) {
         inputFifo = std::make_unique<AudioMidiFifo>(maxChannels, std::max<int>(pdBlockSize, samplesPerBlock * oversampleFactor) * 3);
