@@ -20,7 +20,7 @@
 </p>
 
 <p align="middle">
-<img width="2188" height="1464" alt="preview-plain-v2-light-edit" src="https://github.com/user-attachments/assets/0378953c-b3a9-4813-927a-a58b8a512134" />
+<img width="2188" height="1464" alt="synth" src="https://github.com/user-attachments/assets/c8ae69cd-10be-4e9d-89fb-dcb6ba0cb36c" />
 <img width="2188" height="1464" alt="readme-cipher-fangs-edit" src="https://github.com/user-attachments/assets/95281ebf-5662-4bb5-9ac2-774438fa0339" />
 </p>
 
