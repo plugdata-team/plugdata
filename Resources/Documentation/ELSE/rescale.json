@@ -2,7 +2,7 @@
   "title": [
     "rescale"
   ],
-  "description": "rescale MIDI values",
+  "description": "rescale values to another range",
   "origin": "ELSE",
   "categories": [
     "MIDI",
