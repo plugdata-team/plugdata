@@ -14,17 +14,13 @@ inline juce::StringArray getPublicSponsorNames()
         juce::String::fromUTF8("Dan Weaver"),
         juce::String::fromUTF8("Denis Crowdy"),
         juce::String::fromUTF8("Elias Jackson"),
-        juce::String::fromUTF8("Inqb8tr-jp"),
-        juce::String::fromUTF8("James Correa"),
         juce::String::fromUTF8("Joshua A.C. Newman"),
         juce::String::fromUTF8("Naskomusic"),
         juce::String::fromUTF8("NothanUmber"),
         juce::String::fromUTF8("Psykoruptor"),
         juce::String::fromUTF8("Robert Agthe"),
-        juce::String::fromUTF8("Ryan Carter"),
         juce::String::fromUTF8("Skyler Kehren"),
         juce::String::fromUTF8("Stefan"),
-        juce::String::fromUTF8("Tristan Chambers"),
         juce::String::fromUTF8("Vasilii Milovidov"),
     };
 }
