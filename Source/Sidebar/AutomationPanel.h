@@ -34,6 +34,8 @@ class AutomationItem final : public Component
 
             textLabel.setJustificationType(Justification::centred);
             textLabel2.setJustificationType(Justification::centred);
+            textLabel.setFont(Fonts::getDefaultFont(15));
+            textLabel2.setFont(Fonts::getDefaultFont(15));
 
             auto const bestWidthText = Fonts::getStringWidth(textLabel.getText(), textLabel.getFont());
             auto const bestWidthErrorNameText = Fonts::getStringWidth(textLabel2.getText(), textLabel2.getFont());
@@ -72,6 +74,7 @@ class AutomationItem final : public Component
             addAndMakeVisible(&textLabel);
 
             textLabel.setJustificationType(Justification::centred);
+            textLabel.setFont(Fonts::getDefaultFont(15));
 
             confirmButton.onClick = [this] { onYes(); };
             dismissButton.onClick = [this] { onNo(); };
@@ -136,7 +139,7 @@ public:
             onDelete(this);
         };
 
-        nameLabel.setFont(Font(FontOptions(14)));
+        nameLabel.setFont(Fonts::getDefaultFont(14));
         nameLabel.setInterceptsMouseClicks(false, false);
 
         deleteButton.setSize(25, 25);
@@ -501,6 +504,11 @@ public:
     bool isParameterEnabled() const
     {
         return param->isEnabled();
+    }
+
+    void lookAndFeelChanged() override
+    {
+        nameLabel.setFont(Fonts::getDefaultFont(14));
     }
 
     void resized() override

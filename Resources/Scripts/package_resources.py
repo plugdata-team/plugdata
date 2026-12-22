@@ -421,4 +421,8 @@ resources = [
     "Filesystem"
 ]
 
+# Font for the classic themes, macOS and iOS use Menlo instead
+if platform.system() != "Darwin":
+    resources.append(project_root + "/Libraries/pure-data/font/DejaVuSansMono-Bold.ttf")
+
 generateBinaryDataArchive("../BinaryData", resources)

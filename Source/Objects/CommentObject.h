@@ -101,7 +101,7 @@ public:
     void showEditor() override
     {
         if (editor == nullptr) {
-            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont().withHeight(14.5).withHorizontalScale(calculateHorizontalScale()), objectText));
+            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont(14.5).withHorizontalScale(calculateHorizontalScale()), objectText));
             editor->setColour(TextEditor::textColourId, getThemeColours().commentTextColour);
 
             editor->setBorder(border);
@@ -115,7 +115,7 @@ public:
             editor->grabKeyboardFocus();
 
             editor->onTextChange = [this]() {
-                editor->applyFontToAllText(Fonts::getDefaultFont().withHeight(14.5).withHorizontalScale(calculateHorizontalScale()));
+                editor->applyFontToAllText(Fonts::getDefaultFont(14.5).withHorizontalScale(calculateHorizontalScale()));
             };
 
             editor->onFocusLost = [this] {
@@ -198,7 +198,7 @@ public:
         int const pdBoxWidth = charWidth * fontWidth;
         int interMaxLineWidth = 0;
         for (auto const& line : lines) {
-            int w = CachedFontStringWidth::get()->calculateStringWidth(Fonts::getDefaultFont().withHeight(14.5f), line) + 2;
+            int w = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(14.5f), line) + 2;
             interMaxLineWidth = jmax(interMaxLineWidth, w);
         }
 
@@ -216,7 +216,7 @@ public:
             fontWidth = glist_fontwidth(cnv->patch.getRawPointer());
         }
 
-        int const idealWidth = CachedFontStringWidth::get()->calculateStringWidth(Fonts::getDefaultFont().withHeight(14.5f).withHorizontalScale(calculateHorizontalScale()), objText) + 2;
+        int const idealWidth = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(14.5f).withHorizontalScale(calculateHorizontalScale()), objText) + 2;
 
         // We want to adjust the width so ideal text with aligns with fontWidth
         int const offset = idealWidth % fontWidth;
@@ -250,7 +250,7 @@ public:
 
         AttributedString attributedText(objText);
         attributedText.setColour(colour);
-        attributedText.setFont(Fonts::getDefaultFont().withHeight(14.5f).withHorizontalScale(calculateHorizontalScale()));
+        attributedText.setFont(Fonts::getDefaultFont(14.5f).withHorizontalScale(calculateHorizontalScale()));
         attributedText.setJustification(Justification::centredLeft);
         attributedText.setWordWrap(AttributedString::byChar);
         if (layout.update(attributedText, textWidth))

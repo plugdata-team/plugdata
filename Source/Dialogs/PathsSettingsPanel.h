@@ -120,7 +120,7 @@ public:
         editor.setColour(TextEditor::focusedOutlineColourId, Colours::transparentBlack);
         editor.setColour(TextEditor::outlineColourId, Colours::transparentBlack);
 
-        editor.setFont(Font(FontOptions(15)));
+        editor.setFont(Fonts::getDefaultFont(15));
 
         addAndMakeVisible(resetButton);
         resetButton.onClick = [this] {
@@ -478,7 +478,7 @@ public:
         editor.setColour(TextEditor::focusedOutlineColourId, Colours::transparentBlack);
         editor.setColour(TextEditor::outlineColourId, Colours::transparentBlack);
 
-        editor.setFont(Font(FontOptions(15)));
+        editor.setFont(Fonts::getDefaultFont(15));
 
         listBox.getViewport()->setScrollBarsShown(false, false, false, false);
 

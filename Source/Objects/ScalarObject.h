@@ -424,7 +424,7 @@ public:
         Graphics g(llgc);
         auto const textBounds = bounds.withZeroOrigin().toFloat();
         NVGGraphicsContext::ScopedAnchoredDraw anchor(llgc, textBounds);
-        g.setFont(getFont());
+        g.setFont(Fonts::getDefaultFont(15));
         g.setColour(getColour());
         g.drawText(getText(), textBounds, Justification::centredLeft);
     }
@@ -523,7 +523,7 @@ public:
             auto const symbolColour = numberToColour(fielddesc_getfloat(&object->x_color, templ, data, 1));
             DrawableText::setColour(symbolColour);
             auto const text = String::fromUTF8(buf);
-            auto const font = getFont();
+            auto const font = Fonts::getDefaultFont(15);
 
             setBoundingBox(Parallelogram<float>(Rectangle<float>(xloc, yloc, Fonts::getStringWidth(text, font) + 4.0f, font.getHeight() + 4.0f)));
             if (auto glist = canvas->patch.getPointer()) {

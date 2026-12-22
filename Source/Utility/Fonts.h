@@ -4,6 +4,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include "Utility/Config.h"
+#include "Utility/CachedStringWidth.h"
 
 enum FontStyle {
     Regular,
@@ -16,42 +17,66 @@ enum FontStyle {
 struct Fonts {
     Fonts()
     {
-        defaultTypeface = BinaryData::loadFont(BinaryData::InterVariable_ttf);
+        interTypeface = BinaryData::loadFont(BinaryData::InterVariable_ttf);
         monoTypeface = BinaryData::loadFont(BinaryData::RobotoMonoVariable_ttf);
         iconTypeface = BinaryData::loadFont(BinaryData::IconFont_ttf);
         emojiTypeface = BinaryData::loadFont(BinaryData::NotoEmoji_ttf);
 
         instance = this;
 
-        // The monospace typeface never changes, so its weighted variant only needs preparing once
+        monoFont = Font(FontOptions(monoTypeface));
         monoBoldFont = getWeightedFont(monoTypeface, 700.0f);
-        defaultFont = Font(FontOptions(defaultTypeface));
-
-        updateWeightedFonts();
+        updateDefaultFonts(interTypeface);
     }
 
-    static Font getDefaultFont() { return instance->defaultFont; }
-    static Font getBoldFont() { return instance->boldFont; }
-    static Font getSemiBoldFont() { return instance->semiBoldFont; }
-    static Font getIconFont() { return { FontOptions(instance->iconTypeface) }; }
-    static Font getMonospaceFont() { return { FontOptions(instance->monoTypeface) }; }
-    static Font getMonospaceBoldFont() { return instance->monoBoldFont; }
-    static Font getTabularNumbersFont() { return { FontOptions(instance->defaultTypeface).withFeatureEnabled(FontFeatureTag(1953396077u)) }; }
-
-    static void resetDefaultFont()
+    ~Fonts()
     {
-        instance->defaultTypeface = BinaryData::loadFont(BinaryData::InterVariable_ttf);
-        instance->defaultFont = Font(FontOptions(instance->defaultTypeface));
-        instance->updateWeightedFonts();
-        instance->updateFallbackFonts();
+        CachedStringWidth::clearCache();
     }
 
-    static void setDefaultFont(Font const& font)
+    // The current theme's font scale applies to all of these, except for icons
+    static Font getDefaultFont(float const height = 14.0f) { return getScaledFont(instance->defaultFont, height); }
+    static Font getBoldFont(float const height = 14.0f) { return getScaledFont(instance->boldFont, height); }
+    static Font getSemiBoldFont(float const height = 14.0f) { return getScaledFont(instance->semiBoldFont, height); }
+    static Font getTabularNumbersFont(float const height = 14.0f) { return getScaledFont(instance->tabularFont, height); }
+    static Font getMonospaceFont(float const height = 14.0f) { return getScaledFont(instance->monoFont, height); }
+    static Font getMonospaceBoldFont(float const height = 14.0f) { return getScaledFont(instance->monoBoldFont, height); }
+    static Font getIconFont(float const height = 14.0f) { return Font(FontOptions(instance->iconTypeface).withHeight(height)); }
+
+    // Find a font that we ship, or one that is installed on the system
+    static std::optional<Font> findFont(String const& name, float const height, int const style = Font::plain)
     {
-        instance->defaultTypeface = font.getTypefacePtr();
-        instance->defaultFont = Font(FontOptions(instance->defaultTypeface));
-        instance->updateWeightedFonts();
-        instance->updateFallbackFonts();
+        Font font(FontOptions(name, height, style));
+        if (name == "Inter")
+            font = Font(FontOptions(instance->interTypeface)).withStyle(style);
+#if !JUCE_MAC && !JUCE_IOS
+        else if (name == "DejaVu Sans Mono Bold") {
+            if (!instance->dejaVuTypeface)
+                instance->dejaVuTypeface = BinaryData::loadFont(BinaryData::DejaVuSansMono_Bold_ttf);
+            font = Font(FontOptions(instance->dejaVuTypeface));
+        }
+#endif
+        if (font.getTypefacePtr() == nullptr)
+            return std::nullopt;
+
+        return getScaledFont(font, height);
+    }
+
+    static void setDefaultFont(String const& name, float const scale)
+    {
+        if (name == instance->defaultFontName && scale == instance->fontScale)
+            return;
+
+        // macOS returns a substitute for missing fonts
+        auto const font = findFont(name, 14.0f);
+        auto const isInstalled = font && name.startsWithIgnoreCase(font->getTypefacePtr()->getName());
+        {
+            ScopedLock const lock(instance->fontLock);
+            instance->defaultFontName = name;
+            instance->fontScale = jlimit(0.8f, 1.2f, scale);
+            instance->updateDefaultFonts(isInstalled ? font->getTypefacePtr() : instance->interTypeface);
+        }
+        CachedStringWidth::clearCache();
     }
 
     static float getStringWidth(String text, Font font)
@@ -61,7 +86,7 @@ struct Fonts {
 
     static float getStringWidth(String text, float fontSize)
     {
-        return GlyphArrangement().getStringWidth(Font(FontOptions(fontSize)), text);
+        return GlyphArrangement().getStringWidth(getDefaultFont(fontSize), text);
     }
 
     static float getStringWidth(String text)
@@ -76,7 +101,7 @@ struct Fonts {
 
     static int getStringWidthInt(String text, float fontSize)
     {
-        return GlyphArrangement().getStringWidth(Font(FontOptions(fontSize)), text);
+        return GlyphArrangement().getStringWidth(getDefaultFont(fontSize), text);
     }
 
     static int getStringWidthInt(String text)
@@ -108,14 +133,14 @@ struct Fonts {
     }
 
 
-    static std::optional<Font> findFont(File const& dirToSearch, String const& typefaceFileName)
+    static std::optional<Font> findFont(File const& dirToSearch, String const& typefaceFileName, float const height)
     {
         Array<File> fontFiles = dirToSearch.getParentDirectory().findChildFiles(File::findFiles, false, "*.ttf;*.otf;");
         for (auto font : fontFiles) {
             if (font.getFileNameWithoutExtension() == typefaceFileName) {
                 auto it = fontTable.find(font.getFullPathName());
                 if (it != fontTable.end()) {
-                    return it->second;
+                    return getScaledFont(it->second, height);
                 }
                 if (font.existsAsFile()) {
                     auto const fileStream = font.createInputStream();
@@ -126,7 +151,7 @@ struct Fonts {
                     fileStream->readIntoMemoryBlock(fontData);
                     auto typeface = Typeface::createSystemTypefaceFor(fontData.getData(), fontData.getSize());
                     auto cachedFont = fontTable.try_emplace(font.getFullPathName(), FontOptions(typeface));
-                    return cachedFont.first->second;
+                    return getScaledFont(cachedFont.first->second, height);
                 }
             }
         }
@@ -141,7 +166,7 @@ struct Fonts {
             fontHeight = bounds.getHeight() / 1.2f;
 
         auto const justification = centred ? Justification::centred : Justification::centredLeft;
-        auto const font = Fonts::getIconFont().withHeight(fontHeight);
+        auto const font = Fonts::getIconFont(fontHeight);
         g.setFont(font);
         g.setColour(colour);
         g.drawText(icon, bounds, justification, false);
@@ -152,33 +177,26 @@ struct Fonts {
         drawIcon(g, icon, { x, y, size, size }, colour, fontHeight, centred);
     }
 
-    static Font getFontFromStyle(FontStyle const style)
+    static Font getFontFromStyle(FontStyle const style, float const height)
     {
-        Font font = Font(FontOptions());
         switch (style) {
-        case Regular:
-            font = Fonts::getDefaultFont();
-            break;
         case Bold:
-            font = Fonts::getBoldFont();
-            break;
+            return getBoldFont(height);
         case Semibold:
-            font = Fonts::getSemiBoldFont();
-            break;
+            return getSemiBoldFont(height);
         case Monospace:
-            font = Fonts::getMonospaceFont();
-            break;
+            return getMonospaceFont(height);
         case Tabular:
-            font = Fonts::getTabularNumbersFont();
-            break;
+            return getTabularNumbersFont(height);
+        default:
+            return getDefaultFont(height);
         }
-        return font;
     }
 
     // For drawing bold, semibold or thin text
     static void drawStyledTextSetup(Graphics& g, Colour const colour, FontStyle const style, int const fontHeight = 15)
     {
-        g.setFont(getFontFromStyle(style).withHeight(fontHeight));
+        g.setFont(getFontFromStyle(style, fontHeight));
         g.setColour(colour);
     }
 
@@ -206,7 +224,7 @@ struct Fonts {
     // For drawing regular text
     static void drawText(Graphics& g, String const& textToDraw, Rectangle<float> const bounds, Colour const colour, int const fontHeight = 15, Justification const justification = Justification::centredLeft)
     {
-        g.setFont(Fonts::getDefaultFont().withHeight(fontHeight));
+        g.setFont(Fonts::getDefaultFont(fontHeight));
         g.setColour(colour);
         g.drawText(textToDraw, bounds, justification);
     }
@@ -214,7 +232,7 @@ struct Fonts {
     // For drawing regular text
     static void drawText(Graphics& g, String const& textToDraw, Rectangle<int> const bounds, Colour const colour, int const fontHeight = 15, Justification const justification = Justification::centredLeft)
     {
-        g.setFont(Fonts::getDefaultFont().withHeight(fontHeight));
+        g.setFont(Fonts::getDefaultFont(fontHeight));
         g.setColour(colour);
         g.drawText(textToDraw, bounds, justification);
     }
@@ -226,7 +244,7 @@ struct Fonts {
 
     static void drawFittedText(Graphics& g, String const& textToDraw, Rectangle<int> const bounds, Colour const colour, int const numLines = 1, float const minimumHoriontalScale = 1.0f, float const fontHeight = 15.0f, Justification const justification = Justification::centredLeft, FontStyle const style = FontStyle::Regular)
     {
-        g.setFont(getFontFromStyle(style).withHeight(fontHeight));
+        g.setFont(getFontFromStyle(style, fontHeight));
         g.setColour(colour);
         g.drawFittedText(textToDraw, bounds, justification, numLines, minimumHoriontalScale);
     }
@@ -252,11 +270,20 @@ private:
         return false;
     }
 
-    // Re-prepare the weighted variants of the current typeface, so we don't have to clone on every request
-    void updateWeightedFonts()
+    static Font getScaledFont(Font const& font, float const height)
     {
-        boldFont = getWeightedFont(defaultTypeface, 700.0f);
-        semiBoldFont = getWeightedFont(defaultTypeface, 600.0f);
+        ScopedLock const lock(instance->fontLock);
+        return font.withHeight(height * instance->fontScale);
+    }
+
+    // Prepare the variants of the default typeface in advance, so we don't have to clone on every request
+    void updateDefaultFonts(Typeface::Ptr const& typeface)
+    {
+        defaultFont = Font(FontOptions(typeface));
+        tabularFont = Font(FontOptions(typeface).withFeatureEnabled(FontFeatureTag(1953396077u)));
+        boldFont = getWeightedFont(typeface, 700.0f);
+        semiBoldFont = getWeightedFont(typeface, 600.0f);
+        updateFallbackFonts();
     }
 
     // Families to try before handing over to the OS's own font fallback.
@@ -302,15 +329,24 @@ private:
     // This is effectively a singleton because it's loaded through SharedResourcePointer
     static inline Fonts* instance = nullptr;
 
-    Typeface::Ptr defaultTypeface;
+    Typeface::Ptr interTypeface;
     Typeface::Ptr iconTypeface;
     Typeface::Ptr monoTypeface;
     Typeface::Ptr emojiTypeface;
+#if !JUCE_MAC && !JUCE_IOS
+    Typeface::Ptr dejaVuTypeface;
+#endif
 
-    // Weighted fonts prepared in advance, refreshed whenever the current font changes
+    // Patch silhouettes get measured on a background thread
+    CriticalSection fontLock;
+    String defaultFontName = "Inter";
+    float fontScale = 1.0f;
+
     Font defaultFont { FontOptions() };
+    Font tabularFont { FontOptions() };
     Font boldFont { FontOptions() };
     Font semiBoldFont { FontOptions() };
+    Font monoFont { FontOptions() };
     Font monoBoldFont { FontOptions() };
 
     static inline auto fontTable = UnorderedMap<String, Font>();

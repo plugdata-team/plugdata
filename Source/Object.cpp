@@ -531,8 +531,10 @@ void Object::triggerOverlayActiveState()
 
 void Object::lookAndFeelChanged()
 {
-    if (gui)
+    if (gui) {
+        updateBounds(); // The font may have changed
         gui->updateLabel();
+    }
 }
 
 void Object::moved()
@@ -1302,7 +1304,7 @@ void Object::performRender(NVGcontext* nvg)
         auto const fillColour = nvgColour(colours.objectSelectedOutlineColour);
         nanovg::nvgDrawRoundedRect(nvg, indexBounds.getX(), indexBounds.getY(), indexBounds.getWidth(), indexBounds.getHeight(), fillColour, fillColour, 2.0f);
 
-        Fonts::drawText(cnv->editor->getNanoLLGC(), text, indexBounds.toFloat(), Fonts::getDefaultFont().withHeight(8.0f), colours.objectSelectedOutlineColour.contrasting(), Justification::centred);
+        Fonts::drawText(cnv->editor->getNanoLLGC(), text, indexBounds.toFloat(), Fonts::getDefaultFont(8.0f), colours.objectSelectedOutlineColour.contrasting(), Justification::centred);
     }
 
     renderIolets(nvg);
@@ -1410,7 +1412,7 @@ void Object::openNewObjectEditor()
         newObjectEditor = std::make_unique<TextEditor>();
 
         auto* editor = newObjectEditor.get();
-        editor->applyFontToAllText(Font(FontOptions(15)));
+        editor->applyFontToAllText(Fonts::getDefaultFont(15));
 
         copyAllExplicitColoursTo(*editor);
         editor->setColour(TextEditor::textColourId, getThemeColours(*this).canvasTextColour);
@@ -1508,7 +1510,7 @@ void Object::textEditorTextChanged(TextEditor& ed)
     }
 
     // For resize-while-typing behaviour
-    auto newWidth = CachedStringWidth<15>::calculateStringWidth(currentText) + 14.0f;
+    auto newWidth = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(15), currentText) + 14.0f;
     newWidth += Object::doubleMargin;
 
     auto const numLines = StringArray::fromLines(currentText.trimEnd()).size();

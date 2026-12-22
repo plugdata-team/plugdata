@@ -210,7 +210,7 @@ public:
     void resized() override
     {
         input.setBounds(getLocalBounds());
-        input.setFont(input.getFont().withHeight(getHeight() - 6));
+        input.setFontHeight(getHeight() - 6);
     }
 
     void propertyChanged(Value& value) override

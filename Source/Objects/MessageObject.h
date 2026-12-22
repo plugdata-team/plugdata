@@ -73,7 +73,7 @@ public:
         }
 
         // Calculating string width is expensive, so we cache all the strings that we already calculated the width for
-        int const idealWidth = CachedStringWidth<15>::calculateStringWidth(objText) + 13;
+        int const idealWidth = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(15), objText) + 13;
 
         // We want to adjust the width so ideal text with aligns with fontWidth
         int const offset = idealWidth % fontWidth;
@@ -108,7 +108,7 @@ public:
 
         AttributedString attributedText(objText);
         attributedText.setColour(colour);
-        attributedText.setFont(Fonts::getDefaultFont().withHeight(15));
+        attributedText.setFont(Fonts::getDefaultFont(15));
         attributedText.setJustification(Justification::centredLeft);
         attributedText.setWordWrap(AttributedString::byChar);
         if (layout.update(attributedText, textWidth))
@@ -221,7 +221,7 @@ public:
     void showEditor() override
     {
         if (editor == nullptr) {
-            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont().withHeight(15), objectText));
+            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont(15), objectText));
             editor->setBorder(border);
             editor->setBounds(getLocalBounds());
             editor->addListener(this);

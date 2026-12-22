@@ -374,7 +374,7 @@ public:
         }
 
         // Calculating string width is expensive, so we cache all the strings that we already calculated the width for
-        int const idealWidth = CachedStringWidth<15>::calculateStringWidth(objText) + 13;
+        int const idealWidth = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(15), objText) + 13;
 
         int textWidth;
         if (objText.isEmpty()) { // If text is empty, set to minimum width
@@ -454,7 +454,7 @@ public:
             objText += '\n';
 
         auto const colour = colours.canvasTextColour;
-        auto const font = Fonts::getDefaultFont().withHeight(15);
+        auto const font = Fonts::getDefaultFont(15);
         bool const highlightObjectSyntax = getPlugDataLook(*this).getUseSyntaxHighlighting() && isValid;
 
         AttributedString attributedText;
@@ -551,7 +551,7 @@ public:
     void showEditor() override
     {
         if (editor == nullptr) {
-            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont().withHeight(15), objectText));
+            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont(15), objectText));
             editor->setBorder(border);
             editor->setBounds(getLocalBounds());
             editor->addListener(this);

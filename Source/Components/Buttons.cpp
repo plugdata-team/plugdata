@@ -44,7 +44,7 @@ void MainToolbarButton::paint(Graphics& g)
 
     auto const textColour = colours.toolbarTextColour.withMultipliedAlpha(isEnabled() ? 1.0f : 0.5f);
 
-    g.setFont(Fonts::getIconFont().withHeight(getHeight() / 2.7));
+    g.setFont(Fonts::getIconFont(getHeight() / 2.7));
     g.setColour(textColour);
     g.drawText(getButtonText(), bounds, Justification::centred);
 }
@@ -192,8 +192,8 @@ void SettingsToolbarButton::paint(Graphics& g)
     }
 
     auto const textColour = colours.toolbarTextColour;
-    auto const boldFont = Fonts::getBoldFont().withHeight(13.5f);
-    auto const iconFont = Fonts::getIconFont().withHeight(13.5f);
+    auto const boldFont = Fonts::getBoldFont(13.5f);
+    auto const iconFont = Fonts::getIconFont(13.5f);
 
     AttributedString attrStr;
     attrStr.setJustification(Justification::centred);
@@ -240,7 +240,7 @@ void CalloutMenuButton::paint(Graphics& g)
     auto shortcutBounds = getLocalBounds().removeFromRight(64).withSize(64, 24).translated(-8, 4);
 #if JUCE_MAC
     for (int i = keyboardShortcut.length() - 1; i >= 0; i--) {
-        auto font = Fonts::getSemiBoldFont().withHeight(10.5f);
+        auto font = Fonts::getSemiBoldFont(10.5f);
         auto text = keyboardShortcut.substring(i, i + 1);
         auto width = std::max(Fonts::getStringWidthInt(text, font) + 4, 16);
         auto b = shortcutBounds.removeFromRight(width).toFloat().reduced(1.0f, 5.0f).translated(1.5f, 0.5f);
@@ -249,13 +249,13 @@ void CalloutMenuButton::paint(Graphics& g)
         g.fillRoundedRectangle(b.toFloat(), 3.0f);
 
         g.setColour(colours.popupMenuTextColour.withAlpha(isEnabled() ? 0.8f : 0.3f));
-        g.setFont(Fonts::getSemiBoldFont().withHeight(11));
+        g.setFont(Fonts::getSemiBoldFont(11));
         g.drawText(text, b, Justification::centred);
     }
 #elif JUCE_WINDOWS || JUCE_LINUX || JUCE_BSD
     auto keys = StringArray::fromTokens(keyboardShortcut, "+", "");
     for (int i = keys.size() - 1; i >= 0; i--) {
-        auto font = Fonts::getSemiBoldFont().withHeight(10.5f);
+        auto font = Fonts::getSemiBoldFont(10.5f);
         auto width = std::max(Fonts::getStringWidthInt(keys[i].trim(), font) + 8, 15);
         auto b = shortcutBounds.removeFromRight(width).reduced(1, 5);
 

@@ -265,8 +265,7 @@ public:
 
     void paint(Graphics& g) override
     {
-        auto const font = Font(FontOptions(fontName, 15, Font::plain));
-        g.setFont(font);
+        g.setFont(Fonts::findFont(fontName, 15).value_or(Fonts::getDefaultFont(15)));
         g.setColour(getThemeColours(*this).panelTextColour);
         g.drawText(fontName, getLocalBounds().reduced(2), Justification::centredLeft);
     }
@@ -290,6 +289,9 @@ PropertiesPanel::FontComponent::FontComponent(String const& propertyName, Value 
         }
     }
     extraFontOptions.addIfNotAlreadyThere("Inter");
+#if !JUCE_MAC && !JUCE_IOS
+    extraFontOptions.addIfNotAlreadyThere("DejaVu Sans Mono Bold");
+#endif
 
     auto const offset = extraFontOptions.size();
     extraFontOptions.addArray(options);
@@ -543,7 +545,6 @@ PropertiesPanel::ColourComponent::ColourComponent(String const& propertyName, Va
     addAndMakeVisible(hexValueEditor);
     hexValueEditor.setJustificationType(Justification::centred);
     hexValueEditor.setInterceptsMouseClicks(false, true);
-    hexValueEditor.setFont(Fonts::getTabularNumbersFont().withHeight(13.0f));
 
     hexValueEditor.onEditorShow = [this] {
         auto* editor = hexValueEditor.getCurrentTextEditor();
@@ -573,6 +574,12 @@ PropertiesPanel::ColourComponent::ColourComponent(String const& propertyName, Va
     updateHexValue();
 
     setLookAndFeel(nullptr);
+    lookAndFeelChanged();
+}
+
+void PropertiesPanel::ColourComponent::lookAndFeelChanged()
+{
+    hexValueEditor.setFont(Fonts::getTabularNumbersFont(13.0f));
 }
 
 PropertiesPanel::ColourComponent::~ColourComponent()
@@ -827,7 +834,7 @@ void PropertiesPanel::PathComponent::paint(Graphics& g)
     PropertiesPanelProperty::paint(g);
 
     auto const bounds = getLocalBounds().withLeft(getWidth() / 2).withTrimmedRight(getHeight()).reduced(5, 0);
-    auto const font = Fonts::getDefaultFont().withHeight(14);
+    auto const font = Fonts::getDefaultFont(14);
     auto const separator = String(File::getSeparatorString());
 
     // Drop leading directories, then leading characters, until the path fits
@@ -1000,7 +1007,7 @@ void PropertiesPanel::paint(Graphics& g)
 {
     if (isEmpty()) {
         g.setColour(getThemeColours(*this).panelTextColour.withAlpha(0.5f));
-        g.setFont(14.0f);
+        g.setFont(Fonts::getDefaultFont());
         g.drawText(messageWhenEmpty, getLocalBounds().withHeight(30),
             Justification::centred, true);
     }

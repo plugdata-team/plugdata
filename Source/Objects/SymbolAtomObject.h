@@ -91,13 +91,13 @@ public:
 
     void resized() override
     {
-        input.setFont(Font(FontOptions(getHeight() - 6)));
+        input.setFont(Fonts::getDefaultFont(getHeight() - 6));
         input.setBounds(getLocalBounds());
     }
 
     Rectangle<int> getPdBounds() override
     {
-        return atomHelper.getPdBounds(Fonts::getStringWidth(input.getText(true), input.getFont()));
+        return atomHelper.getPdBounds(Fonts::getStringWidth(input.getText(true), atomHelper.getAtomHeight() - 6));
     }
 
     void setPdBounds(Rectangle<int> const b) override
@@ -143,6 +143,7 @@ public:
         input.setColour(Label::textWhenEditingColourId, colours.canvasTextColour);
         input.setColour(Label::textColourId, colours.canvasTextColour);
         input.setColour(TextEditor::textColourId, colours.canvasTextColour);
+        input.setFont(Fonts::getDefaultFont(atomHelper.getAtomHeight() - 6));
         repaint();
     }
 

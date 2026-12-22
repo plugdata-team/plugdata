@@ -43,10 +43,6 @@ class AtomHelper {
 
     pd::WeakReference ptr;
 
-    int lastFontHeight = 10;
-    hash32 lastLabelTextHash = 0;
-    int lastLabelLength = 0;
-
 public:
     Value labelColour = SynchronousValue();
     Value fontSize = SynchronousValue(5.0f);
@@ -292,7 +288,7 @@ public:
             auto const bounds = getLabelBounds();
 
             label->setBounds(bounds);
-            label->setFont(Font(FontOptions(fontHeight)));
+            label->setFont(Fonts::getDefaultFont(fontHeight));
             label->setText(text, dontSendNotification);
 
             auto const& colours = getThemeColours(*object);
@@ -331,15 +327,7 @@ public:
         int const fontWidth = sys_fontwidth(fontHeight);
         int const labelSpace = fontWidth * (getExpandedLabelText().length() + 1);
 
-        auto const currentHash = hash(getExpandedLabelText());
-        int labelLength = lastLabelLength;
-
-        if (lastFontHeight != fontHeight || lastLabelTextHash != currentHash) {
-            labelLength = Fonts::getStringWidthInt(getExpandedLabelText(), fontHeight);
-            lastFontHeight = fontHeight;
-            lastLabelTextHash = currentHash;
-            lastLabelLength = labelLength;
-        }
+        int const labelLength = CachedStringWidth::calculateSingleLineWidth(Fonts::getDefaultFont(fontHeight), getExpandedLabelText());
 
         int labelPosition = 0;
         if (auto atom = ptr.get<t_fake_gatom>()) {

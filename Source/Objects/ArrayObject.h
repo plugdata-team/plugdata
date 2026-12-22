@@ -360,7 +360,7 @@ public:
             auto const position = getLocalBounds().getCentre();
             auto const errorText = "array " + getUnexpandedName() + " is invalid";
 
-            Fonts::drawText(object->cnv->editor->getNanoLLGC(), errorText, position.toFloat(), Fonts::getDefaultFont().withHeight(11), colours.canvasTextColour, Justification::centred);
+            Fonts::drawText(object->cnv->editor->getNanoLLGC(), errorText, position.toFloat(), Fonts::getDefaultFont(11), colours.canvasTextColour, Justification::centred);
             error = false;
         } else if (visible) {
             paintGraph(nvg);
@@ -1386,7 +1386,7 @@ public:
 
         if (title.isNotEmpty()) {
             int constexpr fontHeight = 14.0f;
-            auto font = Font(FontOptions(fontHeight));
+            auto font = Fonts::getDefaultFont(fontHeight);
             auto bounds = object->getBounds().reduced(Object::margin).removeFromTop(fontHeight + 2).withWidth(Fonts::getStringWidthInt(title, font));
 
             bounds.translate(2, -(fontHeight + 2));

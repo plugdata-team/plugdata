@@ -544,7 +544,7 @@ private:
 
         auto layout = TextLayout();
         auto description = AttributedString(info.description);
-        description.setFont(Font(FontOptions(14.5f)));
+        description.setFont(Fonts::getDefaultFont(14.5f));
         description.setColour(textColour);
         layout.createLayout(description, textBounds.getWidth(), 150);
 
@@ -785,8 +785,8 @@ class PatchFullDisplay final : public Component
             g.setColour(outlineColour);
             g.drawRoundedRectangle(b, Corners::defaultCornerRadius, 1.5f);
 
-            auto const boldFont = Fonts::getBoldFont().withHeight(14.0f);
-            auto const iconFont = Fonts::getIconFont().withHeight(14.0f);
+            auto const boldFont = Fonts::getBoldFont(14.0f);
+            auto const iconFont = Fonts::getIconFont(14.0f);
 
             // Draw icon and text
             AttributedString attrStr;
@@ -929,7 +929,7 @@ public:
         g.drawRoundedRectangle(image.getBounds().toFloat(), Corners::largeCornerRadius, 1.0f);
 
         if (downloadProgress != 0.0f) {
-            g.setFont(Fonts::getDefaultFont().withHeight(14.0f));
+            g.setFont(Fonts::getDefaultFont(14.0f));
             g.setColour(colours.panelTextColour.withAlpha(0.75f));
             g.drawText("Installing: " + String(downloadProgress) + "%", downloadButton.getBounds().translated(0, 30), Justification::centred);
 
@@ -958,10 +958,10 @@ public:
         auto const textColour = colours.panelTextColour;
         g.setColour(textColour);
 
-        g.setFont(Fonts::getBoldFont().withHeight(26));
+        g.setFont(Fonts::getBoldFont(26));
         g.drawText(currentPatch.title, contentArea.removeFromTop(40), Justification::centredLeft);
 
-        g.setFont(Fonts::getDefaultFont().withHeight(16.5f));
+        g.setFont(Fonts::getDefaultFont(16.5f));
         g.drawText("by " + currentPatch.author, contentArea.removeFromTop(24), Justification::centredLeft);
 
         contentArea.removeFromTop(8);
@@ -974,7 +974,7 @@ public:
 
         auto layout = TextLayout();
         AttributedString descriptionText(currentPatch.description);
-        descriptionText.setFont(Font(FontOptions(15.5f)));
+        descriptionText.setFont(Fonts::getDefaultFont(15.5f));
         descriptionText.setColour(textColour);
         layout.createLayout(descriptionText, contentArea.getWidth(), contentArea.getHeight());
 
@@ -998,13 +998,13 @@ public:
             auto infoBounds = extraInfoBounds.removeFromLeft(extraInfoItemWidth).withSizeKeepingCentre(110, 32).translated(-12, 0);
 
             g.setColour(getThemeColours(*this).panelTextColour);
-            g.setFont(Fonts::getIconFont().withHeight(15));
+            g.setFont(Fonts::getIconFont(15));
             g.drawText(icon, infoBounds.removeFromLeft(24), Justification::centredLeft);
 
-            g.setFont(Fonts::getBoldFont().withHeight(15));
+            g.setFont(Fonts::getBoldFont(15));
             g.drawText(label, infoBounds.removeFromTop(16), Justification::centredLeft);
 
-            g.setFont(Fonts::getDefaultFont().withHeight(15));
+            g.setFont(Fonts::getDefaultFont(15));
             g.drawText(value, infoBounds, Justification::centredLeft);
         };
 
@@ -1021,7 +1021,7 @@ public:
         contentArea.removeFromTop(12);
 
         g.setColour(textColour);
-        g.setFont(Fonts::getSemiBoldFont().withHeight(16.5f));
+        g.setFont(Fonts::getSemiBoldFont(16.5f));
         g.drawText("More patches", contentArea.removeFromTop(30), Justification::centredLeft);
 
         g.setColour(textColour.withAlpha(0.25f));

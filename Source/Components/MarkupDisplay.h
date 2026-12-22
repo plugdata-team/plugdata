@@ -341,12 +341,12 @@ protected:
 
                     currentColour = nextColour;
                     if (needsNewFont) {
-                        font = Fonts::getDefaultFont().withHeight(15);
+                        font = Fonts::getDefaultFont(15);
                         if (bold) {
-                            font = Fonts::getBoldFont().withHeight(15);
+                            font = Fonts::getBoldFont(15);
                         }
                         if (italic) {
-                            font = Fonts::getDefaultFont().italicised().withHeight(15);
+                            font = Fonts::getDefaultFont(15).italicised();
                         }
                     }
                 }
@@ -799,11 +799,11 @@ public:
         if (fileSource) {
             image = fileSource->getImageForFilename(filename);
         } else {
-            imageMissingMessage.append("no file source. ", Font(FontOptions(14)), defaultColour);
+            imageMissingMessage.append("no file source. ", Fonts::getDefaultFont(14), defaultColour);
             image = Image();
         }
         if (!image.isValid()) {
-            imageMissingMessage.append(filename + " not found.", Font(FontOptions(14)), defaultColour);
+            imageMissingMessage.append(filename + " not found.", Fonts::getDefaultFont(14), defaultColour);
         }
     }
 
@@ -822,12 +822,12 @@ public:
         if (fileSource) {
             image = fileSource->getImageForFilename(srcAttribute);
         } else {
-            imageMissingMessage.append("no file source. ", Font(FontOptions(14)), defaultColour);
+            imageMissingMessage.append("no file source. ", Fonts::getDefaultFont(14), defaultColour);
             image = Image();
         }
 
         if (!image.isValid()) {
-            imageMissingMessage.append(srcAttribute + " not found.", Font(FontOptions(14)), defaultColour);
+            imageMissingMessage.append(srcAttribute + " not found.", Fonts::getDefaultFont(14), defaultColour);
         }
     }
 
@@ -972,7 +972,7 @@ public:
         colours.set("gray", "#777");
 
         // default font
-        font = Fonts::getDefaultFont().withHeight(15);
+        font = Fonts::getDefaultFont(15);
 
         // default table backgrounds
         tableBGHeader = Block::parseHexColourStatic(colours["lightcyan"], Colours::black);

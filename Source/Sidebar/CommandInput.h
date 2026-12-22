@@ -254,7 +254,7 @@ public:
         commandInput.setBorder({ 4, 3, 0, 0 });
         commandInput.addKeyListener(this);
         commandInput.addMouseListener(this, false);
-        commandInput.setFont(Fonts::getDefaultFont().withHeight(15));
+        commandInput.setFont(Fonts::getDefaultFont(15));
 
         commandInput.setColour(TextEditor::backgroundColourId, Colours::transparentBlack);
         commandInput.setColour(TextEditor::outlineColourId, Colours::transparentBlack);
@@ -803,9 +803,14 @@ public:
         g.drawHorizontalLine(getHeight() - inputHeight, 0, getWidth());
 
         g.setColour(colours.sidebarTextColour);
-        g.setFont(Fonts::getSemiBoldFont().withHeight(15));
+        g.setFont(Fonts::getSemiBoldFont(15));
         g.drawText(consoleTargetName, inputRow.getX() + 9, inputRow.getY(),
             consoleTargetLength, inputRow.getHeight() - 1, Justification::centredLeft);
+    }
+
+    void lookAndFeelChanged() override
+    {
+        commandInput.applyFontToAllText(Fonts::getDefaultFont(15));
     }
 
     void resized() override
@@ -818,7 +823,7 @@ public:
             auto helperBounds = bounds.removeFromTop(helperSpace);
             helperBounds.removeFromLeft(8);
             for (auto* btn : helperButtons) {
-                auto const w = CachedStringWidth<14>::calculateStringWidth(btn->getButtonText()) + 15;
+                auto const w = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(14), btn->getButtonText()) + 15;
                 btn->setBounds(helperBounds.removeFromLeft(w).reduced(1, 3));
             }
         }
@@ -848,7 +853,7 @@ public:
         consoleTargetName = target + " >";
         if (target == "empty")
             consoleTargetName = ">";
-        consoleTargetLength = CachedStringWidth<15>::calculateStringWidth(consoleTargetName) + 4;
+        consoleTargetLength = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(15), consoleTargetName) + 4;
         commandInput.setBounds(commandInput.getBounds().withLeft(consoleTargetLength + 4));
 
         updateHelperCommands();

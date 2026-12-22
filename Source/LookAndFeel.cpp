@@ -84,7 +84,7 @@ private:
 
 PlugDataLook::PlugDataLook()
 {
-    applyDefaultFont();
+    setDefaultSansSerifTypeface(Fonts::getDefaultFont().getTypefacePtr());
 }
 
 void PlugDataLook::settingsChanged(String const& name, var const& value)
@@ -115,7 +115,7 @@ void PlugDataLook::drawKeymapChangeButton (Graphics& g, int width, int height, B
         }
 
         g.setColour(textColour);
-        g.setFont(static_cast<float>(height * 0.6f));
+        g.setFont(Fonts::getDefaultFont(height * 0.6f));
         g.drawFittedText(keyDescription, 4, 0, width - 8, height, Justification::centred, 1);
     }
     else
@@ -181,7 +181,7 @@ void PlugDataLook::drawButtonText(Graphics& g, TextButton& button, bool isMouseO
     Font font(getTextButtonFont(button, button.getHeight()));
 
     if (static_cast<bool>(button.getProperties().getVarPointer("bold_text"))) {
-        font = Font(Fonts::getSemiBoldFont()).withHeight(button.getHeight() * 0.65f);
+        font = Fonts::getSemiBoldFont(button.getHeight() * 0.65f);
     }
 
     g.setFont(font);
@@ -209,7 +209,7 @@ void PlugDataLook::drawButtonText(Graphics& g, TextButton& button, bool isMouseO
 
 Font PlugDataLook::getTextButtonFont(TextButton& but, int const buttonHeight)
 {
-    return { FontOptions(buttonHeight / 1.7f) };
+    return Fonts::getDefaultFont(buttonHeight / 1.7f);
 }
 
 Button* PlugDataLook::createDocumentWindowButton(int const buttonType)
@@ -283,7 +283,7 @@ void PlugDataLook::positionDocumentWindowButtons(DocumentWindow& window,
 
 Font PlugDataLook::getTabButtonFont(TabBarButton&, float height)
 {
-    return Fonts::getDefaultFont().withHeight(13.5f);
+    return Fonts::getDefaultFont(13.5f);
 }
 
 void PlugDataLook::drawScrollbar(Graphics& g, ScrollBar& scrollbar, int x, int y, int width, int height,
@@ -442,7 +442,7 @@ void PlugDataLook::drawPopupMenuItem(Graphics& g, Rectangle<int> const& area,
 
 #if JUCE_MAC
         for (int i = shortcutKeyText.length() - 1; i >= 0; i--) {
-            auto font = Fonts::getSemiBoldFont().withHeight(10.5f);
+            auto font = Fonts::getSemiBoldFont(10.5f);
             auto text = shortcutKeyText.substring(i, i + 1);
             auto width = std::max(Fonts::getStringWidthInt(text, font) + 4, 16);
             auto b = shortcutBounds.removeFromRight(width).toFloat().reduced(1.0f, 5.0f).translated(1.5f, 0.5f);
@@ -451,13 +451,13 @@ void PlugDataLook::drawPopupMenuItem(Graphics& g, Rectangle<int> const& area,
             g.fillRoundedRectangle(b.toFloat(), 3.0f);
 
             g.setColour(colours.popupMenuTextColour.withAlpha(isActive ? 0.8f : 0.3f));
-            g.setFont(Fonts::getSemiBoldFont().withHeight(11));
+            g.setFont(Fonts::getSemiBoldFont(11));
             g.drawText(text, b, Justification::centred);
         }
 #else
         auto keys = StringArray::fromTokens(shortcutKeyText, "+", "");
         for (int i = keys.size() - 1; i >= 0; i--) {
-            auto font = Fonts::getSemiBoldFont().withHeight(10.5f);
+            auto font = Fonts::getSemiBoldFont(10.5f);
             auto width = std::max(Fonts::getStringWidthInt(keys[i].trim(), font) + 8, 15);
             auto b = shortcutBounds.removeFromRight(width).reduced(1, 5);
 
@@ -650,11 +650,11 @@ void PlugDataLook::drawTooltip(Graphics& g, String const& text, int const width,
         if (line.contains("(") && line.contains(")")) {
             auto const type = line.fromFirstOccurrenceOf("(", false, false).upToFirstOccurrenceOf(")", false, false);
             auto const description = line.fromFirstOccurrenceOf(")", false, false);
-            s.append(type + ":", Fonts::getSemiBoldFont().withHeight(tooltipFontSize), colours.popupMenuTextColour);
+            s.append(type + ":", Fonts::getSemiBoldFont(tooltipFontSize), colours.popupMenuTextColour);
 
-            s.append(description + "\n", Font(FontOptions(tooltipFontSize)), colours.popupMenuTextColour);
+            s.append(description + "\n", Fonts::getDefaultFont(tooltipFontSize), colours.popupMenuTextColour);
         } else {
-            s.append(line, Font(FontOptions(tooltipFontSize)), colours.popupMenuTextColour);
+            s.append(line, Fonts::getDefaultFont(tooltipFontSize), colours.popupMenuTextColour);
         }
     }
 
@@ -669,7 +669,7 @@ void PlugDataLook::drawTooltip(Graphics& g, String const& text, int const width,
 
 Font PlugDataLook::getComboBoxFont(ComboBox& box)
 {
-    return Fonts::getDefaultFont().withHeight(std::clamp(box.getHeight() * 0.85f, 13.5f, 15.0f));
+    return Fonts::getDefaultFont(std::clamp(box.getHeight() * 0.85f, 13.5f, 15.0f));
 }
 
 void PlugDataLook::drawLasso(Graphics& g, Component& lassoComp)
@@ -753,11 +753,11 @@ Rectangle<int> PlugDataLook::getTooltipBounds(String const& tipText, Point<int> 
         if (line.contains("(") && line.contains(")")) {
             auto const type = line.fromFirstOccurrenceOf("(", false, false).upToFirstOccurrenceOf(")", false, false);
             auto const description = line.fromFirstOccurrenceOf(")", false, false);
-            s.append(type + ":", Fonts::getSemiBoldFont().withHeight(tooltipFontSize), colours.popupMenuTextColour);
+            s.append(type + ":", Fonts::getSemiBoldFont(tooltipFontSize), colours.popupMenuTextColour);
 
-            s.append(description + "\n", Font(FontOptions(tooltipFontSize)), colours.popupMenuTextColour);
+            s.append(description + "\n", Fonts::getDefaultFont(tooltipFontSize), colours.popupMenuTextColour);
         } else {
-            s.append(line, Font(FontOptions(tooltipFontSize)), colours.popupMenuTextColour);
+            s.append(line, Fonts::getDefaultFont(tooltipFontSize), colours.popupMenuTextColour);
         }
     }
 
@@ -969,7 +969,7 @@ void PlugDataLook::drawAlertBox(Graphics& g, AlertWindow& alert,
         }
 
         GlyphArrangement ga;
-        ga.addFittedText({ FontOptions(static_cast<float>(iconRect.getHeight()) * 0.9f, Font::bold) },
+        ga.addFittedText(Fonts::getBoldFont(iconRect.getHeight() * 0.9f),
             String::charToString(static_cast<uint8>(character)),
             static_cast<float>(iconRect.getX()), static_cast<float>(iconRect.getY()),
             static_cast<float>(iconRect.getWidth()), static_cast<float>(iconRect.getHeight()),
@@ -991,29 +991,20 @@ void PlugDataLook::drawAlertBox(Graphics& g, AlertWindow& alert,
     textLayout.draw(g, alertBounds.toFloat());
 }
 
-void PlugDataLook::setDefaultFont(String const& fontName)
-{
-    auto& lnf = static_cast<PlugDataLook&>(getDefaultLookAndFeel());
-    if (fontName.isEmpty() || fontName == "Inter") {
-        Fonts::resetDefaultFont();
-    } else {
-        auto const newDefaultFont = Font(FontOptions(fontName, 15, Font::plain));
-        Fonts::setDefaultFont(newDefaultFont);
-    }
-
-    lnf.applyDefaultFont();
-}
-
-void PlugDataLook::applyDefaultFont()
-{
-    setDefaultSansSerifTypeface(Fonts::getDefaultFont().getTypefacePtr());
-}
+// Pd's own font, for the classic themes
+#if JUCE_MAC || JUCE_IOS
+static String const pdFont = "Menlo";
+#else
+static String const pdFont = "DejaVu Sans Mono Bold";
+#endif
 
 // clang-format off
 const String PlugDataLook::defaultThemesJSON = R"(    
 [
       {
         "name": "max",
+        "font": "Inter",
+        "font_scale": 1.0,
         "toolbar_background": "ff333333",
         "toolbar_text": "ffe4e4e4",
         "toolbar_active": "ff72aedf",
@@ -1069,6 +1060,8 @@ const String PlugDataLook::defaultThemesJSON = R"(
       },
       {
         "name": "classic",
+        "font": ")" + pdFont + R"(",
+        "font_scale": 0.95,
         "toolbar_background": "ffffffff",
         "toolbar_text": "ff000000",
         "toolbar_active": "ff0060df",
@@ -1124,6 +1117,8 @@ const String PlugDataLook::defaultThemesJSON = R"(
       },
       {
         "name": "classic_dark",
+        "font": ")" + pdFont + R"(",
+        "font_scale": 0.95,
         "toolbar_background": "ff000000",
         "toolbar_text": "ffffffff",
         "toolbar_active": "ff4da3ff",
@@ -1179,6 +1174,8 @@ const String PlugDataLook::defaultThemesJSON = R"(
       },
       {
         "name": "dark",
+        "font": "Inter",
+        "font_scale": 1.0,
         "toolbar_background": "ff191919",
         "toolbar_text": "ffe1e1e1",
         "toolbar_active": "ff42a2c8",
@@ -1234,6 +1231,8 @@ const String PlugDataLook::defaultThemesJSON = R"(
       },
       {
         "name": "light",
+        "font": "Inter",
+        "font_scale": 1.0,
         "toolbar_background": "fff1f1f1",
         "toolbar_text": "ff373737",
         "toolbar_active": "ff007aff",
@@ -1289,6 +1288,8 @@ const String PlugDataLook::defaultThemesJSON = R"(
       },
       {
         "name": "warm",
+        "font": "Inter",
+        "font_scale": 1.0,
         "toolbar_background": "ffd2cdc4",
         "toolbar_text": "ff5a5a5a",
         "toolbar_active": "ff5da0c4",
@@ -1344,6 +1345,8 @@ const String PlugDataLook::defaultThemesJSON = R"(
       },
       {
         "name": "fangs",
+        "font": "Inter",
+        "font_scale": 1.0,
         "toolbar_background": "ff232323",
         "toolbar_text": "ffffffff",
         "toolbar_active": "ff5bcefa",
@@ -1429,6 +1432,12 @@ void PlugDataLook::setTheme(DynamicObject::Ptr themeTree)
 
     setColours(parsedColours);
     currentTheme = themeTree->getProperty("name").toString();
+
+    if (themeTree->hasProperty("font"))
+        Fonts::setDefaultFont(themeTree->getProperty("font").toString(), themeTree->getProperty("font_scale"));
+    else
+        Fonts::setDefaultFont("Inter", 1.0f);
+    setDefaultSansSerifTypeface(Fonts::getDefaultFont().getTypefacePtr());
 
     objectCornerRadius = themeTree->getProperty("square_object_corners") ? 0.0f : 2.75f;
     useStraightConnections = themeTree->getProperty("straight_connections");

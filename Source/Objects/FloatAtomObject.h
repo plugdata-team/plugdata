@@ -184,7 +184,7 @@ public:
 
     Rectangle<int> getPdBounds() override
     {
-        return atomHelper.getPdBounds(Fonts::getStringWidth(input.formatNumber(input.getText().getDoubleValue()), input.getFont()));
+        return atomHelper.getPdBounds(Fonts::getStringWidth(input.formatNumber(input.getText().getDoubleValue()), Fonts::getTabularNumbersFont(atomHelper.getAtomHeight() - 6)));
     }
 
     void setPdBounds(Rectangle<int> const b) override
@@ -200,7 +200,7 @@ public:
     void resized() override
     {
         input.setBounds(getLocalBounds());
-        input.setFont(input.getFont().withHeight(getHeight() - 6));
+        input.setFontHeight(getHeight() - 6);
     }
 
     void lock(bool const isLocked) override

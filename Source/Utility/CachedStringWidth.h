@@ -6,29 +6,31 @@
 
 #pragma once
 
-template<int FontSize>
+// Calculating string widths is expensive, so remember them per font. Fonts clears this when the default font or font scale changes
 struct CachedStringWidth {
 
-    static float calculateSingleLineWidth(String const& singleLine)
+    static float calculateSingleLineWidth(Font const& font, String const& singleLine)
     {
-        auto const stringHash = hash(singleLine);
-        {
-            std::lock_guard lock(cacheMutex);
-            if (auto const cacheHit = stringWidthCache.find(stringHash); cacheHit != stringWidthCache.end())
-                return cacheHit->second;
-        }
-
-        auto const stringWidth = Fonts::getStringWidth(singleLine, FontSize);
         std::lock_guard lock(cacheMutex);
-        stringWidthCache[stringHash] = stringWidth;
-        return stringWidth;
+        auto entry = std::ranges::find_if(cache, [&font](auto const& fontCache) { return fontCache.first == font; });
+        if (entry == cache.end())
+            entry = cache.insert(cache.end(), { font, {} });
+
+        // Comparing fonts is slow, so keep the ones that are asked for most at the front
+        std::rotate(cache.begin(), entry, entry + 1);
+
+        auto const [width, isNew] = cache.front().second.try_emplace(hash(singleLine), 0.0f);
+        if (isNew)
+            width->second = GlyphArrangement::getStringWidth(font, singleLine);
+
+        return width->second;
     }
 
-    static float calculateStringWidth(String const& string)
+    static float calculateStringWidth(Font const& font, String const& string)
     {
         float maximumLineWidth = 7;
-        for (auto line : StringArray::fromLines(string)) {
-            maximumLineWidth = std::max(calculateSingleLineWidth(line), maximumLineWidth);
+        for (auto const& line : StringArray::fromLines(string)) {
+            maximumLineWidth = std::max(calculateSingleLineWidth(font, line), maximumLineWidth);
         }
 
         return maximumLineWidth;
@@ -37,59 +39,10 @@ struct CachedStringWidth {
     static void clearCache()
     {
         std::lock_guard lock(cacheMutex);
-        stringWidthCache.clear();
+        cache.clear();
     }
 
-    static inline auto stringWidthCache = UnorderedMap<hash32, float>();
+private:
+    static inline std::vector<std::pair<Font, UnorderedMap<hash32, float>>> cache;
     static inline std::mutex cacheMutex;
-};
-
-struct CachedFontStringWidth final : public DeletedAtShutdown {
-    ~CachedFontStringWidth() override
-    {
-        instance = nullptr;
-    }
-
-    float calculateSingleLineWidth(Font const& font, String const& singleLine)
-    {
-        auto stringHash = hash(singleLine);
-
-        for (auto& [cachedFont, cache] : stringWidthCache) {
-            if (cachedFont == font) {
-                if (auto const cacheHit = cache.find(stringHash); cacheHit != cache.end())
-                    return cacheHit->second;
-
-                auto const stringWidth = Fonts::getStringWidth(singleLine, font);
-                cache[stringHash] = stringWidth;
-
-                return stringWidth;
-            }
-        }
-
-        auto stringWidth = Fonts::getStringWidth(singleLine, font);
-        stringWidthCache.add({ font, { { stringHash, stringWidth } } });
-        return stringWidth;
-    }
-
-    float calculateStringWidth(Font const& font, String const& string)
-    {
-        float maximumLineWidth = 7;
-        for (auto line : StringArray::fromLines(string)) {
-            maximumLineWidth = std::max(calculateSingleLineWidth(font, line), maximumLineWidth);
-        }
-
-        return maximumLineWidth;
-    }
-
-    HeapArray<std::pair<Font, UnorderedMap<hash32, float>>> stringWidthCache = HeapArray<std::pair<Font, UnorderedMap<hash32, float>>>();
-
-    static CachedFontStringWidth* get()
-    {
-        if (!instance)
-            instance = new CachedFontStringWidth();
-
-        return instance;
-    }
-
-    static inline CachedFontStringWidth* instance = nullptr;
 };

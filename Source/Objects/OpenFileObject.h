@@ -28,7 +28,7 @@ public:
     void showEditor() override
     {
         if (editor == nullptr) {
-            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont().withHeight(15), objectText));
+            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont(15), objectText));
 
             auto const font = editor->getFont();
             auto const textWidth = Fonts::getStringWidth(objectText, font) + 20;
@@ -70,7 +70,7 @@ public:
         }
 
         // Calculating string width is expensive, so we cache all the strings that we already calculated the width for
-        int const idealWidth = CachedStringWidth<15>::calculateStringWidth(objText) + 14;
+        int const idealWidth = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(15), objText) + 14;
 
         // We want to adjust the width so ideal text with aligns with fontWidth
         int const offset = idealWidth % fontWidth;
@@ -112,7 +112,7 @@ public:
         lastTextWidth = textWidth;
         lastColourARGB = static_cast<int32>(colour.getARGB());
 
-        auto const font = Fonts::getDefaultFont().withHeight(15);
+        auto const font = Fonts::getDefaultFont(15);
         bool const highlightObjectSyntax = getPlugDataLook(*this).getUseSyntaxHighlighting() && isValid;
 
         AttributedString attributedText;

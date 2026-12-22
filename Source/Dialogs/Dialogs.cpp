@@ -137,7 +137,7 @@ void Dialogs::showAskToSaveDialog(std::unique_ptr<Dialog>* target, Component* ce
     if (*target)
         return;
 
-    auto const font = Fonts::getDefaultFont().withHeight(15);
+    auto const font = Fonts::getDefaultFont(15);
     String message = "Changes will be lost if not saved";
 
     if (filename.isNotEmpty()) {
@@ -155,7 +155,7 @@ void Dialogs::showAskToSaveDialog(std::unique_ptr<Dialog>* target, Component* ce
 
     auto const textColour = getThemeColours(*centre).panelTextColour;
     AttributedString text;
-    text.append("Save changes?\n", Fonts::getBoldFont().withHeight(21), textColour);
+    text.append("Save changes?\n", Fonts::getBoldFont(21), textColour);
     text.append("\n", font.withHeight(3)); // Extra space below the heading
     text.append(message, font, textColour);
 
@@ -352,7 +352,7 @@ void Dialogs::showMainMenu(PluginEditor* editor, Component* centre)
 void Dialogs::showMultiChoiceDialog(std::unique_ptr<Dialog>* target, Component* parent, String const& title, std::function<void(int)> const& callback, StringArray const& options, String const& icon, int const destructiveOption)
 {
     AttributedString text;
-    text.append(title, Fonts::getSemiBoldFont().withHeight(15), getThemeColours(*parent).panelTextColour);
+    text.append(title, Fonts::getSemiBoldFont(15), getThemeColours(*parent).panelTextColour);
 
     showConfirmationDialog(target, parent, text, options, destructiveOption, callback, Image(), icon);
 }
@@ -453,7 +453,7 @@ void Dialogs::showCanvasRightClickMenu(Canvas* cnv, Component* originalComponent
 
             int getPreferredWidth() const
             {
-                auto const font = Fonts::getDefaultFont().withHeight(11.0f);
+                auto const font = Fonts::getDefaultFont(11.0f);
                 auto const textWidth = Fonts::getStringWidth(getButtonText(), font);
                 return static_cast<int>(std::ceil(textWidth)) + 2;
             }
@@ -473,7 +473,7 @@ void Dialogs::showCanvasRightClickMenu(Canvas* cnv, Component* originalComponent
                 Fonts::drawIcon(g, iconGlyph, 6, -2, getWidth() - 12, textColour, 15);
 
                 auto const labelBounds = Rectangle<int>(0, 22, getWidth(), 20);
-                g.setFont(Fonts::getDefaultFont().withHeight(11));
+                g.setFont(Fonts::getDefaultFont(11));
                 g.setColour(textColour);
                 g.drawText(getButtonText(), labelBounds, Justification::centred, false);
             }

@@ -861,15 +861,6 @@ void PluginProcessor::settingsChanged(String const& name, var const& value)
             setTheme(settingsFile->getProperty<String>("theme"), true);
             return;
         }
-        if (name == "default_font") {
-            PlugDataLook::setDefaultFont(value.toString());
-            CachedStringWidth<14>::clearCache();
-            CachedStringWidth<15>::clearCache();
-            for (auto* editor : getEditors())
-                editor->updateDefaultFont();
-            updateAllEditorsLNF();
-            return;
-        }
     }
 
     if (!ProjectInfo::isStandalone && !instance) return;

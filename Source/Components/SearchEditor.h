@@ -14,6 +14,13 @@ public:
         };
 
         addAndMakeVisible(clearButton);
+        setFont(Fonts::getDefaultFont());
+    }
+
+    void lookAndFeelChanged() override
+    {
+        TextEditor::lookAndFeelChanged();
+        applyFontToAllText(Fonts::getDefaultFont());
     }
 
     void resized() override
@@ -67,7 +74,7 @@ public:
         if (textToShowWhenEmpty.isNotEmpty()
             && getTotalNumChars() == 0) {
             g.setColour(findColour(TextEditor::textColourId).withAlpha(0.5f));
-            g.setFont(getFont().withHeight(13.f));
+            g.setFont(Fonts::getDefaultFont(13));
 
             g.drawText(textToShowWhenEmpty, getBorder().subtractedFrom(getLocalBounds()).toFloat().translated(4, 2), Justification::centredLeft, true);
         }

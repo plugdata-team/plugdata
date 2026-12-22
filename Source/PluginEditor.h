@@ -82,7 +82,6 @@ public:
     PlugDataLook& getEditorLookAndFeel() noexcept { return editorLookAndFeel; }
     PlugDataLook const& getEditorLookAndFeel() const noexcept { return editorLookAndFeel; }
     void setTheme(DynamicObject::Ptr themeTree);
-    void updateDefaultFont();
 
     // For dragging parent window
     void mouseDrag(MouseEvent const& e) override;

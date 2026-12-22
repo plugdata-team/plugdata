@@ -137,6 +137,7 @@ struct ExporterBase : public Component
         exportButton.onClick = [this] { triggerExport(); };
 
         unsavedLabel.setColour(Label::textColourId, Colours::orange);
+        unsavedLabel.setFont(Fonts::getDefaultFont(15));
         addChildComponent(unsavedLabel);
     }
 

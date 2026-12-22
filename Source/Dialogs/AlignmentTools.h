@@ -61,12 +61,12 @@ public:
     AlignmentTools()
     {
         verticalAlignmentLabel.setText("Vertical alignment", dontSendNotification);
-        verticalAlignmentLabel.setFont(Fonts::getBoldFont().withHeight(14));
+        verticalAlignmentLabel.setFont(Fonts::getBoldFont(14));
         verticalAlignmentLabel.setJustificationType(Justification::centred);
         addAndMakeVisible(verticalAlignmentLabel);
 
         horizontalAlignmentLabel.setText("Horizontal alignment", dontSendNotification);
-        horizontalAlignmentLabel.setFont(Fonts::getBoldFont().withHeight(14));
+        horizontalAlignmentLabel.setFont(Fonts::getBoldFont(14));
         horizontalAlignmentLabel.setJustificationType(Justification::centred);
         addAndMakeVisible(horizontalAlignmentLabel);
 

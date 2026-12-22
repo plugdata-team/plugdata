@@ -187,9 +187,6 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     commandManager.registerAllCommandsForTarget(this);
 
     auto* settingsFile = SettingsFile::getInstance();
-    PlugDataLook::setDefaultFont(settingsFile->getProperty<String>("default_font"));
-    updateDefaultFont();
-
     if (auto const elt = XmlDocument(settingsFile->getKeyMap()).getDocumentElement()) {
         commandManager.getKeyMappings()->restoreFromXml(*elt);
     }
@@ -466,15 +463,6 @@ PluginEditor::~PluginEditor()
 void PluginEditor::setTheme(DynamicObject::Ptr themeTree)
 {
     editorLookAndFeel.setTheme(themeTree);
-}
-
-void PluginEditor::updateDefaultFont()
-{
-    editorLookAndFeel.applyDefaultFont();
-
-    auto& activeLookAndFeel = ::getPlugDataLook(*this);
-    if (&activeLookAndFeel != &editorLookAndFeel)
-        activeLookAndFeel.applyDefaultFont();
 }
 
 void PluginEditor::setUseBorderResizer(bool const shouldUse)

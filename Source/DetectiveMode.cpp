@@ -38,7 +38,7 @@ TextLayout createBubbleLayout(String const& text, Colour const colour, int const
         AttributedString attributedText;
         attributedText.setJustification(Justification::topLeft);
         attributedText.setWordWrap(wordWrap);
-        attributedText.append(text, Fonts::getDefaultFont().withHeight(bubbleFontHeight), colour);
+        attributedText.append(text, Fonts::getDefaultFont(bubbleFontHeight), colour);
 
         TextLayout layout;
         layout.createLayout(attributedText, static_cast<float>(wrapWidth));

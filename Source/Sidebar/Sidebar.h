@@ -72,7 +72,7 @@ public:
         g.setColour(backgroundColour);
         g.fillRoundedRectangle(bounds, cornerSize);
 
-        auto const font = Fonts::getIconFont().withHeight(13);
+        auto const font = Fonts::getIconFont(13);
         g.setFont(font);
         g.setColour(buttonEnabled ? colours.toolbarTextColour : colours.toolbarTextColour.withAlpha(0.35f));
 
@@ -90,7 +90,7 @@ public:
             auto const bubbleColour = hasWarning ? Colours::orange : colours.toolbarActiveColour;
             g.setColour(bubbleColour.withAlpha(0.8f));
             g.fillEllipse(notificationBounds.toFloat());
-            g.setFont(Font(FontOptions(numNotifications >= 100 ? 8 : 12)));
+            g.setFont(Fonts::getDefaultFont(numNotifications >= 100 ? 8 : 12));
             g.setColour(bubbleColour.darker(0.6f).contrasting());
             g.drawText(numNotifications > 99 ? String("99+") : String(numNotifications),
                 notificationBounds, Justification::centred);

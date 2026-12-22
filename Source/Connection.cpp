@@ -254,7 +254,7 @@ void Connection::renderConnectionOrder(NVGcontext* nvg, SmallArray<Point<float>>
     nanovg::nvgFill(nvg);
     nanovg::nvgStroke(nvg);
 
-    Fonts::drawText(cnv->editor->getNanoLLGC(), String(positions.size()), Rectangle<float>(radius, radius).withCentre(pos), Fonts::getDefaultFont().withHeight(9), getThemeColours(*this).objectSelectedOutlineColour.contrasting(), Justification::centred);
+    Fonts::drawText(cnv->editor->getNanoLLGC(), String(positions.size()), Rectangle<float>(radius, radius).withCentre(pos), Fonts::getDefaultFont(9), getThemeColours(*this).objectSelectedOutlineColour.contrasting(), Justification::centred);
 }
 
 void Connection::pushPathState(bool const force)

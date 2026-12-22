@@ -218,7 +218,7 @@ public:
         }
 
         auto* nvgContext = cnv->editor->getNanoLLGC();
-        auto const font = Fonts::getDefaultFont().withHeight(11);
+        auto const font = Fonts::getDefaultFont(11);
         if (getValue<bool>(autoFitX) && frequency > 0)
             Fonts::drawText(nvgContext, String(frequency, frequency < 1000 ? 1 : 0) + " Hz", b.reduced(4, 2), font, lineColour, Justification::bottomLeft);
 

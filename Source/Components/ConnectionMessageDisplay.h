@@ -189,13 +189,13 @@ private:
 
             // first item uses semibold font
             // use cached width calculation for performance
-            int const stringWidth = CachedFontStringWidth::get()->calculateSingleLineWidth(textFont, stringItem) + 2;
+            int const stringWidth = CachedStringWidth::calculateSingleLineWidth(textFont, stringItem) + 2;
 
             if (totalStringWidth + stringWidth > halfEditorWidth) {
                 auto const elideText = String("(+" + String(textString.size() - i) + String(")"));
                 auto const elideFont = Font(Fonts::getSemiBoldFont());
 
-                auto const elideWidth = CachedFontStringWidth::get()->calculateSingleLineWidth(elideFont, elideText) + 8;
+                auto const elideWidth = CachedStringWidth::calculateSingleLineWidth(elideFont, elideText) + 8;
                 messageItemsWithFormat.add(TextStringWithMetrics(elideText, FontStyle::Semibold, elideWidth));
                 totalStringWidth += elideWidth;
                 break;
@@ -332,7 +332,7 @@ private:
 
                     // Draw text
                     g.setColour(textColour);
-                    g.setFont(Fonts::getTabularNumbersFont().withHeight(11.f));
+                    g.setFont(Fonts::getTabularNumbersFont(11.f));
                     g.drawText("0.000", textBounds.toNearestInt(), Justification::centred);
                     continue;
                 }
@@ -393,9 +393,9 @@ private:
                 g.fillPath(oscopePath);
 
                 // Calculate text length
-                auto numbersFont = Fonts::getTabularNumbersFont().withHeight(11.f);
+                auto numbersFont = Fonts::getTabularNumbersFont(11.f);
                 auto text = String(lastSamples[ch][rand() % 512], 3);
-                auto textWidth = CachedFontStringWidth::get()->calculateSingleLineWidth(numbersFont, text);
+                auto textWidth = CachedStringWidth::calculateSingleLineWidth(numbersFont, text);
                 auto textBounds = channelBounds.expanded(5).removeFromBottom(18).removeFromRight(textWidth + 8);
 
                 // Draw text background

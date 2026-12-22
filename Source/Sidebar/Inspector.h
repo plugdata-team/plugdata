@@ -84,7 +84,7 @@ class Inspector final : public Component {
 
             PropertiesPanelProperty::paint(g);
 
-            g.setFont(Font(FontOptions(14.5f)));
+            g.setFont(Fonts::getDefaultFont(14.5f));
             g.setColour(getThemeColours(*this).panelTextColour.withAlpha(isEnabled() ? 0.55f : 0.3f));
             g.drawText("(mixed)", getLocalBounds().removeFromRight(getWidth() / 2).withTrimmedLeft(5), Justification::centredLeft);
         }

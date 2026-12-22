@@ -43,7 +43,7 @@ public:
 
     static Font getLabelFont()
     {
-        return Fonts::getDefaultFont().withPointHeight(12.0f);
+        return Fonts::getDefaultFont(14.5f);
     }
 
     int getSizeOfTicksAndLabels() const
@@ -347,7 +347,7 @@ public:
     void showEditor() override
     {
         if (!getValue<bool>(hideNameAndArgs) && editor == nullptr) {
-            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont().withHeight(13), getText().toString()));
+            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont(13), getText().toString()));
             editor->setBorder(BorderSize<int>(2, 5, 2, 1));
             editor->setBounds(getLocalBounds().removeFromTop(18));
             editor->selectAll();
@@ -515,7 +515,7 @@ public:
                     Graphics g(llgc);
                     auto const textBounds = Rectangle<float>(5, 1, getWidth() - 5, 16);
                     NVGGraphicsContext::ScopedAnchoredDraw anchor(llgc, textBounds);
-                    g.setFont(Fonts::getDefaultFont().withHeight(13));
+                    g.setFont(Fonts::getDefaultFont(13));
                     g.setColour(colours.canvasTextColour);
                     g.drawText(text, textBounds, Justification::centredLeft);
                 }
@@ -561,7 +561,7 @@ public:
 
             auto const stringLength = Fonts::getStringWidth(errorText, 12);
             if (stringLength < getWidth() - Object::doubleMargin - 20 /* 20 is a hack for now */ && getHeight() > 12) {
-                Fonts::drawText(canvas->editor->getNanoLLGC(), errorText, b, Fonts::getDefaultFont().withHeight(12), colours.commentTextColour, Justification::centred);
+                Fonts::drawText(canvas->editor->getNanoLLGC(), errorText, b, Fonts::getDefaultFont(12), colours.commentTextColour, Justification::centred);
             }
         }
 

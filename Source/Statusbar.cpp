@@ -112,8 +112,8 @@ public:
 
             AttributedString attributedText;
             attributedText.setJustification(Justification::centredRight);
-            attributedText.append(icon, Fonts::getIconFont().withHeight(13.0f), colour);
-            attributedText.append("  " + text, Fonts::getSemiBoldFont().withHeight(14.0f), colour);
+            attributedText.append(icon, Fonts::getIconFont(13.0f), colour);
+            attributedText.append("  " + text, Fonts::getSemiBoldFont(14.0f), colour);
 
             TextLayout layout;
             layout.createLayout(attributedText, static_cast<float>(getWidth()));
@@ -261,13 +261,13 @@ private:
     {
         auto const& colours = getThemeColours(*this);
 
-        g.setFont(Fonts::getTabularNumbersFont().withHeight(14));
+        g.setFont(Fonts::getTabularNumbersFont(14));
         if (isEnabled()) {
             g.setColour(colours.toolbarTextColour.contrasting(isMouseOver() ? 0.35f : 0.0f));
         } else {
             g.setColour(colours.toolbarTextColour.withAlpha(0.65f));
         }
-        g.drawFittedText(String(std::clamp<int>(statusbar->currentZoomLevel, 25, 300)) + "%", 6, 0, getWidth() - 2, getHeight(), Justification::centredLeft, 1, 0.95f);
+        g.drawFittedText(String(std::clamp<int>(statusbar->currentZoomLevel, 25, 300)) + "%", 6, 0, getWidth() - 20, getHeight(), Justification::centredLeft, 1, 0.8f);
     }
 
     void enablementChanged() override

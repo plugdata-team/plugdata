@@ -997,8 +997,8 @@ public:
         auto const text = typeBuffer.isEmpty() ? numberText : typeBuffer + "|";
 
         auto const height = ::getValue<int>(numberSize) + 2;
-        auto const font = Font(FontOptions(height));
-        auto const width = CachedFontStringWidth::get()->calculateSingleLineWidth(font, text);
+        auto const font = Fonts::getDefaultFont(height);
+        auto const width = CachedStringWidth::calculateSingleLineWidth(font, text);
         auto const x = object->getX() + Object::margin + static_cast<int>((*position)[0]);
         auto const y = object->getY() + Object::margin + static_cast<int>((*position)[1]);
         label->setFont(font);

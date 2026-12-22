@@ -414,7 +414,7 @@ private:
             text = install.updateAvailable ? "Update Heavy toolchain" : "Install Heavy toolchain";
 
         constexpr int iconWidth = 22;
-        auto const textWidth = Fonts::getStringWidth(text, Fonts::getDefaultFont().withHeight(14));
+        auto const textWidth = Fonts::getStringWidth(text, Fonts::getDefaultFont(14));
         auto content = buttonBounds.withSizeKeepingCentre(std::min(iconWidth + textWidth, buttonBounds.getWidth() - 16.0f), buttonBounds.getHeight());
         auto const iconBounds = content.removeFromLeft(iconWidth);
 

@@ -14,9 +14,12 @@ public:
     {
         setSize(400, 170);
 
-        label.setFont(Fonts::getBoldFont().withHeight(14.0f));
+        label.setFont(Fonts::getBoldFont(14.0f));
         label.setJustificationType(Justification::centred);
 
+        nameLabel.setFont(Fonts::getDefaultFont(15));
+        baseThemeLabel.setFont(Fonts::getDefaultFont(15));
+        nameEditor.setFont(Fonts::getDefaultFont(14));
         nameEditor.setJustification(Justification::centredLeft);
 
         auto const backgroundColour = getThemeColours(*this).panelBackgroundColour;
@@ -230,8 +233,6 @@ class ThemeSettingsPanel final : public SettingsDialogPanel
         var lastNotifiedValue;
     };
 
-    Value fontValue;
-
     UnorderedSegmentedMap<String, UnorderedSegmentedMap<String, Value>> swatches;
 
     PropertiesPanel::ActionComponent* newButton = nullptr;
@@ -254,7 +255,6 @@ public:
     {
 
         addAndMakeVisible(panel);
-        fontValue.referTo(SettingsFile::getInstance()->getPropertyAsValue("default_font"));
 
         updateSwatches();
     }
@@ -267,7 +267,7 @@ public:
     void updateThemeNames(String const& firstTheme, String const& secondTheme)
     {
         auto const sections = panel.getSectionNames();
-        for (int i = 3; i < sections.size(); i++) {
+        for (int i = 2; i < sections.size(); i++) {
             panel.setExtraHeaderNames(i, { firstTheme, secondTheme });
         }
     }
@@ -328,8 +328,6 @@ public:
             panels[colourCategory].add(newMultiColour);
             newMultiColour->applyToAll([](auto* c){ c->setFillBackground(false); });
         }
-
-        auto* fontPanel = new PropertiesPanel::FontComponent("Default font", fontValue);
 
         std::function<void(int, String)> onThemeChange = [](int const themeSlot, String const& newThemeName) {
             auto* settings = SettingsFile::getInstance();
@@ -409,6 +407,7 @@ public:
                     }
                     themeObj->setProperty("name", themeName);
                     SettingsFile::getInstance()->getProperty<VarArray>("themes").add(themeJson);
+                    SettingsFile::getInstance()->initialiseThemesTree();
                 }
                 SettingsFile::getInstance()->triggerSettingsChange("themes");
             },
@@ -512,21 +511,19 @@ public:
         primaryThemeSelector->setSelectedItem(firstThemes.indexOf(PlugDataLook::selectedThemes[0]));
         secondaryThemeSelector->setSelectedItem(secondThemes.indexOf(PlugDataLook::selectedThemes[1]));
 
-        allPanels.add(fontPanel);
         allPanels.add(primaryThemeSelector);
         allPanels.add(secondaryThemeSelector);
 
-        addAndMakeVisible(*fontPanel);
-
-        panel.addSection("Fonts", { fontPanel });
-
         panel.addSection("Active Themes", { primaryThemeSelector, secondaryThemeSelector });
 
-        SmallArray<Value*> straightConnectionValues, connectionStyle, connectionLook, ioletSpacingEdge, squareIolets, squareObjectCorners, objectFlagOutlined, highlightSyntax;
+        SmallArray<Value*> font, fontScale, straightConnectionValues, connectionStyle, connectionLook, ioletSpacingEdge, squareIolets, squareObjectCorners, objectFlagOutlined, highlightSyntax;
 
         for (int i = 0; i < 2; i++) {
             auto const& themeName = PlugDataLook::selectedThemes[i];
             auto& swatch = swatches[themeName];
+            swatch["font"].referTo(Value(new ThemePropertyValue(themeName, "font")));
+            swatch["font_scale"].referTo(Value(new ThemePropertyValue(themeName, "font_scale")));
+
             // settings for connections
             swatch["straight_connections"].referTo(Value(new ThemePropertyValue(themeName, "straight_connections")));
             swatch["connection_style"].referTo(Value(new ThemePropertyValue(themeName, "connection_style")));
@@ -539,6 +536,9 @@ public:
             swatch["object_flag_outlined"].referTo(Value(new ThemePropertyValue(themeName, "object_flag_outlined")));
             swatch["highlight_syntax"].referTo(Value(new ThemePropertyValue(themeName, "highlight_syntax")));
 
+            font.add(&swatch["font"]);
+            fontScale.add(&swatch["font_scale"]);
+
             straightConnectionValues.add(&swatch["straight_connections"]);
             connectionStyle.add(&swatch["connection_style"]);
             connectionLook.add(&swatch["connection_look"]);
@@ -549,6 +549,17 @@ public:
             objectFlagOutlined.add(&swatch["object_flag_outlined"]);
             highlightSyntax.add(&swatch["highlight_syntax"]);
         }
+
+        auto* fontPanel = new PropertiesPanel::MultiPropertyComponent<PropertiesPanel::FontComponent>("Font", font);
+        allPanels.add(fontPanel);
+        addAndMakeVisible(*fontPanel);
+
+        auto* fontScalePanel = new PropertiesPanel::MultiPropertyComponent<PropertiesPanel::EditableComponent<double>>("Font scale", fontScale);
+        fontScalePanel->applyToAll([](auto* c) { c->setRange(0.8, 1.2); });
+        allPanels.add(fontScalePanel);
+        addAndMakeVisible(*fontScalePanel);
+
+        panel.addSection("Fonts", { fontPanel, fontScalePanel });
 
         auto* useObjectCorners = new PropertiesPanel::MultiPropertyComponent<PropertiesPanel::BoolComponent>("Object corners", squareObjectCorners, { "Round", "Square" });
         allPanels.add(useObjectCorners);
@@ -609,7 +620,6 @@ public:
         settings->setProperty("themes", JSON::fromString(PlugDataLook::defaultThemesJSON));
         settings->setProperty("active_themes", Array<var> { "light", "dark" });
         settings->setProperty("theme", "light");
-        settings->setProperty("default_font", "Inter");
         settings->initialiseThemesTree();
         triggerAsyncUpdate();
     }

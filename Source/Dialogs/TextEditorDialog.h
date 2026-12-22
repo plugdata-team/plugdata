@@ -1476,7 +1476,7 @@ inline void GutterComponent::paint(Graphics& g)
     for (auto const& r : rowData) {
         if (lastLineNumber != r.lineNumber) {
             g.setColour(colours.panelTextColour);
-            g.setFont(document.getFont().withHeight(12.f * scaleFactor));
+            g.setFont(Fonts::getMonospaceFont(12.f * scaleFactor));
             g.drawSingleLineText(String(r.lineNumber), 8.f * scaleFactor, (document.getVerticalPosition(r.rowNumber, TextDocument::Metric::baseline) * scaleFactor) + verticalTransform.getTranslationY());
             lastLineNumber = r.lineNumber;
         }
@@ -2373,7 +2373,7 @@ inline PlugDataTextEditor::PlugDataTextEditor()
     lastTransactionTime = Time::getApproximateMillisecondCounter();
     document.setSelections({ Selection() });
 
-    setFont(Fonts::getMonospaceFont().withHeight(15.5f));
+    setFont(Fonts::getMonospaceFont(15.5f));
 
     translateView(0);
     setWantsKeyboardFocus(true);
@@ -3203,7 +3203,7 @@ struct TextEditorDialog final : public Component
             g.drawRoundedRectangle(getLocalBounds().reduced(margin).toFloat(), ProjectInfo::canUseSemiTransparentWindows() ? Corners::windowCornerRadius : 0.0f, 1.0f);
 
             auto [selection, total] = editor.getCurrentSearchSelection();
-            auto tabularFont = Fonts::getTabularNumbersFont().withHeight(13);
+            auto tabularFont = Fonts::getTabularNumbersFont(13);
             auto searchIndexText = String(selection + 1) + " / " + String(total);
             auto searchIndexTextWidth = Fonts::getStringWidth(searchIndexText, tabularFont) + 8;
 
@@ -3237,7 +3237,7 @@ struct TextEditorDialog final : public Component
         g.drawRoundedRectangle(b.toFloat().reduced(0.5f), radius, 1.0f);
         g.drawHorizontalLine(b.getHeight() - 28, b.getY() + 48, b.getWidth());
 
-        g.setFont(Fonts::getTabularNumbersFont().withHeight(14));
+        g.setFont(Fonts::getTabularNumbersFont(14));
         g.setColour(colours.toolbarTextColour);
         g.drawFittedText(String(static_cast<int>(editor.getScale() * 100.f)) + "%", zoomComboButton.getX() - 26, statusBarBounds.getY(), 33, statusBarBounds.getHeight(), Justification::centredRight, 1, 0.95f);
 

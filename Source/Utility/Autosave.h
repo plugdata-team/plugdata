@@ -271,7 +271,7 @@ class AutosaveHistoryComponent final : public Component {
             auto const patchName = patchPath.fromLastOccurrenceOf("/", false, false);
             Fonts::drawStyledText(g, patchName, bounds.removeFromTop(24).withTrimmedLeft(14), colours.panelTextColour, Semibold, 15);
 
-            g.setFont(Fonts::getDefaultFont().withHeight(14.0f));
+            g.setFont(Fonts::getDefaultFont(14.0f));
             g.setColour(colours.panelTextColour);
             g.drawText(patchPath, bounds.removeFromTop(24).withTrimmedLeft(14), Justification::centredLeft);
         }

@@ -216,6 +216,7 @@ public:
     void lookAndFeelChanged() override
     {
         noteEditor.applyColourToAllText(getTextColour());
+        updateFont();
     }
 
     void updateJustification()
@@ -309,7 +310,7 @@ public:
 
     Rectangle<int> getPdBounds() override
     {
-        auto const stringWidth = CachedFontStringWidth::get()->calculateStringWidth(getFont(), getNote()) + 12;
+        auto const stringWidth = CachedStringWidth::calculateStringWidth(getFont(), getNote()) + 12;
 
         if (auto note = ptr.get<t_fake_note>()) {
             int const width = note->x_resized ? note->x_max_pixwidth : stringWidth;
@@ -466,24 +467,23 @@ public:
         auto const typefaceName = font.toString();
 
         if (typefaceName.isEmpty() || typefaceName == "Inter") {
-            return Fonts::getDefaultFont().withStyle(style).withHeight(fontHeight);
+            return Fonts::getDefaultFont(fontHeight).withStyle(style);
         }
 
         // Check if a system typeface exists, before we start searching for a font file
         // We do this because it's the most common case, and finding font files is slow
-        auto typeface = Font(FontOptions(typefaceName, static_cast<float>(fontHeight), style));
-        if (typeface.getTypefacePtr() != nullptr) {
-            return typeface;
+        if (auto const systemFont = Fonts::findFont(typefaceName, fontHeight, style)) {
+            return *systemFont;
         }
 
         auto currentFile = cnv->patch.getCurrentFile();
         if (currentFile.exists() && !currentFile.isRoot()) {
             // Check if there is a patch font loaded via the patch loading
-            if (auto const patchFont = Fonts::findFont(currentFile, typefaceName); patchFont.has_value())
-                return patchFont->withStyle(style).withHeight(fontHeight);
+            if (auto const patchFont = Fonts::findFont(currentFile, typefaceName, fontHeight); patchFont.has_value())
+                return patchFont->withStyle(style);
         }
 
-        return typeface;
+        return Fonts::getDefaultFont(fontHeight).withStyle(style);
     }
 
     void updateFont()

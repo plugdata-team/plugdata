@@ -61,6 +61,7 @@ private:
     void sendTabUpdateToVisibleCanvases() const;
 
     void resized() override;
+    void lookAndFeelChanged() override { resized(); }
     void paintOverChildren(Graphics& g) override;
 
     void moveToLeftSplit(TabComponent::TabBarButtonComponent const* tab);

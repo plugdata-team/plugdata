@@ -157,7 +157,6 @@ private:
         { "grid_enabled", var(true) },
         { "grid_type", var(6) },
         { "grid_size", var(25) },
-        { "default_font", var("Inter") },
         { "native_window", var(false) },
         { "native_file_dialog", var(true) },
         { "autoconnect", var(true) },

@@ -86,7 +86,13 @@ public:
     {
         needsRepaint = true;
         editor.applyColourToAllText(getTextColour());
+        updateFont();
         repaint();
+    }
+
+    void updateFont()
+    {
+        editor.applyFontToAllText(Fonts::getFontFromStyle(getValue<bool>(bold) ? Bold : Regular, getValue<int>(fontSize)));
     }
 
     void update() override
@@ -100,9 +106,8 @@ public:
             useTheme = messbox->x_theme;
         }
 
-        auto font = getValue<bool>(bold) ? Fonts::getBoldFont() : Fonts::getDefaultFont();
         editor.applyColourToAllText(getTextColour());
-        editor.applyFontToAllText(font.withHeight(getValue<int>(fontSize)));
+        updateFont();
 
         repaint();
     }
@@ -327,24 +332,15 @@ public:
         if (value.refersToSameSourceAs(fontSize)) {
             needsRepaint = true;
             auto const size = getValue<int>(fontSize);
-            editor.applyFontToAllText(editor.getFont().withHeight(size));
+            updateFont();
             if (auto messbox = ptr.get<t_fake_messbox>())
                 messbox->x_font_size = size;
         }
         if (value.refersToSameSourceAs(bold)) {
             needsRepaint = true;
-            auto const size = getValue<int>(fontSize);
-            if (getValue<bool>(bold)) {
-                auto const boldFont = Fonts::getBoldFont();
-                editor.applyFontToAllText(boldFont.withHeight(size));
-                if (auto messbox = ptr.get<t_fake_messbox>())
-                    messbox->x_font_weight = pd->generateSymbol("bold");
-            } else {
-                auto const defaultFont = Fonts::getDefaultFont();
-                editor.applyFontToAllText(defaultFont.withHeight(size));
-                if (auto messbox = ptr.get<t_fake_messbox>())
-                    messbox->x_font_weight = pd->generateSymbol("normal");
-            }
+            updateFont();
+            if (auto messbox = ptr.get<t_fake_messbox>())
+                messbox->x_font_weight = pd->generateSymbol(getValue<bool>(bold) ? "bold" : "normal");
         }
     }
 };

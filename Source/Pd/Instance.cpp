@@ -73,10 +73,10 @@ public:
             if (object == lastObject && message == lastMessage && static_cast<int>(type) == lastType) {
                 numMessages++;
             } else {
-                consoleMessages.emplace_back(object, message, type, CachedStringWidth<14>::calculateStringWidth(message) + 40, 1);
+                consoleMessages.emplace_back(object, message, type, CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(14), message) + 40, 1);
             }
         } else {
-            consoleMessages.emplace_back(object, message, type, CachedStringWidth<14>::calculateStringWidth(message) + 40, 1);
+            consoleMessages.emplace_back(object, message, type, CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(14), message) + 40, 1);
         }
     }
 
@@ -746,7 +746,7 @@ void Instance::initialisePd(String& pdlua_version)
         StackArray<char, 1000> vers;
         vers[0] = 0;
         pd::Setup::initialisePdLua(extra.getFullPathName().getCharPointer(), vers.data(), 1000, [](int const size, char const* text, float* width, float* height) {
-            auto const font = Fonts::getDefaultFont().withPointHeight(size);
+            auto const font = Fonts::getDefaultFont(size * 1.21f);
             auto const lines = StringArray::fromLines(String::fromUTF8(text));
             *width = 0;
             for (auto const& line : lines)

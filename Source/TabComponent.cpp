@@ -79,7 +79,7 @@ public:
     {
         if (!cnv)
             return 104;
-        auto const font = Fonts::getDefaultFont().withHeight(14.0f);
+        auto const font = Fonts::getDefaultFont(14.0f);
         int const textWidth = static_cast<int>(std::ceil(Fonts::getStringWidth(cnv->patch.getTitle(), font)));
         // equal side reserves for the dot / close button + text + pill padding
         return jlimit(104, 248, textWidth + 60);
@@ -118,7 +118,7 @@ public:
         }
 
         g.setColour(active ? colours.toolbarTextColour : colours.toolbarTextColour.withAlpha(0.65f));
-        g.setFont(Fonts::getDefaultFont().withHeight(14.0f));
+        g.setFont(Fonts::getDefaultFont(14.0f));
         g.drawText(cnv->patch.getTitle(), content.reduced(sideReserve, 0), Justification::centred, false);
     }
 
@@ -1625,7 +1625,7 @@ void TabComponent::showHiddenTabsMenu(int const splitIndex)
 
             auto const area = getLocalBounds().reduced(4, 1).toFloat();
 
-            auto const font = Font(FontOptions(14));
+            auto const font = Fonts::getDefaultFont(14);
 
             g.setColour(colours.toolbarTextColour);
             g.setFont(font);

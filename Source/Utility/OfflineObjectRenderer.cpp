@@ -170,7 +170,7 @@ SmallArray<Rectangle<int>> OfflineObjectRenderer::getObjectBoundsForPatch(String
             } else {
                 int autoWidth = 0;
                 for (auto const& text : textString) {
-                    autoWidth += jmax(7.0f, CachedStringWidth<15>::calculateSingleLineWidth(text + " "));
+                    autoWidth += jmax(7.0f, CachedStringWidth::calculateSingleLineWidth(Fonts::getDefaultFont(15), text + " "));
                 }
                 textAreaWidth = jmin(92 * 8, autoWidth);
             }
@@ -179,7 +179,7 @@ SmallArray<Rectangle<int>> OfflineObjectRenderer::getObjectBoundsForPatch(String
             int lineWidth = 0;
             int wordIdx = 0;
             while (wordIdx < textString.size()) {
-                lineWidth += jmax(7.0f, CachedStringWidth<15>::calculateSingleLineWidth(textString[wordIdx] + " "));
+                lineWidth += jmax(7.0f, CachedStringWidth::calculateSingleLineWidth(Fonts::getDefaultFont(15), textString[wordIdx] + " "));
                 if (lineWidth > textAreaWidth) {
                     if (wordsInLine == 1) {
                         break;
@@ -274,7 +274,7 @@ SmallArray<Rectangle<int>> OfflineObjectRenderer::getObjectBoundsForPatch(String
                 if (text.contains(", f")) {
                     bounds = bounds.withWidth(text.fromFirstOccurrenceOf("f", false, false).getIntValue() * 8 + 11);
                 } else {
-                    bounds = bounds.withWidth(jmax(7.0f, CachedStringWidth<15>::calculateSingleLineWidth(text.substring(0, 60))) + 11);
+                    bounds = bounds.withWidth(jmax(7.0f, CachedStringWidth::calculateSingleLineWidth(Fonts::getDefaultFont(15), text.substring(0, 60))) + 11);
                 }
             }
 

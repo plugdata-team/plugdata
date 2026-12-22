@@ -146,6 +146,7 @@ public:
     {
         if (pluginModeLnf) {
             setLookAndFeel(nullptr);
+            editor->setTheme(SettingsFile::getInstance()->getTheme(editor->pd->currentThemeName));
             editor->setLookAndFeel(&editor->getEditorLookAndFeel());
             editor->getTopLevelComponent()->sendLookAndFeelChange();
         }
@@ -299,7 +300,7 @@ public:
 
         // TitleBar text
         g.setColour(colours.panelTextColour);
-        g.setFont(Fonts::getSemiBoldFont().withHeight(15));
+        g.setFont(Fonts::getSemiBoldFont(15));
         g.drawText(cnv->patch.getTitle().upToLastOccurrenceOf(".pd", false, true), titleBar.getBounds(), Justification::centred);
     }
 

@@ -35,11 +35,11 @@ class WelcomePanel final : public Component
 
             if (panel.currentTab == Home && panel.searchQuery.isEmpty()) {
                 if (panel.recentlyOpenedTiles.isEmpty()) {
-                    g.setFont(Fonts::getBoldFont().withPointHeight(34.0f));
+                    g.setFont(Fonts::getBoldFont(41.0f));
                     g.setColour(colours.panelTextColour);
                     g.drawText("Welcome to plugdata", Rectangle<float>(0.0f, getHeight() * 0.5f - 104.0f, static_cast<float>(getWidth()), 48.0f), Justification::centred, false);
                 } else {
-                    g.setFont(Fonts::getBoldFont().withPointHeight(14.0f));
+                    g.setFont(Fonts::getBoldFont(17.0f));
                     g.setColour(colours.panelTextColour);
                     g.drawText("Recently Opened", Rectangle<float>(0.0f, 128.0f, 192.0f, 20.0f), Justification::centred, false);
 
@@ -143,10 +143,10 @@ class WelcomePanel final : public Component
                 g.fillRoundedRectangle(circleBounds.getCentreX() - lineRad, circleBounds.getCentreY() - halfSize, lineThickness, crossSize, lineRad);
 
                 g.setColour(colours.panelTextColour);
-                g.setFont(Fonts::getBoldFont().withPointHeight(12.0f));
+                g.setFont(Fonts::getBoldFont(14.5f));
                 g.drawText("New Patch", Rectangle<int>(92, 30, width - 104, 20), Justification::centredLeft, false);
 
-                g.setFont(Fonts::getDefaultFont().withPointHeight(12.0f));
+                g.setFont(Fonts::getDefaultFont(14.5f));
                 g.drawText("Create a new empty patch", Rectangle<int>(92, 48, width - 104, 20), Justification::centredLeft, false);
                 break;
             }
@@ -156,10 +156,10 @@ class WelcomePanel final : public Component
                 g.drawText(Icons::FolderFilled, circleBounds.toNearestInt(), Justification::centred, false);
 
                 g.setColour(colours.panelTextColour);
-                g.setFont(Fonts::getBoldFont().withPointHeight(12.0f));
+                g.setFont(Fonts::getBoldFont(14.5f));
                 g.drawText("Open Patch...", Rectangle<int>(92, 30, width - 104, 20), Justification::centredLeft, false);
 
-                g.setFont(Fonts::getDefaultFont().withPointHeight(12.0f));
+                g.setFont(Fonts::getDefaultFont(14.5f));
                 g.drawText("Browse for a patch to open", Rectangle<int>(92, 48, width - 104, 20), Justification::centredLeft, false);
                 break;
             }
@@ -169,10 +169,10 @@ class WelcomePanel final : public Component
                 g.drawText(Icons::SparkleFilled, circleBounds.toNearestInt(), Justification::centred, false);
 
                 g.setColour(colours.panelTextColour);
-                g.setFont(Fonts::getBoldFont().withPointHeight(12.0f));
+                g.setFont(Fonts::getBoldFont(14.5f));
                 g.drawText("Discover...", Rectangle<int>(92, 30, width - 104, 20), Justification::centredLeft, false);
 
-                g.setFont(Fonts::getDefaultFont().withPointHeight(12.0f));
+                g.setFont(Fonts::getDefaultFont(14.5f));
                 g.drawText("Browse online patch store", Rectangle<int>(92, 48, width - 104, 20), Justification::centredLeft, false);
             }
             default:
@@ -647,10 +647,10 @@ class WelcomePanel final : public Component
 
             auto textWidth = bounds.getWidth() - 8;
             g.setColour(colours.panelTextColour);
-            g.setFont(Fonts::getBoldFont().withHeight(14));
+            g.setFont(Fonts::getBoldFont(14));
             g.drawText(tileName, Rectangle<int>(22, bounds.getHeight() - 30, textWidth, 24), Justification::centredLeft, true);
 
-            g.setFont(Fonts::getDefaultFont().withHeight(13.5f));
+            g.setFont(Fonts::getDefaultFont(13.5f));
             g.drawText(tileSubtitle, Rectangle<int>(22, bounds.getHeight() - 10, textWidth, 16), Justification::centredLeft, true);
 
             if (onFavourite) {

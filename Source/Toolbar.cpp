@@ -60,7 +60,7 @@ private:
 
         g.setColour(foreground);
 
-        g.setFont(Fonts::getDefaultFont().withHeight(14.f));
+        g.setFont(Fonts::getDefaultFont(14.f));
         g.drawText(getButtonText(), bounds, Justification::centred, true);
 
         // Icon on the left
@@ -105,7 +105,7 @@ class VolumeComponent final : public Slider
 
             g.fillAll(colours.toolbarHoverColour);
             g.setColour(colours.toolbarTextColour.withAlpha(0.666f));
-            g.setFont(Fonts::getDefaultFont().withHeight(13.5f));
+            g.setFont(Fonts::getDefaultFont(13.5f));
             g.drawText(String(decibelValue) + "dB", getLocalBounds(), textJustification);
         }
 
@@ -385,7 +385,7 @@ public:
         table.getViewport()->setViewPositionProportionately(0.0f, 1.0f);
 
         midiHistoryTitle.setText("MIDI history", dontSendNotification);
-        midiHistoryTitle.setFont(Fonts::getBoldFont().withHeight(14.0f));
+        midiHistoryTitle.setFont(Fonts::getBoldFont(14.0f));
         midiHistoryTitle.setJustificationType(Justification::centred);
         addAndMakeVisible(midiHistoryTitle);
 
@@ -464,7 +464,7 @@ private:
             return String();
         }());
 
-        label->setFont(Fonts::getDefaultFont().withHeight(14.0f));
+        label->setFont(Fonts::getDefaultFont(14.0f));
         return label;
     }
 
@@ -732,12 +732,12 @@ public:
         addAndMakeVisible(cpuGraphLongHistory.get());
 
         fastGraphTitle.setText("CPU usage recent", dontSendNotification);
-        fastGraphTitle.setFont(Fonts::getBoldFont().withHeight(14.0f));
+        fastGraphTitle.setFont(Fonts::getBoldFont(14.0f));
         fastGraphTitle.setJustificationType(Justification::centred);
         addAndMakeVisible(fastGraphTitle);
 
         slowGraphTitle.setText("CPU usage last 5 minutes", dontSendNotification);
-        slowGraphTitle.setFont(Fonts::getBoldFont().withHeight(14.0f));
+        slowGraphTitle.setFont(Fonts::getBoldFont(14.0f));
         slowGraphTitle.setJustificationType(Justification::centred);
         addAndMakeVisible(slowGraphTitle);
 
@@ -854,7 +854,7 @@ public:
         }
 
         auto const txt = String(cpuUsageToDraw) + "%";
-        auto const font = Fonts::getDefaultFont().withHeight(13.5f);
+        auto const font = Fonts::getDefaultFont(13.5f);
         auto const textW = Fonts::getStringWidth(txt, font);
         constexpr float iconW = 15.0f;
         constexpr float gap = 3.0f;
@@ -1127,10 +1127,10 @@ private:
         attr.setJustification(Justification::centred);
 
         if (icon.isNotEmpty()) {
-            attr.append(icon, Fonts::getIconFont().withHeight(11.0f), textColour);
+            attr.append(icon, Fonts::getIconFont(11.0f), textColour);
         }
 
-        attr.append(icon.isNotEmpty() ? " " + text : text, Fonts::getSemiBoldFont().withHeight(12.0f), textColour);
+        attr.append(icon.isNotEmpty() ? " " + text : text, Fonts::getSemiBoldFont(12.0f), textColour);
 
         return attr;
     }
@@ -1218,7 +1218,7 @@ public:
 
         auto textColour = getToggleState() ? colours.dataColour : colours.toolbarTextColour.withAlpha(isMonochrome ? 0.6f : 0.8f);
         g.setColour(textColour);
-        g.setFont(Fonts::getSemiBoldFont().withHeight(13.5f));
+        g.setFont(Fonts::getSemiBoldFont(13.5f));
         g.drawText(getButtonText(), 0, 0, getWidth(), getHeight(), Justification::centred);
     }
 };
@@ -1346,7 +1346,7 @@ public:
         , oversampleSettings(std::clamp(SettingsFile::getInstance()->getProperty<int>("oversampling"), 0, 3))
     {
         limiterLabel.setText("Limiter", dontSendNotification);
-        limiterLabel.setFont(Fonts::getSemiBoldFont().withHeight(13.5f));
+        limiterLabel.setFont(Fonts::getSemiBoldFont(13.5f));
         addAndMakeVisible(limiterLabel);
         limiterSettings.onChange = [this](int const value) {
             pd->setLimiterThreshold(value);
@@ -1354,7 +1354,7 @@ public:
         addAndMakeVisible(limiterSettings);
 
         oversamplingLabel.setText("Oversampling", dontSendNotification);
-        oversamplingLabel.setFont(Fonts::getSemiBoldFont().withHeight(13.5f));
+        oversamplingLabel.setFont(Fonts::getSemiBoldFont(13.5f));
         addAndMakeVisible(oversamplingLabel);
         oversampleSettings.onChange = [this, editor](int const value) {
             pd->setOversampling(value);
@@ -1382,7 +1382,7 @@ public:
             setSize(200, 180);
         } else {
             latencyLabel.setText("Latency compensation (samples)", dontSendNotification);
-            latencyLabel.setFont(Fonts::getSemiBoldFont().withHeight(13.5f));
+            latencyLabel.setFont(Fonts::getSemiBoldFont(13.5f));
             addAndMakeVisible(latencyLabel);
 
             latencyValue.addListener(this);
@@ -1391,7 +1391,6 @@ public:
             latencyNumber.setEditableOnClick(true);
             latencyNumber.setMinimum(0);
             latencyNumber.setMaximum(1 << 30);
-            latencyNumber.setFont(latencyNumber.getFont().withHeight(14.0f));
             latencyNumber.setText(latencyValue.toString(), dontSendNotification);
             latencyNumber.onValueChange = [this](double const v) {
                 latencyValue = static_cast<int>(v);
@@ -1403,14 +1402,13 @@ public:
 
             // Tail length (float seconds)
             tailLengthLabel.setText("Tail length (seconds)", dontSendNotification);
-            tailLengthLabel.setFont(Fonts::getSemiBoldFont().withHeight(13.5f));
+            tailLengthLabel.setFont(Fonts::getSemiBoldFont(13.5f));
             addAndMakeVisible(tailLengthLabel);
 
             tailLengthValue.referTo(pd->tailLength);
 
             tailLengthNumber.setEditableOnClick(true);
             tailLengthNumber.setPrecision(3);
-            tailLengthNumber.setFont(tailLengthNumber.getFont().withHeight(14.0f));
             tailLengthNumber.setText(tailLengthValue.toString(), dontSendNotification);
             tailLengthNumber.onValueChange = [this](double const v) {
                 tailLengthValue = static_cast<float>(v);

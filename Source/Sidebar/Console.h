@@ -382,6 +382,14 @@ public:
             return false;
         }
 
+        void lookAndFeelChanged() override
+        {
+            // The font may have changed
+            for (auto& [object, message, type, length, repeats] : pd->getConsoleMessages())
+                length = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(14), message) + 40;
+            update();
+        }
+
         void update()
         {
             auto const maxMessages = static_cast<size_t>(std::max(1, SettingsFile::getInstance()->getProperty<int>("console_history_size")));
@@ -626,7 +634,7 @@ public:
             int numLines = 0;
             for (auto line : StringArray::fromLines(message)) {
                 numLines++;
-                int lineWidth = CachedStringWidth<14>::calculateSingleLineWidth(line);
+                int lineWidth = CachedStringWidth::calculateSingleLineWidth(Fonts::getDefaultFont(14), line);
                 while (lineWidth > maxWidth && numLines < 64) {
                     lineWidth -= maxWidth;
                     numLines++;

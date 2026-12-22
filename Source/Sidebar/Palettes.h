@@ -268,7 +268,7 @@ public:
 
         nameLabel.setText(textToShow, dontSendNotification);
         nameLabel.setJustificationType(Justification::centred);
-        nameLabel.setFont(Fonts::getDefaultFont().withHeight(13.5f));
+        nameLabel.setFont(Fonts::getDefaultFont(13.5f));
         nameLabel.setInterceptsMouseClicks(false, false);
         nameLabel.setColour(Label::backgroundColourId, Colours::transparentBlack);
         nameLabel.setColour(Label::outlineColourId, Colours::transparentBlack);
@@ -337,7 +337,7 @@ public:
 
     void lookAndFeelChanged() override
     {
-        nameLabel.setFont(Fonts::getDefaultFont().withHeight(13.5f));
+        nameLabel.setFont(Fonts::getDefaultFont(13.5f));
         repaint();
     }
 
@@ -387,7 +387,7 @@ public:
 private:
     void updateSize(String const& text)
     {
-        setSize(CachedStringWidth<14>::calculateStringWidth(text) + 20, 26);
+        setSize(CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(14), text) + 20, 26);
     }
 
     ValueTree palette;

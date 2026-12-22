@@ -200,14 +200,14 @@ public:
         auto bounds = getLocalBounds().reduced(48, 24);
 
         g.setColour(findColour(PlugDataColour::panelTextColourId));
-        g.setFont(Fonts::getSemiBoldFont().withHeight(27.0f));
+        g.setFont(Fonts::getSemiBoldFont(27.0f));
         g.drawFittedText(title, bounds.removeFromTop(34),
                          Justification::centred, 1);
 
         bounds.removeFromTop(8);
 
         g.setColour(findColour(PlugDataColour::panelTextColourId).withAlpha(0.75f));
-        g.setFont(Fonts::getDefaultFont().withHeight(15.0f));
+        g.setFont(Fonts::getDefaultFont(15.0f));
         g.drawFittedText(description, bounds.removeFromTop(50),
                          Justification::centredTop, 2, 1.0f);
     }
@@ -249,7 +249,7 @@ public:
         }
 
         g.setColour(findColour(PlugDataColour::panelTextColourId).withAlpha(0.6f));
-        g.setFont(Fonts::getDefaultFont().withHeight(15.0f));
+        g.setFont(Fonts::getDefaultFont(15.0f));
         g.drawText("This will only take a minute.",
                    Rectangle<int>(area.getX(), area.getBottom() - 22,
                                   area.getWidth(), 22),
@@ -278,12 +278,12 @@ public:
 
         auto inner = labelArea.reduced(10.0f, 4.0f);
         g.setColour(findColour(PlugDataColour::panelTextColourId));
-        g.setFont(Fonts::getSemiBoldFont().withHeight(15.0f));
+        g.setFont(Fonts::getSemiBoldFont(15.0f));
         g.drawText(headline, inner.removeFromTop(22).toNearestInt(),
                    Justification::centred);
         inner.removeFromTop(2);
         g.setColour(findColour(PlugDataColour::panelTextColourId).withAlpha(0.65f));
-        g.setFont(Fonts::getDefaultFont().withHeight(14.0f));
+        g.setFont(Fonts::getDefaultFont(14.0f));
         g.drawFittedText(subline, inner.toNearestInt(),
                          Justification::centredTop, 2);
     }
@@ -354,7 +354,7 @@ public:
         drawDockedWindowMockup(g, preview, cols, /*drawObject=*/true);
 
         g.setColour(findColour(PlugDataColour::panelTextColourId));
-        g.setFont(Fonts::getSemiBoldFont().withHeight(15.0f));
+        g.setFont(Fonts::getSemiBoldFont(15.0f));
         g.drawText(themeName, labelArea.toNearestInt(), Justification::centred);
     }
 };
@@ -502,7 +502,7 @@ public:
     {
         auto title = bounds.removeFromTop(28.0f);
         g.setColour(findColour(PlugDataColour::panelTextColourId));
-        g.setFont(Fonts::getSemiBoldFont().withHeight(16.0f));
+        g.setFont(Fonts::getSemiBoldFont(16.0f));
         g.drawText(name, title.toNearestInt(), Justification::centredLeft);
 
         g.setColour(findColour(PlugDataColour::outlineColourId).withAlpha(0.6f));
@@ -518,7 +518,7 @@ public:
             auto keyArea = row.removeFromRight(110.0f);
 
             g.setColour(findColour(PlugDataColour::panelTextColourId).withAlpha(0.85f));
-            g.setFont(Fonts::getDefaultFont().withHeight(14.0f));
+            g.setFont(Fonts::getDefaultFont(14.0f));
             g.drawText(parts[0].trim(), row.toNearestInt(), Justification::centredLeft);
 
             auto pill = keyArea.reduced(4.0f, 4.0f);
@@ -527,7 +527,7 @@ public:
             g.setColour(findColour(PlugDataColour::outlineColourId));
             g.drawRoundedRectangle(pill, 4.0f, 1.0f);
             g.setColour(findColour(PlugDataColour::panelTextColourId));
-            g.setFont(Fonts::getDefaultFont().withHeight(13.0f));
+            g.setFont(Fonts::getDefaultFont(13.0f));
             g.drawText(parts[1].trim(), pill.toNearestInt(), Justification::centred);
         }
     }
@@ -728,7 +728,7 @@ public:
         }
 
         g.setColour(findColour(PlugDataColour::panelTextColourId));
-        g.setFont(Fonts::getSemiBoldFont().withHeight(15.0f));
+        g.setFont(Fonts::getSemiBoldFont(15.0f));
         g.drawText(label, labelArea.toNearestInt(), Justification::centred);
     }
 };
@@ -748,7 +748,7 @@ public:
 
         addAndMakeVisible(scaleLabel);
         scaleLabel.setText("Interface scale", dontSendNotification);
-        scaleLabel.setFont(Fonts::getSemiBoldFont().withHeight(13.0f));
+        scaleLabel.setFont(Fonts::getSemiBoldFont(13.0f));
         scaleLabel.setJustificationType(Justification::centredLeft);
 
         addAndMakeVisible(scaleSlider);
@@ -870,7 +870,7 @@ public:
         }
 
         g.setColour(text);
-        g.setFont(Fonts::getSemiBoldFont().withHeight(14.0f));
+        g.setFont(Fonts::getSemiBoldFont(14.0f));
         g.drawFittedText(label, labelArea.toNearestInt(), Justification::centred, 2);
     }
 

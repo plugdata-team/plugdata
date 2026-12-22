@@ -129,6 +129,18 @@ struct PlugDataLook final : public LookAndFeel_V4
 
     Font getTextButtonFont(TextButton& but, int buttonHeight) override;
 
+    Label* createSliderTextBox(Slider& slider) override
+    {
+        auto* textBox = LookAndFeel_V4::createSliderTextBox(slider);
+        textBox->setFont(Fonts::getDefaultFont(15.0f));
+        return textBox;
+    }
+
+    Font getPopupMenuFont() override { return Fonts::getDefaultFont(17.0f); }
+    Font getAlertWindowTitleFont() override { return Fonts::getBoldFont(18.0f); }
+    Font getAlertWindowMessageFont() override { return Fonts::getDefaultFont(16.0f); }
+    Font getAlertWindowFont() override { return Fonts::getDefaultFont(14.0f); }
+
     Button* createDocumentWindowButton(int buttonType) override;
 
     void positionDocumentWindowButtons(DocumentWindow& window,
@@ -221,10 +233,8 @@ struct PlugDataLook final : public LookAndFeel_V4
     static inline StringArray selectedThemes = { "light", "dark" };
 
     static StringArray getAllThemes();
-    static void setDefaultFont(String const& fontName);
     static void resetColours();
     static Colour getThemeColour(DynamicObject::Ptr themeTree, PlugDataColour colourId);
-    void applyDefaultFont();
 
     ConnectionStyle getConnectionStyle() const noexcept { return useConnectionStyle; }
     bool getUseStraightConnections() const noexcept { return useStraightConnections; }

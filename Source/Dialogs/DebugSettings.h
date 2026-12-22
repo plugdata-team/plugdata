@@ -34,7 +34,7 @@ class PlaybackControls final : public Component {
                     g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(3), Corners::defaultCornerRadius);
                 }
 
-                auto const font = Fonts::getSemiBoldFont().withHeight(13.5f);
+                auto const font = Fonts::getSemiBoldFont(13.5f);
                 x = (getWidth() - Fonts::getStringWidthInt(getLabel(), font) - 16) / 2;
                 g.setColour(colours.popupMenuTextColour.withMultipliedAlpha(isEnabled() ? 1.0f : 0.5f));
                 g.setFont(font);
@@ -111,7 +111,7 @@ public:
 
         addAndMakeVisible(playback);
         updateControls();
-        setSize(268, headerHeight + rowHeight * 6 + 16);
+        setSize(272, headerHeight + rowHeight * 6 + 16);
     }
 
     void settingsChanged(String const& name, var const&) override
@@ -155,12 +155,12 @@ public:
             auto const heading = master || option == options.getLast();
             if (!heading && option != options[1])
                 drawSeparator(option->getY());
-            g.setFont(heading ? Fonts::getBoldFont().withHeight(15) : Fonts::getDefaultFont().withHeight(14));
+            g.setFont(heading ? Fonts::getBoldFont(15) : Fonts::getDefaultFont(14));
             g.setColour(colours.popupMenuTextColour.withMultipliedAlpha(option->isEnabled() ? 1.0f : 0.5f));
             auto const labelWidth = option->getX() - content.getX();
             g.drawText(option->getName(), content.getX(), option->getY(), labelWidth, master ? 28 : rowHeight, Justification::centredLeft);
             if (master) {
-                g.setFont(Fonts::getDefaultFont().withHeight(12));
+                g.setFont(Fonts::getDefaultFont(12));
                 g.setColour(colours.popupMenuTextColour.withMultipliedAlpha(0.7f));
                 g.drawText("Slows message processing.", content.getX(), 22, labelWidth, 18, Justification::centredLeft);
             }
@@ -170,7 +170,7 @@ public:
         drawSeparator(playback.getY());
         g.drawVerticalLine(playback.getBounds().getCentreX(), playback.getY() + 8, playback.getBottom() - 8);
         g.setColour(colours.popupMenuTextColour.withMultipliedAlpha(speed.isEnabled() ? 1.0f : 0.5f));
-        g.setFont(Fonts::getDefaultFont().withHeight(14));
+        g.setFont(Fonts::getDefaultFont(14));
         g.drawText("Playback speed", content.getX(), speed.getY(), 98, speed.getHeight(), Justification::centredLeft);
         g.drawText(String(speed.getValue(), 1) + "x", bounds.getRight() - 42, speed.getY(), 34, speed.getHeight(), Justification::centredRight);
     }

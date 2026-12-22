@@ -170,7 +170,7 @@ private:
             int rowBottom = h;
 
             auto addPill = [&](String const& txt, Colour fg, Colour bg, Colour stroke) {
-                auto font = Fonts::getSemiBoldFont().withHeight(11.0f);
+                auto font = Fonts::getSemiBoldFont(11.0f);
                 int textW = Fonts::getStringWidthInt(txt, font);
                 int w = textW + 16;
                 if (x > 0 && x + w > width) {
@@ -224,7 +224,7 @@ private:
         {
             // Shrink the title until it fits, so long object names stay readable in a narrow sidebar
             fontHeight = maxFontHeight;
-            while (fontHeight > 16.0f && Fonts::getStringWidthInt(name, Fonts::getSemiBoldFont().withHeight(fontHeight)) > width)
+            while (fontHeight > 16.0f && Fonts::getStringWidthInt(name, Fonts::getSemiBoldFont(fontHeight)) > width)
                 fontHeight -= 2.0f;
 
             setSize(width, roundToInt(fontHeight * 1.35f));
@@ -232,7 +232,7 @@ private:
 
         void paint(Graphics& g) override
         {
-            g.setFont(Fonts::getSemiBoldFont().withHeight(fontHeight));
+            g.setFont(Fonts::getSemiBoldFont(fontHeight));
             g.setColour(getReferenceTextColour(*this));
 
             g.drawText(name, getLocalBounds(), Justification::centredLeft);
@@ -252,7 +252,7 @@ private:
                 return;
             }
             AttributedString s;
-            s.append(text, Fonts::getDefaultFont().withHeight(15.5f), getReferenceTextColour(*this).withAlpha(0.8f));
+            s.append(text, Fonts::getDefaultFont(15.5f), getReferenceTextColour(*this).withAlpha(0.8f));
             layout.createLayout(s, jmin(width, 640));
             setSize(width, jmax(20, static_cast<int>(layout.getHeight())));
         }
@@ -410,8 +410,8 @@ private:
             // tooltips read.
             AttributedString str;
             auto lines = StringArray::fromLines(tooltip);
-            auto bodyFont = Fonts::getDefaultFont().withHeight(13.5f);
-            auto typeFont = Fonts::getSemiBoldFont().withHeight(13.0f);
+            auto bodyFont = Fonts::getDefaultFont(13.5f);
+            auto typeFont = Fonts::getSemiBoldFont(13.0f);
             auto bodyCol = getReferenceTextColour(*this).withAlpha(0.85f);
             auto typeCol = getReferenceTextColour(*this);
 
@@ -585,13 +585,13 @@ private:
             int total = 0;
             for (auto const& row : rows) {
                 AttributedString term;
-                term.append(getTermForRow(row), Fonts::getMonospaceFont().withHeight(13.0f), getReferenceTextColour(*this));
+                term.append(getTermForRow(row), Fonts::getMonospaceFont(13.0f), getReferenceTextColour(*this));
                 TextLayout termLayout;
                 termLayout.createLayout(term, textWidth);
 
                 AttributedString description;
                 description.append(row.isEmpty() ? String() : row[row.size() - 1],
-                    Fonts::getDefaultFont().withHeight(13.0f), getReferenceTextColour(*this).withAlpha(0.75f));
+                    Fonts::getDefaultFont(13.0f), getReferenceTextColour(*this).withAlpha(0.75f));
                 TextLayout descriptionLayout;
                 descriptionLayout.createLayout(description, textWidth);
 
@@ -658,8 +658,8 @@ private:
                     String text = i < row.size() ? row[i] : "";
 
                     Font f = columns[i].mono
-                        ? Fonts::getMonospaceFont().withHeight(13.5f)
-                        : Fonts::getDefaultFont().withHeight(13.5f);
+                        ? Fonts::getMonospaceFont(13.5f)
+                        : Fonts::getDefaultFont(13.5f);
 
                     AttributedString s;
                     s.append(text, f, columns[i].mono ? getReferenceTextColour(*this) : getReferenceTextColour(*this).withAlpha(0.9f));

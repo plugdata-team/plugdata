@@ -128,13 +128,13 @@ class TouchPopupMenu {
 
             // NOTE: title will break if we have submenus nesting deeper than 1
             g.setColour(colours.popupMenuTextColour);
-            g.setFont(Fonts::getSemiBoldFont().withHeight(15.f));
+            g.setFont(Fonts::getSemiBoldFont(15.f));
             g.drawText(currentTitle, b.removeFromTop(34), Justification::centred);
 
             g.setColour(colours.outlineColour.withAlpha(0.7f));
             g.fillRect(b.removeFromTop(1).reduced(12, 0));
 
-            g.setFont(Fonts::getDefaultFont().withHeight(16.f));
+            g.setFont(Fonts::getDefaultFont(16.f));
 
             int rowIndex = 0;
 

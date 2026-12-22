@@ -257,6 +257,8 @@ public:
 
         void setFillBackground(bool fillBackground);
 
+        void lookAndFeelChanged() override;
+
         void resized() override;
 
         void paint(Graphics& g) override;
@@ -379,7 +381,7 @@ public:
                     draggableNumber->setText(formatFloat(getValue<T>(property)), dontSendNotification);
                 else
                     draggableNumber->setText(property.toString(), dontSendNotification);
-                draggableNumber->setFont(draggableNumber->getFont().withHeight(14.5f));
+                draggableNumber->setFontHeight(14.5f);
                 draggableNumber->setEditableOnClick(true);
 
                 if (clip) {
@@ -419,7 +421,6 @@ public:
                 label = std::unique_ptr<Label>(labelComp);
                 labelComp->setEditable(true, false);
                 labelComp->getTextValue().referTo(property);
-                labelComp->setFont(Font(FontOptions(14.5f)));
 
                 labelComp->onEditorShow = [this, labelComp] {
                     auto* editor = labelComp->getCurrentTextEditor();
@@ -437,6 +438,13 @@ public:
             addAndMakeVisible(label.get());
 
             label->addMouseListener(this, true);
+            lookAndFeelChanged();
+        }
+
+        void lookAndFeelChanged() override
+        {
+            if constexpr (!std::is_arithmetic_v<T>)
+                static_cast<Label*>(label.get())->setFont(Fonts::getDefaultFont(14.5f));
         }
 
         // A float stored in a var becomes a double, which prints as e.g. 0.6000000238.
@@ -505,6 +513,14 @@ public:
         PropertiesPanelProperty* createCopy() override
         {
             return new EditableComponent(getName(), property);
+        }
+
+        void setRange(double const minimum, double const maximum)
+        {
+            limit = true;
+            min = minimum;
+            max = maximum;
+            static_cast<DraggableNumber*>(label.get())->setRange(min, max);
         }
 
         void setInputRestrictions(String const& newAllowedCharacters)

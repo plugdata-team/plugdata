@@ -674,7 +674,7 @@ public:
                 float ax = x, ay = y;
 
                 AttributedString txt;
-                txt.append(text, Fonts::getDefaultFont().withPointHeight(fontHeight), currentColour);
+                txt.append(text, Fonts::getDefaultFont(fontHeight * 1.21f), currentColour);
 
                 TextLayout layout;
                 layout.createLayout(txt, w);

@@ -418,15 +418,15 @@ public:
             auto iconColour = colour;
             if (treeNode.hasProperty("IconColour"))
                 iconColour = Colour(treeNode.getProperty<uint32>("IconColour"));
-            g.setFont(Fonts::getIconFont().withHeight(12));
+            g.setFont(Fonts::getIconFont(12));
             drawText(treeNode.getProperty<String>("Icon"), itemBounds.removeFromLeft(22).reduced(2), iconColour, false);
         }
 
         // Don't allow multi-line for viewer items, so remove all newlines in the string
         auto nameText = treeNode.getProperty<String>("Name").replaceCharacters("\n", " ");
 
-        auto nameLength = CachedStringWidth<15>::calculateStringWidth(nameText);
-        g.setFont(Fonts::getDefaultFont().withHeight(15));
+        auto nameLength = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(15), nameText);
+        g.setFont(Fonts::getDefaultFont(15));
         drawText(nameText, itemBounds.removeFromLeft(nameLength + 2), colour);
 
         constexpr auto tagCornerRadius = Corners::defaultCornerRadius * 0.7f;
@@ -439,7 +439,7 @@ public:
             //  ╰──────────╯
             auto sendSymbolText = treeNode.getProperty<String>("PDSymbol");
 
-            auto length = CachedStringWidth<15>::calculateStringWidth(sendSymbolText);
+            auto length = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(15), sendSymbolText);
             auto sendColour = colours.objectSelectedOutlineColour.withRotatedHue(0.25);
             g.setColour(sendColour.withAlpha(0.2f));
             auto tagBounds = itemBounds.removeFromLeft(length).translated(4, 0).reduced(0, 5).expanded(2, 0);
@@ -458,7 +458,7 @@ public:
             if (treeNode.hasProperty("ReceiveSymbol")) {
                 auto receiveSymbolText = (treeNode.hasProperty("ReceiveObject") ? "" : "r: ") + treeNode.getProperty<String>("ReceiveSymbol");
 
-                auto length = CachedStringWidth<15>::calculateStringWidth(receiveSymbolText);
+                auto length = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(15), receiveSymbolText);
                 auto recColour = colours.objectSelectedOutlineColour;
                 g.setColour(recColour.withAlpha(0.2f));
                 auto tagBounds = itemBounds.removeFromLeft(length).translated(4, 0).reduced(0, 5).expanded(2, 0).toFloat();
@@ -490,7 +490,7 @@ public:
             if (treeNode.hasProperty("SendSymbol")) {
                 auto sendSymbolText = (treeNode.hasProperty("SendObject") ? "" : "s: ") + treeNode.getProperty<String>("SendSymbol");
 
-                auto length = CachedStringWidth<15>::calculateStringWidth(sendSymbolText);
+                auto length = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(15), sendSymbolText);
                 auto sendColour = colours.objectSelectedOutlineColour.withRotatedHue(0.5f);
                 g.setColour(sendColour.withAlpha(0.2f));
                 auto tagBounds = itemBounds.removeFromLeft(length).translated(4, 0).reduced(0, 5).expanded(2, 0).toFloat();
@@ -514,7 +514,7 @@ public:
         if (showIndex && treeNode.hasProperty("Index")) {
             rightOffset += 4;
             auto rightText = String(treeNode.getProperty<int>("Index"));
-            auto const rightTextWidth = CachedStringWidth<15>::calculateStringWidth(rightText);
+            auto const rightTextWidth = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(15), rightText);
             if (itemBounds.getWidth() - rightTextWidth >= rightOffset) {
                 drawText(rightText, rightBounds.removeFromRight(rightTextWidth + 4), colour.withAlpha(0.5f));
             }
@@ -523,7 +523,7 @@ public:
         if (showXYpos && treeNode.hasProperty("RightText")) {
             rightOffset += 8;
             auto rightText = treeNode.getProperty<String>("RightText");
-            auto rightTextWidth = CachedStringWidth<15>::calculateStringWidth(rightText);
+            auto rightTextWidth = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(15), rightText);
             if (itemBounds.getWidth() - rightTextWidth >= rightOffset) {
                 drawText(rightText, rightBounds.removeFromRight(rightTextWidth + 4), colour.withAlpha(0.5f));
             }

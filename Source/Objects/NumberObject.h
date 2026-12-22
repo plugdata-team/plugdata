@@ -128,7 +128,7 @@ public:
         iemHelper.update();
 
         auto const fontHeight = getValue<int>(iemHelper.labelHeight);
-        input.setFont(Fonts::getTabularNumbersFont().withHeight(fontHeight + 3.0f));
+        input.setFontHeight(fontHeight + 3.0f);
         updateLabel();
     }
 
@@ -346,7 +346,7 @@ public:
             iemHelper.setFontHeight(fontHeight);
             updateLabel();
 
-            input.setFont(Fonts::getTabularNumbersFont().withHeight(fontHeight + 3.0f));
+            input.setFontHeight(fontHeight + 3.0f);
             object->updateBounds();
         } else {
             iemHelper.valueChanged(value);

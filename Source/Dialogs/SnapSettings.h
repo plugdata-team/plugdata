@@ -157,11 +157,11 @@ public:
     SnapSettings()
     {
         snapLabel.setText("Snap", dontSendNotification);
-        snapLabel.setFont(Fonts::getSemiBoldFont().withHeight(14));
+        snapLabel.setFont(Fonts::getSemiBoldFont(14));
         addAndMakeVisible(snapLabel);
 
         gridSizeLabel.setText("Grid Size", dontSendNotification);
-        gridSizeLabel.setFont(Fonts::getSemiBoldFont().withHeight(14));
+        gridSizeLabel.setFont(Fonts::getSemiBoldFont(14));
         addAndMakeVisible(gridSizeLabel);
 
         for (auto* group : buttonGroups) {
@@ -220,7 +220,7 @@ public:
         auto const& colours = getThemeColours(*this);
 
         g.setColour(colours.popupMenuTextColour);
-        g.setFont(Fonts::getBoldFont().withHeight(15));
+        g.setFont(Fonts::getBoldFont(15));
         g.drawText("Grid", 0, 0, getWidth(), 24, Justification::centred);
 
         g.setColour(colours.toolbarOutlineColour);

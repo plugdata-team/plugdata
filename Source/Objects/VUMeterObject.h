@@ -17,8 +17,8 @@ public:
             return;
 
         auto const colour = findColour(Label::textColourId);
-        auto const signFont = Fonts::getMonospaceFont().withHeight(9);
-        auto const valueFont = Fonts::getDefaultFont().withHeight(9);
+        auto const signFont = Fonts::getMonospaceFont(9);
+        auto const valueFont = Fonts::getDefaultFont(9);
         bool const decimScaleText = getHeight() < 90;
 
         for (int i = 0; i < 11; i++) {
@@ -140,7 +140,7 @@ public:
             auto bounds = iemHelper.getLabelBounds();
             bounds.translate(0, bounds.getHeight() / -2.0f);
 
-            label->setFont(Font(FontOptions(bounds.getHeight())));
+            label->setFont(Fonts::getDefaultFont(bounds.getHeight()));
             label->setBounds(bounds);
             label->setText(text, dontSendNotification);
             label->setLabelColour(iemHelper.getLabelColour());

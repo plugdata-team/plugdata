@@ -305,7 +305,7 @@ class SuggestionComponent final
             }
 
             if (current.description.isNotEmpty()) {
-                auto const nameWidth = Fonts::getStringWidth(displayed, Fonts::getSemiBoldFont().withHeight(fontHeight));
+                auto const nameWidth = Fonts::getStringWidth(displayed, Fonts::getSemiBoldFont(fontHeight));
                 leftIndent += nameWidth;
                 textWidth = getWidth() - leftIndent - rightIndent;
 
@@ -435,7 +435,7 @@ class SuggestionComponent final
             if (info.description.isNotEmpty()) {
                 AttributedString s(getDescription());
                 s.setColour(text);
-                s.setFont(Fonts::getDefaultFont().withHeight(14.0f));
+                s.setFont(Fonts::getDefaultFont(14.0f));
                 s.setJustification(Justification::centredLeft);
                 s.setLineSpacing(1.05f);
 
@@ -467,8 +467,8 @@ class SuggestionComponent final
             attr.setJustification(Justification::centredLeft);
             attr.setLineSpacing(1.05f);
 
-            attr.append(type + ": ", Fonts::getSemiBoldFont().withHeight(13.0f), text);
-            attr.append(description, Fonts::getDefaultFont().withHeight(13.0f), text);
+            attr.append(type + ": ", Fonts::getSemiBoldFont(13.0f), text);
+            attr.append(description, Fonts::getDefaultFont(13.0f), text);
 
             TextLayout layout;
             layout.createLayout(attr, static_cast<float>(descWidth));
@@ -524,7 +524,7 @@ class SuggestionComponent final
                 } else if (iolet.tooltip.isNotEmpty()) {
                     AttributedString attr(iolet.tooltip);
                     attr.setColour(text);
-                    attr.setFont(Fonts::getDefaultFont().withHeight(14.0f));
+                    attr.setFont(Fonts::getDefaultFont(14.0f));
                     attr.setJustification(Justification::centredLeft);
                     attr.setLineSpacing(1.05f);
 
@@ -705,7 +705,7 @@ public:
         touchModeEditor->setScrollbarsShown(false);
         touchModeEditor->setJustification(Justification::centredLeft);
         touchModeEditor->setBorder(BorderSize<int>(0, 4, 0, 4));
-        touchModeEditor->setFont(Fonts::getDefaultFont().withHeight(22.f));
+        touchModeEditor->setFont(Fonts::getDefaultFont(22.f));
         touchModeEditor->setColour(TextEditor::outlineColourId, Colours::transparentBlack);
         touchModeEditor->setColour(TextEditor::focusedOutlineColourId, Colours::transparentBlack);
         touchModeEditor->setColour(TextEditor::backgroundColourId, Colours::transparentBlack);

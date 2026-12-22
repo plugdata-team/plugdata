@@ -48,7 +48,7 @@ private:
         DraggableNumber dn(false); // float drag
         editor->addAndMakeVisible(dn);
         dn.setBounds(0, 0, 120, 24);
-        dn.setFont(Font(FontOptions(15)));
+        dn.setFontHeight(15);
 
         int valueChangeCount = 0;
         dn.onValueChange = [&valueChangeCount](double) { valueChangeCount++; };

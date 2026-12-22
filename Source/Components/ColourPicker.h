@@ -281,6 +281,7 @@ public:
         addAndMakeVisible(showEyedropper);
 
         hexEditor.setJustificationType(Justification::centred);
+        hexEditor.setFont(Fonts::getDefaultFont(15));
         hexEditor.setEditable(true);
         hexEditor.onEditorShow = [this] {
             if (auto* editor = hexEditor.getCurrentTextEditor()) {
@@ -463,7 +464,7 @@ private:
         g.fillAll(colours.popupMenuBackgroundColour);
 
         g.setColour(colours.popupMenuTextColour);
-        g.setFont(14.0f);
+        g.setFont(Fonts::getDefaultFont());
 
         for (auto const& slider : sliders) {
             if (slider->isVisible())

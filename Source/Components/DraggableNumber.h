@@ -45,6 +45,7 @@ protected:
     int maxPrecision = 6;
     Colour textColour;
     Font font = Font(FontOptions());
+    float fontHeight = 14.0f;
 
     std::unique_ptr<TextEditor> editor;
 
@@ -86,7 +87,7 @@ public:
 
     String getText();
 
-    void setFont(Font newFont);
+    void setFontHeight(float newHeight);
 
     Font getFont();
 

@@ -229,7 +229,7 @@ public:
 
                 bounds.translate(0, bounds.getHeight() / -2.0f);
 
-                label->setFont(Font(FontOptions(bounds.getHeight())));
+                label->setFont(Fonts::getDefaultFont(bounds.getHeight()));
                 label->setBounds(bounds + offset);
                 label->setText(text, dontSendNotification);
                 label->setVisible(true);

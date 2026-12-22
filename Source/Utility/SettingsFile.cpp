@@ -293,6 +293,13 @@ SettingsFile* SettingsFile::initialise()
                 }
                 settings[var.name.toString()] = var.value;
             }
+            // The font used to be a global setting. Remove before v1.0!
+            if (auto const font = jsonObject->getProperty("default_font").toString(); font.isNotEmpty() && font != "Inter") {
+                for (auto& theme : getProperty<VarArray>("themes")) {
+                    theme.getDynamicObject()->setProperty("font", font);
+                    theme.getDynamicObject()->setProperty("font_scale", 1.0);
+                }
+            }
         }
 
         if (oldSettingsFile.existsAsFile()) {
@@ -492,6 +499,14 @@ bool SettingsFile::wantsNativeDialog() const
 
 void SettingsFile::initialiseThemesTree()
 {
+    for (auto& theme : getProperty<VarArray>("themes")) {
+        auto* themeObject = theme.getDynamicObject();
+        if (!themeObject->hasProperty("font"))
+            themeObject->setProperty("font", "Inter");
+        if (!themeObject->hasProperty("font_scale"))
+            themeObject->setProperty("font_scale", 1.0);
+    }
+
     auto selectedThemes = getProperty<VarArray>("active_themes");
     if (!getTheme(selectedThemes[0].toString())) {
         selectedThemes.set(0, "light");

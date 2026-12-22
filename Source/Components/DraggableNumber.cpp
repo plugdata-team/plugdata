@@ -23,7 +23,6 @@ DraggableNumber::DraggableNumber(bool const integerDrag)
     : dragMode(integerDrag ? Integer : Regular)
 {
     setWantsKeyboardFocus(true);
-    setFont(Fonts::getTabularNumbersFont().withHeight(14.0f));
     lookAndFeelChanged();
     setInterceptsMouseClicks(true, true);
     setViewportIgnoreDragFlag(true);
@@ -41,6 +40,7 @@ void DraggableNumber::colourChanged()
 void DraggableNumber::lookAndFeelChanged()
 {
     textColour = findColour(Label::textColourId);
+    setFontHeight(fontHeight);
 }
 
 void DraggableNumber::editorShown(TextEditor& editor)
@@ -118,9 +118,10 @@ String DraggableNumber::getText()
     return currentValue;
 }
 
-void DraggableNumber::setFont(Font newFont)
+void DraggableNumber::setFontHeight(float const newHeight)
 {
-    font = newFont;
+    fontHeight = newHeight;
+    font = Fonts::getTabularNumbersFont(newHeight);
 }
 
 Font DraggableNumber::getFont()
@@ -480,7 +481,7 @@ void DraggableNumber::render(NVGcontext* nvg, NVGGraphicsContext* llgc)
     auto numberText = currentValue;
     auto extraNumberText = String();
     auto const numDecimals = numberText.fromFirstOccurrenceOf(".", false, false).length();
-    auto numberTextLength = CachedFontStringWidth::get()->calculateSingleLineWidth(font, numberText);
+    auto numberTextLength = CachedStringWidth::calculateSingleLineWidth(font, numberText);
 
     for (int i = 0; i < std::min(hoveredDecimal - numDecimals, maxPrecision + 1 - numDecimals); ++i)
         extraNumberText += "0";
@@ -492,7 +493,7 @@ void DraggableNumber::render(NVGcontext* nvg, NVGGraphicsContext* llgc)
             numberText = numberText.trimCharactersAtEnd(".>");
             numberText = numberText.dropLastCharacters(1);
             numberText += ">";
-            numberTextLength = CachedFontStringWidth::get()->calculateSingleLineWidth(font, numberText);
+            numberTextLength = CachedStringWidth::calculateSingleLineWidth(font, numberText);
             i++;
         }
     }
@@ -543,7 +544,7 @@ void DraggableNumber::paint(Graphics& g)
         auto numberText = currentValue;
         auto extraNumberText = String();
         auto const numDecimals = numberText.fromFirstOccurrenceOf(".", false, false).length();
-        auto numberTextLength = CachedFontStringWidth::get()->calculateSingleLineWidth(font, numberText);
+        auto numberTextLength = CachedStringWidth::calculateSingleLineWidth(font, numberText);
 
         for (int i = 0; i < std::min(hoveredDecimal - numDecimals, maxPrecision + 1 - numDecimals); ++i)
             extraNumberText += "0";
@@ -555,7 +556,7 @@ void DraggableNumber::paint(Graphics& g)
                 numberText = numberText.trimCharactersAtEnd(".>");
                 numberText = numberText.dropLastCharacters(1);
                 numberText += ">";
-                numberTextLength = CachedFontStringWidth::get()->calculateSingleLineWidth(font, numberText);
+                numberTextLength = CachedStringWidth::calculateSingleLineWidth(font, numberText);
                 i++;
             }
         }

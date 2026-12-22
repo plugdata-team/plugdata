@@ -125,13 +125,13 @@ public:
 
     void resized() override
     {
-        listLabel.setFont(listLabel.getFont().withHeight(getHeight() - 6));
+        listLabel.setFontHeight(getHeight() - 6);
         listLabel.setBounds(getLocalBounds());
     }
 
     Rectangle<int> getPdBounds() override
     {
-        return atomHelper.getPdBounds(Fonts::getStringWidth(listLabel.getText(), listLabel.getFont()));
+        return atomHelper.getPdBounds(Fonts::getStringWidth(listLabel.getText(), Fonts::getTabularNumbersFont(atomHelper.getAtomHeight() - 6)));
     }
 
     void setPdBounds(Rectangle<int> const b) override

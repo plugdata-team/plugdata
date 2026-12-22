@@ -410,7 +410,7 @@ public:
         }
 
         {
-            g.setFont(Fonts::getSemiBoldFont().withHeight(18.f));
+            g.setFont(Fonts::getSemiBoldFont(18.f));
             g.setColour(colour);
             g.drawText(objectName, layout.titleBounds.translated(2, 0), Justification::centredLeft);
         }
@@ -648,7 +648,7 @@ private:
         int rowBottom = y + pillH;
 
         auto addPill = [&](String const& txt, Colour fg, Colour bg, Colour stroke) {
-            auto font = Fonts::getSemiBoldFont().withHeight(10.5f);
+            auto font = Fonts::getSemiBoldFont(10.5f);
             int textW = Fonts::getStringWidthInt(txt, font);
             int w = textW + 14;
             if (x > L.contentX && x + w > L.contentX + L.contentW) {
@@ -832,7 +832,7 @@ public:
         auto const objectDescription = objectDescriptions[item];
 
         if (objectDescription.isNotEmpty()) {
-            auto const font = Fonts::getDefaultFont().withHeight(12.f);
+            auto const font = Fonts::getDefaultFont(12.f);
             auto const textLength = Fonts::getStringWidth(item, font);
 
             g.setColour(colour);
