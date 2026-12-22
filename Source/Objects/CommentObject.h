@@ -114,10 +114,6 @@ public:
             addAndMakeVisible(editor.get());
             editor->grabKeyboardFocus();
 
-            editor->onTextChange = [this]() {
-                editor->applyFontToAllText(Fonts::getPatchFont(14.5f, cnv->getPatchFontScale()).withHorizontalScale(calculateHorizontalScale()));
-            };
-
             editor->onFocusLost = [this] {
                 hideEditor();
             };
@@ -142,68 +138,15 @@ public:
         return { x, y, textBounds.getWidth(), std::max<int>(textBounds.getHeight(), 15 * cnv->getPatchFontScale()) + 4 };
     }
 
-    static StringArray wrapTextLikePd(String const& text, int charWidth)
+    // Gives monospaced fonts the character width that Pd uses
+    float calculateHorizontalScale() const
     {
-        StringArray result;
-        auto lines = StringArray::fromLines(text);
-        for (auto const& line : lines) {
-            String currentLine;
-            auto words = StringArray::fromTokens(line, " ", "");
-            for (auto const& word : words) {
-                // Would adding this word exceed charWidth?
-                String candidate = currentLine.isEmpty() ? word : currentLine + " " + word;
-                if (candidate.length() <= charWidth) {
-                    currentLine = candidate;
-                } else {
-                    // Flush current line if we have one
-                    if (currentLine.isNotEmpty()) {
-                        result.add(currentLine);
-                        currentLine = { };
-                    }
-                    // Word itself may need to be split by char
-                    String remaining = word;
-                    while (remaining.length() > charWidth) {
-                        result.add(remaining.substring(0, charWidth));
-                        remaining = remaining.substring(charWidth);
-                    }
-                    currentLine = remaining;
-                }
-            }
-
-            if (currentLine.isNotEmpty())
-                result.add(currentLine);
-        }
-
-        return result;
-    }
-
-    float calculateHorizontalScale()
-    {
-        auto const objText = editor ? editor->getText() : objectText;
-
-        int fontWidth = 7;
-        int charWidth = 0;
-        if (auto obj = ptr.get<t_text>()) {
-            charWidth = TextObjectHelper::getWidthInChars(obj.get());
-            fontWidth = glist_fontwidth(cnv->patch.getRawPointer());
-        }
-
-        auto lines = charWidth ? wrapTextLikePd(objText, charWidth) : StringArray::fromLines(objText);
-        if (charWidth == 0) {
-            for (auto const& line : lines) {
-                charWidth = std::max(charWidth, line.length());
-            }
-        }
-
-        int const pdBoxWidth = charWidth * fontWidth;
-        int interMaxLineWidth = 0;
         auto const font = Fonts::getPatchFont(14.5f, cnv->getPatchFontScale());
-        for (auto const& line : lines) {
-            int w = CachedStringWidth::calculateStringWidth(font, line) + 2;
-            interMaxLineWidth = jmax(interMaxLineWidth, w);
-        }
+        auto const charWidth = CachedStringWidth::calculateSingleLineWidth(font, "M");
+        auto const isMonospaced = approximatelyEqual(charWidth, CachedStringWidth::calculateSingleLineWidth(font, "i"));
 
-        return std::clamp(static_cast<float>(pdBoxWidth) / static_cast<float>(interMaxLineWidth), 0.94f, 1.03f);
+        auto glist = cnv->patch.getPointer();
+        return glist && isMonospaced ? std::clamp(glist_fontwidth(glist.get()) / charWidth, 0.94f, 1.06f) : 1.0f;
     }
 
     Rectangle<int> getTextSize()
