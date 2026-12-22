@@ -20,12 +20,12 @@ struct CachedTextLayout {
     }
 
     void draw(Graphics& g, Rectangle<float> const area) const { layout.draw(g, area); }
-    float getHeight() const
+    int getHeight() const
     {
         // The layout ignores lines without glyphs, so a trailing line break doesn't add a line
         auto height = layout.getHeight();
         if (layout.getNumLines() == 0)
-            return height;
+            return static_cast<int>(height);
 
         auto const text = lastText.getText();
         int trailingBreaks = 0;
@@ -33,7 +33,7 @@ struct CachedTextLayout {
             trailingBreaks++;
 
         auto const& line = layout.getLine(0);
-        return height + trailingBreaks * (line.ascent + line.descent);
+        return static_cast<int>(height + trailingBreaks * (line.ascent + line.descent) + 0.01f); // whole pixels can add up to slightly less
     }
 
 private:
@@ -195,6 +195,7 @@ struct TextObjectHelper {
         editor->setScrollbarsShown(false);
         editor->setIndents(0, 0);
         editor->setScrollToShowCursor(false);
+        editor->setTrailingWhitespacesShouldFit(false); // wrap like the TextLayout that draws the box
         editor->setJustification(Justification::centredLeft);
         editor->getProperties().set("NoOutline", true);
         editor->setText(text, false);
@@ -216,7 +217,7 @@ class TextObjectBase : public ObjectBase
 
 protected:
     std::unique_ptr<TextEditor> editor;
-    BorderSize<int> border = BorderSize<int>(1, 6, 1, 1);
+    BorderSize<int> border = BorderSize<int>(1, 6, 1, 4);
 
     CachedTextLayout layout;
 
@@ -231,7 +232,7 @@ public:
         : ObjectBase(obj, parent)
         , isValid(valid)
     {
-        objectText = getText().toString();
+        objectText = TextObjectHelper::trimEndKeepingEscapes(getText().toString());
 
         isLocked = getValue<bool>(cnv->locked);
 
@@ -347,12 +348,12 @@ public:
         if (auto obj = ptr.get<t_gobj>()) {
             auto* cnvPtr = cnv->patch.getRawPointer();
             if (!cnvPtr)
-                return { x, y, textBounds.getWidth(), std::max<int>(textBounds.getHeight() + 5, 20) };
+                return { x, y, textBounds.getWidth(), std::max<int>(textBounds.getHeight(), 15 * cnv->getPatchFontScale()) + 5 };
 
             pd::Interface::getObjectBounds(cnvPtr, obj.get(), &x, &y, &w, &h);
         }
 
-        return { x, y, textBounds.getWidth(), std::max<int>(textBounds.getHeight() + 5, 20) };
+        return { x, y, textBounds.getWidth(), std::max<int>(textBounds.getHeight(), 15 * cnv->getPatchFontScale()) + 5 };
     }
 
     virtual Rectangle<int> getTextSize()
@@ -374,7 +375,7 @@ public:
         }
 
         // Calculating string width is expensive, so we cache all the strings that we already calculated the width for
-        int const idealWidth = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(15), objText) + 13;
+        int const idealWidth = CachedStringWidth::calculateStringWidth(Fonts::getPatchFont(15, cnv->getPatchFontScale()), objText) + 13;
 
         int textWidth;
         if (objText.isEmpty()) { // If text is empty, set to minimum width
@@ -390,7 +391,7 @@ public:
         auto const maxIolets = std::max(object->numInputs, object->numOutputs);
         textWidth = std::max(textWidth, maxIolets * 18);
 
-        return { textWidth, static_cast<int>(layout.getHeight()) };
+        return { textWidth, layout.getHeight() };
     }
 
     // Builds an AttributedString that colours the tokens of a Pd object's text like the editor does
@@ -450,11 +451,8 @@ public:
             objText = cnv->suggestor->getText();
         }
 
-        if (!editor && objText.endsWithChar(';'))
-            objText += '\n';
-
         auto const colour = colours.canvasTextColour;
-        auto const font = Fonts::getDefaultFont(15);
+        auto const font = Fonts::getPatchFont(15, cnv->getPatchFontScale());
         bool const highlightObjectSyntax = getPlugDataLook(*this).getUseSyntaxHighlighting() && isValid;
 
         AttributedString attributedText;
@@ -551,7 +549,7 @@ public:
     void showEditor() override
     {
         if (editor == nullptr) {
-            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont(15), objectText));
+            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getPatchFont(15, cnv->getPatchFontScale()), objectText));
             editor->setBorder(border);
             editor->setBounds(getLocalBounds());
             editor->addListener(this);

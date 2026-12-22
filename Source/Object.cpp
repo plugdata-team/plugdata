@@ -46,7 +46,7 @@ Object::Object(Canvas* parent, String const& name, Point<int> const position)
     // Open editor for undefined objects
     // Delay the setting of the type to prevent creating an invalid object first
     if (name.isEmpty()) {
-        setSize(58, height);
+        setSize(58, static_cast<int>(15 * cnv->getPatchFontScale()) + 5 + doubleMargin);
     } else {
         setType(name);
     }
@@ -1412,7 +1412,7 @@ void Object::openNewObjectEditor()
         newObjectEditor = std::make_unique<TextEditor>();
 
         auto* editor = newObjectEditor.get();
-        editor->applyFontToAllText(Fonts::getDefaultFont(15));
+        editor->applyFontToAllText(Fonts::getPatchFont(15, cnv->getPatchFontScale()));
 
         copyAllExplicitColoursTo(*editor);
         editor->setColour(TextEditor::textColourId, getThemeColours(*this).canvasTextColour);
@@ -1510,11 +1510,13 @@ void Object::textEditorTextChanged(TextEditor& ed)
     }
 
     // For resize-while-typing behaviour
-    auto newWidth = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(15), currentText) + 14.0f;
+    auto const fontHeight = 15 * cnv->getPatchFontScale();
+    auto const font = Fonts::getPatchFont(15, cnv->getPatchFontScale());
+    auto newWidth = CachedStringWidth::calculateStringWidth(font, currentText) + 14.0f;
     newWidth += Object::doubleMargin;
 
     auto const numLines = StringArray::fromLines(currentText.trimEnd()).size();
-    auto const newHeight = std::max(numLines * 15 + 5 + Object::doubleMargin, height);
+    auto const newHeight = std::max<int>(numLines * font.getHeight(), fontHeight) + 5 + Object::doubleMargin;
     setSize(newWidth, newHeight);
 }
 

@@ -101,11 +101,11 @@ public:
     void showEditor() override
     {
         if (editor == nullptr) {
-            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont(14.5).withHorizontalScale(calculateHorizontalScale()), objectText));
+            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getPatchFont(14.5f, cnv->getPatchFontScale()).withHorizontalScale(calculateHorizontalScale()), objectText));
             editor->setColour(TextEditor::textColourId, getThemeColours().commentTextColour);
 
             editor->setBorder(border);
-            editor->setBounds(getLocalBounds().withTrimmedRight(-4));
+            editor->setBounds(getLocalBounds().withTrimmedRight(-2));
             editor->addListener(this);
             editor->addKeyListener(this);
             editor->selectAll();
@@ -115,7 +115,7 @@ public:
             editor->grabKeyboardFocus();
 
             editor->onTextChange = [this]() {
-                editor->applyFontToAllText(Fonts::getDefaultFont(14.5).withHorizontalScale(calculateHorizontalScale()));
+                editor->applyFontToAllText(Fonts::getPatchFont(14.5f, cnv->getPatchFontScale()).withHorizontalScale(calculateHorizontalScale()));
             };
 
             editor->onFocusLost = [this] {
@@ -139,7 +139,7 @@ public:
             pd::Interface::getObjectBounds(cnvPtr, obj.get(), &x, &y, &w, &h);
         }
 
-        return { x, y, textBounds.getWidth(), std::max<int>(textBounds.getHeight() + 4, 19) };
+        return { x, y, textBounds.getWidth(), std::max<int>(textBounds.getHeight(), 15 * cnv->getPatchFontScale()) + 4 };
     }
 
     static StringArray wrapTextLikePd(String const& text, int charWidth)
@@ -197,8 +197,9 @@ public:
 
         int const pdBoxWidth = charWidth * fontWidth;
         int interMaxLineWidth = 0;
+        auto const font = Fonts::getPatchFont(14.5f, cnv->getPatchFontScale());
         for (auto const& line : lines) {
-            int w = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(14.5f), line) + 2;
+            int w = CachedStringWidth::calculateStringWidth(font, line) + 2;
             interMaxLineWidth = jmax(interMaxLineWidth, w);
         }
 
@@ -216,7 +217,7 @@ public:
             fontWidth = glist_fontwidth(cnv->patch.getRawPointer());
         }
 
-        int const idealWidth = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(14.5f).withHorizontalScale(calculateHorizontalScale()), objText) + 2;
+        int const idealWidth = CachedStringWidth::calculateStringWidth(Fonts::getPatchFont(14.5f, cnv->getPatchFontScale()).withHorizontalScale(calculateHorizontalScale()), objText) + 2;
 
         // We want to adjust the width so ideal text with aligns with fontWidth
         int const offset = idealWidth % fontWidth;
@@ -230,7 +231,7 @@ public:
             textWidth = std::max(charWidth, 2) * fontWidth + offset;
         }
 
-        return { textWidth, static_cast<int>(layout.getHeight()) };
+        return { textWidth, layout.getHeight() };
     }
 
     void lookAndFeelChanged() override
@@ -240,17 +241,13 @@ public:
 
     void updateTextLayout()
     {
-        auto objText = editor ? editor->getText() : objectText;
-
-        if (!editor && objText.endsWithChar(';'))
-            objText += '\n';
-
+        auto const objText = editor ? editor->getText() : objectText;
         auto const colour = getThemeColours().commentTextColour;
         int const textWidth = getTextSize().getWidth();
 
         AttributedString attributedText(objText);
         attributedText.setColour(colour);
-        attributedText.setFont(Fonts::getDefaultFont(14.5f).withHorizontalScale(calculateHorizontalScale()));
+        attributedText.setFont(Fonts::getPatchFont(14.5f, cnv->getPatchFontScale()).withHorizontalScale(calculateHorizontalScale()));
         attributedText.setJustification(Justification::centredLeft);
         attributedText.setWordWrap(AttributedString::byChar);
         if (layout.update(attributedText, textWidth))
@@ -352,7 +349,7 @@ public:
         updateTextLayout();
 
         if (editor) {
-            editor->setBounds(getLocalBounds().withTrimmedRight(-4));
+            editor->setBounds(getLocalBounds().withTrimmedRight(-2));
         }
     }
 

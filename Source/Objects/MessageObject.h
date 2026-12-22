@@ -11,7 +11,7 @@ class MessageObject final : public ObjectBase
 
     Value sizeProperty = SynchronousValue();
     std::unique_ptr<TextEditor> editor;
-    BorderSize<int> border = BorderSize<int>(1, 4, 1, 1);
+    BorderSize<int> border = BorderSize<int>(1, 4, 1, 6);
 
     String objectText;
     CachedTextLayout layout;
@@ -51,7 +51,7 @@ public:
             pd::Interface::getObjectBounds(cnvPtr, obj.get(), &x, &y, &w, &h);
         }
 
-        return { x, y, textBounds.getWidth(), std::max<int>(textBounds.getHeight() + 5, 20) };
+        return { x, y, textBounds.getWidth(), std::max<int>(textBounds.getHeight(), 15 * cnv->getPatchFontScale()) + 5 };
     }
 
     Rectangle<int> getTextSize()
@@ -73,7 +73,7 @@ public:
         }
 
         // Calculating string width is expensive, so we cache all the strings that we already calculated the width for
-        int const idealWidth = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(15), objText) + 13;
+        int const idealWidth = CachedStringWidth::calculateStringWidth(Fonts::getPatchFont(15, cnv->getPatchFontScale()), objText) + 13;
 
         // We want to adjust the width so ideal text with aligns with fontWidth
         int const offset = idealWidth % fontWidth;
@@ -87,7 +87,7 @@ public:
             textWidth = std::max(charWidth, 2) * fontWidth + offset;
         }
 
-        return { textWidth, static_cast<int>(layout.getHeight()) };
+        return { textWidth, layout.getHeight() };
     }
 
     void updateTextLayout()
@@ -100,15 +100,12 @@ public:
             objText = cnv->suggestor->getText();
         }
 
-        if (!editor && objText.endsWithChar(';'))
-            objText += '\n';
-
         auto const colour = getThemeColours().canvasTextColour;
         int const textWidth = getTextSize().getWidth() - 12;
 
         AttributedString attributedText(objText);
         attributedText.setColour(colour);
-        attributedText.setFont(Fonts::getDefaultFont(15));
+        attributedText.setFont(Fonts::getPatchFont(15, cnv->getPatchFontScale()));
         attributedText.setJustification(Justification::centredLeft);
         attributedText.setWordWrap(AttributedString::byChar);
         if (layout.update(attributedText, textWidth))
@@ -221,7 +218,7 @@ public:
     void showEditor() override
     {
         if (editor == nullptr) {
-            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont(15), objectText));
+            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getPatchFont(15, cnv->getPatchFontScale()), objectText));
             editor->setBorder(border);
             editor->setBounds(getLocalBounds());
             editor->addListener(this);

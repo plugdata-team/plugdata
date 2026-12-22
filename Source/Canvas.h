@@ -115,6 +115,10 @@ public:
     void performSynchronise();
     void handleAsyncUpdate() override;
 
+    // The patch's font size, relative to Pd's default of 12
+    float getPatchFontScale() const;
+    void updatePatchFontSize();
+
     void updateDrawables();
 
     bool keyPressed(KeyPress const& key) override;
@@ -237,6 +241,7 @@ public:
     Value yRange = SynchronousValue();
     Value patchWidth = SynchronousValue();
     Value patchHeight = SynchronousValue();
+    Value patchFontSize = SynchronousValue();
     Value graphPosition = SynchronousValue();
     Value graphSize = SynchronousValue();
 

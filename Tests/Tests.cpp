@@ -21,6 +21,7 @@
 #include "ObjectInteractionTest.h"
 #include "InspectorTest.h"
 #include "TextEditorDialogTest.h"
+#include "TextEditorWrapTest.h"
 #include "ExportProgressTest.h"
 #include "SmallUITest.h"
 #include "OnboardingTest.h"
@@ -163,6 +164,7 @@ void runTests(PluginEditor* editor)
         InspectorTest inspectorTest(editor);
         GuiPropertyTest guiPropertyTest(editor);
         TextEditorDialogTest textEditorDialogTest(editor);
+        TextEditorWrapTest textEditorWrapTest(editor);
         ExportProgressTest exportProgressTest(editor);
         SmallUITest smallUITest(editor);
         OnboardingTest onboardingTest(editor);
@@ -203,6 +205,7 @@ void runTests(PluginEditor* editor)
             &inspectorTest,
             &guiPropertyTest,
             &textEditorDialogTest,
+            &textEditorWrapTest,
             &exportProgressTest,
             &smallUITest,
             &commandInputTest,

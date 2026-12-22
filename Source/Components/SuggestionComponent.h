@@ -171,9 +171,9 @@ private:
         auto const xOffset = Fonts::getStringWidth(editorText, editor->getFont()) + 7.5f;
         auto const colour = getThemeColours(*this).canvasTextColour.withAlpha(0.5f);
 
-        Fonts::drawText(g, ghostText,
-            getLocalBounds().toFloat().withTrimmedLeft(xOffset).translated(-1.25f, 0),
-            colour);
+        g.setFont(editor->getFont());
+        g.setColour(colour);
+        g.drawText(ghostText, getLocalBounds().toFloat().withTrimmedLeft(xOffset).translated(-1.25f, 0), Justification::centredLeft);
     }
 
     Canvas* cnv;

@@ -121,7 +121,6 @@ public:
 
     static constexpr int margin = 6;
     static constexpr int doubleMargin = margin * 2;
-    static constexpr int height = 32;
     static constexpr int minimumSize = 9;
 
     Rectangle<int> originalBounds;

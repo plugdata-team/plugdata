@@ -1385,11 +1385,11 @@ public:
         }
 
         if (title.isNotEmpty()) {
-            int constexpr fontHeight = 14.0f;
-            auto font = Fonts::getDefaultFont(fontHeight);
-            auto bounds = object->getBounds().reduced(Object::margin).removeFromTop(fontHeight + 2).withWidth(Fonts::getStringWidthInt(title, font));
+            auto const font = Fonts::getDefaultFont(14 * object->cnv->getPatchFontScale());
+            auto const height = static_cast<int>(font.getHeight()) + 2;
+            auto bounds = object->getBounds().reduced(Object::margin).removeFromTop(height).withWidth(Fonts::getStringWidthInt(title, font));
 
-            bounds.translate(2, -(fontHeight + 2));
+            bounds.translate(2, -height);
 
             label->setFont(font);
             label->setBounds(bounds);

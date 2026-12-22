@@ -196,6 +196,8 @@ private:
     std::function<void(Point<int>)> onMove;
 };
 
+static StackArray<int, 6> const pdFontSizes = { 8, 10, 12, 16, 24, 36 };
+
 Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
     : NVGComponent(this)
     , editor(parent)
@@ -227,6 +229,7 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
         patchHeight = patchBounds.getHeight();
         updateGraphBounds();
     }
+    updatePatchFontSize();
 
     pd->registerMessageListener(patch.getUncheckedPointer(), this);
 
@@ -236,6 +239,7 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
     yRange.addListener(this);
     patchWidth.addListener(this);
     patchHeight.addListener(this);
+    patchFontSize.addListener(this);
     graphSize.addListener(this);
     graphPosition.addListener(this);
 
@@ -335,6 +339,7 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
 
     parameters.addParamInt("Width", cDimensions, &patchWidth, 527, true, 0, 1 << 30, onInteractionFn);
     parameters.addParamInt("Height", cDimensions, &patchHeight, 327, true, 0, 1 << 30, onInteractionFn);
+    parameters.addParamCombo("Font size", cDimensions, &patchFontSize, { "8", "10", "12", "16", "24", "36" }, 3);
 
     parameters.addParamRangeInt("Graph position", cGeneral, &graphPosition, { 0, 0 });
     parameters.addParamRangeInt("Graph size", cGeneral, &graphSize, { 200, 140 });
@@ -977,6 +982,23 @@ void Canvas::synchroniseSplitCanvas()
     }
 }
 
+float Canvas::getPatchFontScale() const
+{
+    return pdFontSizes[getValue<int>(patchFontSize) - 1] / 12.0f;
+}
+
+void Canvas::updatePatchFontSize()
+{
+    int fontSize = 12;
+    if (auto glist = patch.getPointer())
+        fontSize = sys_nearestfontsize(glist_getfont(glist.get()));
+
+    if (int const index = pdFontSizes.index_of(fontSize) + 1; index != getValue<int>(patchFontSize)) {
+        setValueExcludingListener(patchFontSize, index, this);
+        updateDrawables();
+    }
+}
+
 // Synchronise state with pure-data
 // Used for loading and for complicated actions like undo/redo
 void Canvas::performSynchronise()
@@ -1014,6 +1036,9 @@ void Canvas::performSynchronise()
             connections.remove_at(n);
         }
     }
+
+    // Undo and font changes in a parent patch don't send this canvas a message
+    updatePatchFontSize();
 
     auto pdObjects = patch.getObjects();
     objects.reserve(pdObjects.size());
@@ -2583,6 +2608,12 @@ void Canvas::valueChanged(Value& v)
             pd->sendMessage(buf, "setbounds", { x1, y1, x2, y2 });
         }
         repaint();
+    } else if (v.refersToSameSourceAs(patchFontSize)) {
+        if (auto cnv = patch.getPointer()) {
+            auto const size = static_cast<float>(pdFontSizes[getValue<int>(patchFontSize) - 1]);
+            pd->sendDirectMessage(cnv.get(), "font", { size, 0.0f, 0.0f }); // size, stretch, stretch direction
+            canvas_dirty(cnv.get(), 1);
+        }
     }
     // When lock changes
     else if (v.refersToSameSourceAs(locked)) {
@@ -2911,6 +2942,12 @@ void Canvas::receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& atoms)
             repaint();
         }
 
+        break;
+    }
+    case hash("font"): {
+        updatePatchFontSize();
+        synchroniseAllCanvases();
+        updateDrawables();
         break;
     }
     case hash("goprect"): {

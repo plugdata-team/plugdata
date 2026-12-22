@@ -12,12 +12,14 @@ class GraphTicks final : public ObjectLabel {
     float xTickInc = 0, yTickInc = 0;
     float xLabelY = 0, yLabelX = 0;
     float gl_x1 = 0.f, gl_x2 = 1.f, gl_y1 = 100.f, gl_y2 = 0.f;
+    int fontSize = 12;
     Rectangle<int> graphBounds;
     StringArray xLabels, yLabels;
 
 public:
-    void update(t_glist const* glist)
+    void update(t_glist* glist)
     {
+        fontSize = sys_nearestfontsize(glist_getfont(glist));
         xTicksPerBig = glist->gl_xtick.k_lperb;
         yTicksPerBig = glist->gl_ytick.k_lperb;
         xTickPoint = glist->gl_xtick.k_point;
@@ -41,9 +43,9 @@ public:
             yLabels.add(String::fromUTF8(glist->gl_ylabel[i]->s_name));
     }
 
-    static Font getLabelFont()
+    Font getLabelFont() const
     {
-        return Fonts::getDefaultFont(14.5f);
+        return Fonts::getDefaultFont(14.5f * fontSize / 12.0f);
     }
 
     int getSizeOfTicksAndLabels() const
@@ -51,7 +53,7 @@ public:
         int size = (xTicksPerBig || yTicksPerBig) ? 4 : 0;
 
         if (xLabels.size() > 0)
-            size = std::max(size, 14);
+            size = std::max(size, static_cast<int>(getLabelFont().getHeight()));
 
         if (yLabels.size() > 0) {
             auto const font = getLabelFont();
@@ -330,7 +332,7 @@ public:
     void resized() override
     {
         if (editor) {
-            editor->setBounds(getLocalBounds().removeFromTop(18));
+            editor->setBounds(getLocalBounds().removeFromTop(static_cast<int>(editor->getFont().getHeight()) + 5));
         }
 
         updateCanvas();
@@ -347,9 +349,9 @@ public:
     void showEditor() override
     {
         if (!getValue<bool>(hideNameAndArgs) && editor == nullptr) {
-            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont(13), getText().toString()));
+            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont(13 * cnv->getPatchFontScale()), getText().toString()));
             editor->setBorder(BorderSize<int>(2, 5, 2, 1));
-            editor->setBounds(getLocalBounds().removeFromTop(18));
+            editor->setBounds(getLocalBounds().removeFromTop(static_cast<int>(editor->getFont().getHeight()) + 5));
             editor->selectAll();
 
             addAndMakeVisible(editor.get());
@@ -513,9 +515,10 @@ public:
                 auto const text = getText().toString();
                 if (text != "graph" && text.isNotEmpty()) {
                     Graphics g(llgc);
-                    auto const textBounds = Rectangle<float>(5, 1, getWidth() - 5, 16);
+                    auto const font = Fonts::getDefaultFont(13 * cnv->getPatchFontScale());
+                    auto const textBounds = Rectangle<float>(5, 1, getWidth() - 5, font.getHeight() + 3);
                     NVGGraphicsContext::ScopedAnchoredDraw anchor(llgc, textBounds);
-                    g.setFont(Fonts::getDefaultFont(13));
+                    g.setFont(font);
                     g.setColour(colours.canvasTextColour);
                     g.drawText(text, textBounds, Justification::centredLeft);
                 }

@@ -28,7 +28,7 @@ public:
     void showEditor() override
     {
         if (editor == nullptr) {
-            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getDefaultFont(15), objectText));
+            editor.reset(TextObjectHelper::createTextEditor(object, Fonts::getPatchFont(15, cnv->getPatchFontScale()), objectText));
 
             auto const font = editor->getFont();
             auto const textWidth = Fonts::getStringWidth(objectText, font) + 20;
@@ -70,7 +70,7 @@ public:
         }
 
         // Calculating string width is expensive, so we cache all the strings that we already calculated the width for
-        int const idealWidth = CachedStringWidth::calculateStringWidth(Fonts::getDefaultFont(15), objText) + 14;
+        int const idealWidth = CachedStringWidth::calculateStringWidth(Fonts::getPatchFont(15, cnv->getPatchFontScale()), objText) + 14;
 
         // We want to adjust the width so ideal text with aligns with fontWidth
         int const offset = idealWidth % fontWidth;
@@ -112,7 +112,7 @@ public:
         lastTextWidth = textWidth;
         lastColourARGB = static_cast<int32>(colour.getARGB());
 
-        auto const font = Fonts::getDefaultFont(15);
+        auto const font = Fonts::getPatchFont(15, cnv->getPatchFontScale());
         bool const highlightObjectSyntax = getPlugDataLook(*this).getUseSyntaxHighlighting() && isValid;
 
         AttributedString attributedText;
@@ -167,12 +167,12 @@ public:
         if (auto obj = ptr.get<t_gobj>()) {
             auto* cnvPtr = cnv->patch.getRawPointer();
             if (!cnvPtr)
-                return { x, y, getTextObjectWidth(), std::max<int>(textLayout.getHeight() + 6, 21) };
+                return { x, y, getTextObjectWidth(), std::max<int>(roundToInt(textLayout.getHeight()), 15 * cnv->getPatchFontScale()) + 6 };
 
             pd::Interface::getObjectBounds(cnvPtr, obj.get(), &x, &y, &w, &h);
         }
 
-        return { x, y, getTextObjectWidth(), std::max<int>(textLayout.getHeight() + 6, 21) };
+        return { x, y, getTextObjectWidth(), std::max<int>(roundToInt(textLayout.getHeight()), 15 * cnv->getPatchFontScale()) + 6 };
     }
 
     void setPdBounds(Rectangle<int> b) override

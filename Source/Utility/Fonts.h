@@ -43,6 +43,43 @@ struct Fonts {
     static Font getMonospaceBoldFont(float const height = 14.0f) { return getScaledFont(instance->monoBoldFont, height); }
     static Font getIconFont(float const height = 14.0f) { return Font(FontOptions(instance->iconTypeface).withHeight(height)); }
 
+    // Uses Pd's line height for the patch font size, so that text takes up the same height with any font
+    static Font getPatchFont(float const height, float const patchFontScale)
+    {
+        ScopedLock const lock(instance->fontLock);
+        auto const [cached, isNew] = instance->patchFonts.try_emplace({ height, patchFontScale }, FontOptions());
+        if (!isNew)
+            return cached->second;
+
+        auto const pdLineHeight = [&] {
+            switch (roundToInt(patchFontScale * 12)) {
+            case 8:
+                return 10;
+            case 10:
+                return 11;
+            case 16:
+                return 19;
+            case 24:
+                return 26;
+            case 36:
+                return 41;
+            default:
+                return 14;
+            }
+        }();
+
+        auto font = getDefaultFont(height * patchFontScale);
+        auto const points = font.getHeightInPoints();
+        auto const ascent = font.getAscentInPoints();
+        auto const descent = font.getDescentInPoints();
+        auto const extraSpace = (pdLineHeight * std::max(1.0f, instance->fontScale) - ascent - descent) / 2;
+
+        font.setPointHeight(points);
+        font.setAscentOverride((ascent + extraSpace) / points);
+        font.setDescentOverride((descent + extraSpace) / points);
+        return cached->second = font;
+    }
+
     // Find a font that we ship, or one that is installed on the system
     static std::optional<Font> findFont(String const& name, float const height, int const style = Font::plain)
     {
@@ -284,6 +321,7 @@ private:
         boldFont = getWeightedFont(typeface, 700.0f);
         semiBoldFont = getWeightedFont(typeface, 600.0f);
         updateFallbackFonts();
+        patchFonts.clear();
     }
 
     // Families to try before handing over to the OS's own font fallback.
@@ -348,6 +386,9 @@ private:
     Font semiBoldFont { FontOptions() };
     Font monoFont { FontOptions() };
     Font monoBoldFont { FontOptions() };
+
+    // Objects ask for their patch font on every sync
+    std::map<std::pair<float, float>, Font> patchFonts;
 
     static inline auto fontTable = UnorderedMap<String, Font>();
 };

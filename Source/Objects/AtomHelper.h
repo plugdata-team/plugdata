@@ -203,7 +203,7 @@ public:
         int const idx = std::clamp<int>(getValue<int>(fontSize), 1, 7) - 1;
         if (idx == 0) {
             if (auto patch = cnv->patch.getPointer()) {
-                return patch->gl_font + 7;
+                return sys_nearestfontsize(patch->gl_font) + 7;
             }
         }
         return atomSizes[idx] + 7;
