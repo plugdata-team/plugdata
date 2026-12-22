@@ -209,6 +209,7 @@ PluginProcessor::PluginProcessor()
 
 PluginProcessor::~PluginProcessor()
 {
+    openedEditors.clear();
     // Deleting the pd instance in ~PdInstance() will also free all the Pd patches
     patches.clear();
 
@@ -803,6 +804,46 @@ bool PluginProcessor::isBusesLayoutSupported(BusesLayout const& layouts) const
     return ninch <= 32 && noutch <= 32;
 }
 
+void PluginProcessor::setDebugEditor(PluginEditor* editor, bool available)
+{
+    if (available ? debugEditors.add_unique(editor) : debugEditors.remove_one(editor)) {
+        numDebugEditors += available ? 1 : -1;
+        updateDebugSettings();
+    }
+}
+
+void PluginProcessor::updateDebugSettings()
+{
+    // Pd's switches are shared by all instances. Only normal editors need debug messages.
+    auto const global = numDebugEditors > 0 && settingsFile->getProperty<bool>("debug_enabled");
+    auto const enabled = global && debugEditors.not_empty();
+    auto const activity = settingsFile->getProperty<bool>("connection_activity");
+    auto const objects = settingsFile->getProperty<bool>("object_activity");
+    auto const tooltips = settingsFile->getProperty<bool>("debug_connections");
+    showConnectionActivity = enabled && activity;
+    showObjectActivity = enabled && objects;
+    messageDispatcher->setDebugMessagesEnabled(enabled);
+    set_plugdata_activity_enabled(global && (activity || objects));
+    set_plugdata_debugging_enabled(global && tooltips);
+
+    if (debugConnections == (enabled && tooltips))
+        return;
+
+    debugConnections = enabled && tooltips;
+    if (!debugConnections) {
+        auto const editors = getEditors();
+        ScopedLock const lock(audioLock);
+        for (auto* editor : editors)
+            if (editor->connectionMessageDisplay)
+                editor->connectionMessageDisplay->setConnection(nullptr);
+    }
+
+    // Pd retains or releases the signal buffers used by tooltips when it builds the graph.
+    lockAudioThread();
+    canvas_update_dsp();
+    unlockAudioThread();
+}
+
 void PluginProcessor::settingsChanged(String const& name, var const& value)
 {
     if (settingsFile) {
@@ -827,6 +868,8 @@ void PluginProcessor::settingsChanged(String const& name, var const& value)
     }
 
     if (!ProjectInfo::isStandalone && !instance) return;
+    if (name == "debug_enabled" || name == "debug_connections" || name == "connection_activity" || name == "object_activity")
+        updateDebugSettings();
     if (name == "paths" || name == "libraries" || name == "enable_gem") {
         updateSearchPaths();
     }
@@ -1019,8 +1062,8 @@ void PluginProcessor::processConstant(dsp::AudioBlock<float> buffer)
         // Process audio
         performDSP(audioVectorIn.data(), audioVectorOut.data());
 
-        if (connectionListener && plugdata_debugging_enabled())
-            connectionListener.load()->updateSignalData();
+        if (auto* listener = connectionListener.load(); listener && plugdata_debugging_enabled())
+            listener->updateSignalData();
 
         for (int ch = 0; ch < buffer.getNumChannels(); ch++) {
             // Use FloatVectorOperations to copy the vector data into the audioBuffer
@@ -1080,8 +1123,8 @@ void PluginProcessor::processVariable(dsp::AudioBlock<float> buffer, MidiBuffer&
         // Process audio
         performDSP(audioVectorIn.data(), audioVectorOut.data());
 
-        if (connectionListener && plugdata_debugging_enabled())
-            connectionListener.load()->updateSignalData();
+        if (auto* listener = connectionListener.load(); listener && plugdata_debugging_enabled())
+            listener->updateSignalData();
 
         for (int channel = 0; channel < numChannels; channel++) {
             // Use FloatVectorOperations to copy the vector data into the audioBuffer

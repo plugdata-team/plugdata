@@ -469,4 +469,7 @@ struct Icons {
 
     // plugdata icon
     static inline String const PlugdataIconStandard = CharPointer_UTF8("\xee\x86\x8a");
+
+    // Status bar
+    static inline String const Bug = CharPointer_UTF8("\xee\x86\x8b");
 };

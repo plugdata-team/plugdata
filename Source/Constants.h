@@ -160,19 +160,6 @@ struct Corners {
     static constexpr float resizeHanleCornerRadius = 2.75f;
 };
 
-enum Overlay {
-    None = 0,
-    Origin = 1 << 0,
-    Border = 1 << 1,
-    Index = 1 << 2,
-    Coordinate = 1 << 3,
-    ActivationState = 1 << 4,
-    ConnectionActivity = 1 << 5,
-    Order = 1 << 6,
-    Direction = 1 << 7,
-    Behind = 1 << 8
-};
-
 enum Align {
     Left = 0,
     Right,

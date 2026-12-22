@@ -1,13 +1,13 @@
 #include "Components/ColourPicker.h"
 #include "Dialogs/SnapSettings.h"
-#include "Dialogs/OverlayDisplaySettings.h"
+#include "Dialogs/DebugSettings.h"
 #include "Dialogs/Dialogs.h"
 
 // Covers the small, previously-untouched UI panels:
 //
 //  - ColourPicker: shown as a callout, driven through its hue/saturation
 //    space, brightness selector, sliders and hex field by clicking children
-//  - SnapSettings and OverlayDisplaySettings: the statusbar callouts; every
+//  - SnapSettings and DebugSettings: the statusbar callouts; every
 //    toggle in them is clicked (settings writes go to the isolated test
 //    settings copy, never the user's settings.json)
 //  - AudioExportDialog: fed a freshly generated wav "recording", its
@@ -62,19 +62,77 @@ private:
         Timer::callAfterDelay(100, [this] {
             clickModalCalloutChildren();
             ModalComponentManager::getInstance()->cancelAllModalComponents();
-            showOverlaySettings();
+            showDebugSettings();
         });
     }
 
-    void showOverlaySettings()
+    void showDebugSettings()
     {
-        beginTest("Overlay display settings");
-        auto const screenBounds = editor->getScreenBounds().withSizeKeepingCentre(10, 10);
-        OverlayDisplaySettings::show(editor, screenBounds);
+        beginTest("Debug settings");
+        auto* settings = SettingsFile::getInstance();
+        auto const savedMaster = settings->getProperty<bool>("debug_enabled");
+        auto const savedTips = settings->getProperty<bool>("debug_connections");
+        auto const savedCables = settings->getProperty<bool>("connection_activity");
+        auto const savedObjects = settings->getProperty<bool>("object_activity");
 
-        Timer::callAfterDelay(100, [this] {
+        auto checkDebug = [this, settings](bool master, bool tips, bool cables, bool objects) {
+            settings->setProperty("debug_enabled", master);
+            settings->setProperty("debug_connections", tips);
+            settings->setProperty("connection_activity", cables);
+            settings->setProperty("object_activity", objects);
+            settings->triggerSettingsChange("debug_enabled");
+            expect(plugdata_debugging_enabled() == (master && tips));
+            expect(plugdata_activity_enabled() == (master && (cables || objects)));
+            expect(editor->pd->showConnectionActivity == (master && cables));
+            expect(editor->pd->showObjectActivity == (master && objects));
+        };
+        for (int mask = 0; mask < 16; ++mask)
+            checkDebug(mask & 8, mask & 4, mask & 2, mask & 1);
+        checkDebug(false, false, false, false);
+
+        auto const screenBounds = editor->getScreenBounds().withSizeKeepingCentre(10, 10);
+        DebugSettings::show(editor, screenBounds);
+
+        Timer::callAfterDelay(100, [=, this] {
+            auto* callout = TestHelpers::findChildOfType<DebugSettings>(Component::getCurrentlyModalComponent());
+            expect(callout != nullptr);
+            auto enable = [callout](String const& label) {
+                if (callout) {
+                    for (auto* control : callout->getChildren())
+                        if (control->getName() == label && control->isEnabled())
+                            TestHelpers::simulateClick(control);
+                }
+            };
+            enable("Debug");
+            expect(settings->getProperty<bool>("debug_enabled"), "the callout must turn on global debugging");
+            settings->triggerSettingsChange("debug_enabled");
             clickModalCalloutChildren();
             ModalComponentManager::getInstance()->cancelAllModalComponents();
+
+            beginTest("Plugin mode suspends debugging");
+            checkDebug(true, true, true, true);
+            auto& tabs = editor->getTabComponent();
+            if (auto* canvas = tabs.newPatch()) {
+                tabs.openInPluginMode(canvas->refCountedPatch);
+                tabs.updateNow();
+                expect(editor->isInPluginMode());
+                expect(!plugdata_debugging_enabled() && !plugdata_activity_enabled());
+                expect(!editor->pd->showConnectionActivity && !editor->pd->showObjectActivity);
+                expect(settings->getProperty<bool>("debug_enabled"));
+
+                settings->setProperty("connection_activity", false);
+                settings->triggerSettingsChange("connection_activity");
+                expect(!plugdata_debugging_enabled() && !plugdata_activity_enabled());
+                editor->invokeDirectly(CommandIDs::TogglePluginMode, false);
+                expect(!editor->isInPluginMode());
+                expect(plugdata_debugging_enabled() && plugdata_activity_enabled());
+                expect(!editor->pd->showConnectionActivity && editor->pd->showObjectActivity);
+                if (auto* restored = tabs.getCurrentCanvas())
+                    tabs.closeTab(restored);
+            } else {
+                expect(false, "creating the plugin mode test patch failed");
+            }
+            checkDebug(savedMaster, savedTips, savedCables, savedObjects);
             showAudioExport();
         });
     }

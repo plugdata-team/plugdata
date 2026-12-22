@@ -77,6 +77,8 @@ public:
     PluginProcessor* pd;
 
     void mouseDown(MouseEvent const& e) override;
+    void mouseMove(MouseEvent const& e) override;
+    void mouseExit(MouseEvent const& e) override;
     void mouseDrag(MouseEvent const& e) override;
     void mouseUp(MouseEvent const& e) override;
     bool hitTest(int x, int y) override;
@@ -97,14 +99,11 @@ public:
     void resized() override;
 
     void renderAllObjects(NVGcontext* nvg, Rectangle<int> area);
-    void renderAllConnections(NVGcontext* nvg, Rectangle<int> area);
-
-    int getOverlays() const;
-    void updateOverlays();
+    void renderObjectsAndConnections(NVGcontext* nvg, Rectangle<int> area);
+    void updateDragBorder(SmallArray<Object*> const& draggedObjects);
 
     bool shouldShowObjectActivity() const;
     bool shouldShowIndex() const;
-    bool shouldShowConnectionDirection() const;
     bool shouldShowConnectionActivity() const;
 
     void save(std::function<void()> const& nestedCallback = [] { });
@@ -221,14 +220,9 @@ public:
     PooledPtrArray<Connection> connections;
     PooledPtrArray<ConnectionBeingCreated> connectionsBeingCreated;
 
-    bool showOrigin : 1 = false;
-    bool showBorder : 1 = false;
-    bool showConnectionOrder : 1 = false;
-    bool connectionsBehind : 1 = true;
-    bool showObjectActivity : 1 = false;
-    bool showIndex : 1 = false;
-    bool showConnectionDirection : 1 = false;
-    bool showConnectionActivity : 1 = false;
+    bool connectionsBehind : 1 = false;
+    bool draggingAcrossBorder : 1 = false;
+    bool dimensionsAreBeingEdited : 1 = false;
 
     bool isZooming : 1 = false;
     bool isGraph : 1 = false;
@@ -291,7 +285,9 @@ private:
 
     void parentHierarchyChanged() override;
 
-    bool dimensionsAreBeingEdited = false;
+    void repaintIndices();
+    void clearInspectedConnection();
+    SafePointer<Connection> inspectedConnection;
 
     LassoComponent<WeakReference<Component>> lasso;
 

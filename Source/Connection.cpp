@@ -89,8 +89,6 @@ Connection::Connection(Canvas* parent, Iolet* s, Iolet* e, pd::WeakReference con
 
     cnv->connectionLayer.addAndMakeVisible(this);
 
-    updater.addAnimator(activityStateAnimator);
-
     setAccessible(false);
     lookAndFeelChanged();
 }
@@ -225,89 +223,38 @@ void Connection::render(NVGcontext* nvg)
         nanovg::nvgCircle(nvg, expandedEndHandle.getCentreX() - getX(), expandedEndHandle.getCentreY() - getY(), expandedEndHandle.getWidth() / 2);
         nanovg::nvgFill(nvg);
     }
-
-    // draw direction arrow if activated in overlay menu
-    //              c
-    //              |\
-    //              | \
-    //              |  \
-    //  ___path___  |   \a  ___path___
-    //              |   /
-    //              |  /
-    //              | /
-    //              |/
-    //              b
-    // setup arrow parameters
-    constexpr float arrowWidth = 8.0f;
-    constexpr float arrowLength = 12.0f;
-
-    auto renderArrow = [nvg, connectionColour](Path const& path, float const connectionLength) {
-        // get the center point of the connection path
-        auto const arrowCenter = connectionLength * 0.5f;
-        auto const arrowBase = path.getPointAlongPath(arrowCenter - arrowLength * 0.5f);
-        auto const arrowTip = path.getPointAlongPath(arrowCenter + arrowLength * 0.5f);
-
-        Line<float> const arrowLine(arrowBase, arrowTip);
-        auto const point_a = arrowTip;
-        auto const point_b = arrowLine.getPointAlongLine(0.0f, -(arrowWidth * 0.5f));
-        auto const point_c = arrowLine.getPointAlongLine(0.0f, arrowWidth * 0.5f);
-
-        // draw the arrow
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgFillColor(nvg, connectionColour);
-        nanovg::nvgMoveTo(nvg, point_a.x, point_a.y);
-        nanovg::nvgLineTo(nvg, point_b.x, point_b.y);
-        nanovg::nvgLineTo(nvg, point_c.x, point_c.y);
-        nanovg::nvgClosePath(nvg);
-        nanovg::nvgStrokeWidth(nvg, 1.0f);
-        nanovg::nvgFill(nvg);
-    };
-
-    if (cnv->shouldShowConnectionDirection()) {
-        if (isSegmented()) {
-            for (int i = 1; i < currentPlan.size(); i++) {
-                auto const pathLine = Line<float>(currentPlan[i - 1], currentPlan[i]);
-                auto const length = pathLine.getLength();
-                // don't show arrow if start or end segment is too small, to give room for the reconnect handle
-                auto const isStartOrEnd = i == 1 || i == currentPlan.size() - 1;
-                if (length > arrowLength * (isStartOrEnd ? 3 : 2)) {
-                    Path segmentedPath;
-                    segmentedPath.addLineSegment(pathLine, 0.0f);
-                    segmentedPath.applyTransform(AffineTransform::translation(-getX(), -getY()));
-                    renderArrow(segmentedPath, length);
-                }
-            }
-        } else {
-            auto connectionPath = getPath();
-            connectionPath.applyTransform(AffineTransform::translation(-getX(), -getY()));
-            if (pathLength > arrowLength * 2) {
-                renderArrow(connectionPath, pathLength);
-            }
-        }
-    }
 }
 
-void Connection::renderConnectionOrder(NVGcontext* nvg) const
+bool Connection::isOutletHovered() const
 {
-    if (cableType == DataCable && getNumberOfConnections() > 1) {
-        auto connectionPath = getPath();
-        connectionPath.applyTransform(AffineTransform::translation(-getX(), -getY()));
-        auto const pos = cnv->getLocalPoint(this, connectionPath.getPointAlongPath(jmax(pathLength - 8.5f * 3, 9.5f)));
-        // circle background
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgStrokeColor(nvg, outlineColour);
-        nanovg::nvgFillColor(nvg, getConnectionColour());
-        constexpr auto radius = 7.0f;
-        constexpr auto diameter = radius * 2.0f;
-        auto const circleTopLeft = pos - Point<float>(radius, radius);
-        nanovg::nvgRoundedRect(nvg, circleTopLeft.getX(), circleTopLeft.getY(), diameter, diameter, radius);
-        nanovg::nvgStrokeWidth(nvg, 1.0f);
-        nanovg::nvgFill(nvg);
-        nanovg::nvgStroke(nvg);
+    return cableType == DataCable && outlet && outlet->isHovered();
+}
 
-        // connection index number
-        Fonts::drawText(cnv->editor->getNanoLLGC(), String(getMultiConnectNumber()), Rectangle<float>(radius, radius).withCentre(pos.toFloat()), Fonts::getDefaultFont().withHeight(9), getThemeColours(*this).objectSelectedOutlineColour.contrasting(), Justification::centred);
+void Connection::renderConnectionOrder(NVGcontext* nvg, SmallArray<Point<float>>& positions) const
+{
+    constexpr auto radius = 7.0f;
+    // Start near the outlet and stagger labels only where the cables are close together.
+    auto distance = jmin(24.0f, pathLength * 0.5f);
+    auto pos = getPath().getPointAlongPath(distance);
+    auto const overlaps = [&](Point<float> p) { return pos.getDistanceFrom(p) < 2 * radius + 3; };
+    auto const limit = pathLength - 2 * radius;
+    while (distance < limit && std::any_of(positions.begin(), positions.end(), overlaps)) {
+        distance = jmin(distance + 9.0f, limit);
+        pos = getPath().getPointAlongPath(distance);
     }
+    positions.add(pos);
+    if (!isVisible())
+        return;
+
+    nanovg::nvgBeginPath(nvg);
+    nanovg::nvgStrokeColor(nvg, outlineColour);
+    nanovg::nvgFillColor(nvg, getConnectionColour());
+    nanovg::nvgCircle(nvg, pos.x, pos.y, radius);
+    nanovg::nvgStrokeWidth(nvg, 1.0f);
+    nanovg::nvgFill(nvg);
+    nanovg::nvgStroke(nvg);
+
+    Fonts::drawText(cnv->editor->getNanoLLGC(), String(positions.size()), Rectangle<float>(radius, radius).withCentre(pos), Fonts::getDefaultFont().withHeight(9), getThemeColours(*this).objectSelectedOutlineColour.contrasting(), Justification::centred);
 }
 
 void Connection::pushPathState(bool const force)
@@ -404,35 +351,32 @@ t_symbol* Connection::getPathState() const
 
 bool Connection::hitTest(int const x, int const y)
 {
-    if (inlet == nullptr || outlet == nullptr)
-        return false;
-
     if (cnv->panningModifierDown())
         return false;
 
     if (cnv->commandLocked == var(true) || locked == var(true) || !cnv->connectionsBeingCreated.empty())
         return false;
 
-    Point<float> const position = Point<float>(static_cast<float>(x), static_cast<float>(y)) + getPosition().toFloat();
-
-    Point<float> nearestPoint;
-
-    auto const path = getPath();
-    path.getNearestPoint(position, nearestPoint);
-
-    // Get outlet and inlet point
-    auto const pstart = getStartPoint();
-    auto const pend = getEndPoint();
-
+    auto const position = (Point<int>(x, y) + getPosition()).toFloat();
     if (selectedFlag && (startReconnectHandle.contains(position) || endReconnectHandle.contains(position))) {
         repaint();
         return true;
     }
 
-    // If we click too close to the inlet, don't register the click on the connection
-    if (pstart.getDistanceFrom(position) < 8.0f || pend.getDistanceFrom(position) < 8.0f)
+    return containsPoint(position);
+}
+
+bool Connection::containsPoint(Point<float> const position) const
+{
+    if (!inlet || !outlet)
         return false;
 
+    // If we click too close to the inlet, don't register the click on the connection
+    if (getStartPoint().getDistanceFrom(position) < 8.0f || getEndPoint().getDistanceFrom(position) < 8.0f)
+        return false;
+
+    Point<float> nearestPoint;
+    getPath().getNearestPoint(position, nearestPoint);
     return nearestPoint.getDistanceFrom(position) < 3;
 }
 
@@ -1187,35 +1131,11 @@ returnPath:
     return connectionPath;
 }
 
-int Connection::getNumberOfConnections() const
-{
-    int count = 0;
-    for (auto const* connection : cnv->connections) {
-        if (outlet == connection->outlet) {
-            count++;
-        }
-    }
-    return count;
-}
-
-int Connection::getMultiConnectNumber() const
-{
-    int count = 0;
-    for (auto const* connection : cnv->connections) {
-        if (outlet == connection->outlet) {
-            count++;
-            if (this == connection)
-                return count;
-        }
-    }
-    return -1;
-}
-
 int Connection::getNumSignalChannels() const
 {
     if (auto oc = ptr.get<t_outconnect>()) {
-        if (auto const* signal = outconnect_get_signal(oc.get())) {
-            return signal->s_nchans;
+        if (auto const channels = outconnect_get_nchans(oc.get())) {
+            return channels;
         }
     }
 
@@ -1693,15 +1613,36 @@ void ConnectionPathUpdater::timerCallback()
     canvas->patch.endUndoSequence("SetConnectionPaths");
 }
 
+void Connection::updateDebugSettings()
+{
+    if (!cnv->shouldShowConnectionActivity()) {
+        updater.reset();
+        offset = 0.0f;
+    }
+
+    if (!plugdata_debugging_enabled()) {
+        lastValue.clear();
+        lastSelector = nullptr;
+    } else if (cableType == SignalCable) {
+        numSignalChannels = getNumSignalChannels();
+    }
+}
+
 void Connection::receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& atoms)
 {
-    if (cnv->shouldShowConnectionActivity()) {
+    if (cableType == DataCable && cnv->shouldShowConnectionActivity()) {
+        if (!updater) {
+            updater = std::make_unique<VBlankAnimatorUpdater>(this);
+            updater->addAnimator(activityStateAnimator);
+        }
         activityStateAnimator.start();
     }
 
     outobj->triggerOverlayActiveState();
-    lastValue = atoms;
-    lastSelector = symbol;
+    if (plugdata_debugging_enabled()) {
+        lastValue = atoms;
+        lastSelector = symbol;
+    }
 }
 
 void ConnectionBeingCreated::scrollViewport(Component* cnvComp, MouseEvent const& e)

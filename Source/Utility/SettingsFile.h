@@ -59,7 +59,6 @@ public:
 
     void initialisePathsTree();
     void initialiseThemesTree();
-    void initialiseOverlayTree();
 
     void reloadSettings();
 
@@ -148,7 +147,10 @@ private:
         { "oversampling", var(0) },
         { "limiter_threshold", var(1) },
         { "protected", var(true) },
+        { "debug_enabled", var(false) },
         { "debug_connections", var(true) },
+        { "connection_activity", var(true) },
+        { "object_activity", var(false) },
         { "internal_synth", var(0) },
         { "grid_enabled", var(true) },
         { "grid_type", var(6) },
@@ -166,6 +168,7 @@ private:
         { "autosave_interval", var(5) },
         { "autosave_enabled", var(true) },
         { "patch_downwards_only", var(false) },
+        { "connections_behind", var(true) },
         { "search_order", var(true) },
         { "search_xy_show", var(true) },
         { "search_index_show", var(false) },
@@ -186,7 +189,6 @@ private:
         { "enabled_midi_inputs", var(Array<var> { }) },
         { "last_file_browser_paths", var(new DynamicObject()) },
         { "paths", var(Array<var> { }) },
-        { "overlays", var(new DynamicObject()) },
         { "themes", var(Array<var> { }) },
         { "palettes", var(Array<var> { }) },
         { "palettes_version", var(1) },

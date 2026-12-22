@@ -220,29 +220,41 @@ void Iolet::mouseUp(MouseEvent const& e)
 
 void Iolet::mouseEnter(MouseEvent const& e)
 {
-    targeted = true;
-    object->drawIoletExpanded = true;
+    setHovered(true);
 
     auto const tooltip = getTooltip();
     if (object->cnv->connectionsBeingCreated.size() == 1 && tooltip.isNotEmpty()) {
         object->cnv->editor->tooltipWindow.displayTip(getScreenPosition(), tooltip);
     }
-
-    for (auto const& iolet : object->iolets)
-        iolet->repaint();
 }
 
 void Iolet::mouseExit(MouseEvent const& e)
 {
-    targeted = false;
-    object->drawIoletExpanded = false;
+    setHovered(false);
 
     if (object->cnv->connectionsBeingCreated.size() == 1) {
         object->cnv->editor->tooltipWindow.hideTip();
     }
+}
+
+void Iolet::setHovered(bool shouldBeHovered)
+{
+    // Drag targets can be highlighted without the pointer hovering over them.
+    hovered = shouldBeHovered;
+    targeted = shouldBeHovered;
+    object->drawIoletExpanded = shouldBeHovered;
 
     for (auto const& iolet : object->iolets)
         iolet->repaint();
+
+    if (!inlet && type == Data) {
+        auto const cables = getConnections();
+        if (cables.size() > 1) {
+            // Order labels extend past the cable bounds.
+            for (auto const* cable : cables)
+                object->cnv->repaint(cable->getBounds().expanded(2));
+        }
+    }
 }
 
 Iolet* Iolet::getNextIolet()

@@ -94,7 +94,7 @@ public:
     {
         auto* dispatcher = static_cast<pd::Instance*>(instance)->messageDispatcher.get();
         auto& writer = dispatcher->writer;
-        if (EXPECT_UNLIKELY(writer.block.load()))
+        if (EXPECT_UNLIKELY(writer.block.load() || (type == 1 && !writer.debugEnabled.load())))
             return;
 
         // Fast path for messages with up to 2 atoms (bang, float, symbol, most lists): the copies are inlined, so this stays a leaf function without any calls, stack frame or memory barriers
@@ -113,6 +113,8 @@ public:
 
         dispatcher->enqueueLargeMessage(type, target, symbol, numAtoms, argv);
     }
+
+    void setDebugMessagesEnabled(bool const enabled) { writer.debugEnabled = enabled; }
 
     // Used when no plugineditor is active, so we can just ignore messages
     void setBlockMessages(bool const blockMessages)
@@ -278,7 +280,8 @@ private:
             startChunk(chunk);
         }
 
-        std::memcpy(static_cast<void*>(writer.ptr), argv, numAtoms * sizeof(Slot));
+        if (numAtoms != 0)
+            std::memcpy(static_cast<void*>(writer.ptr), argv, numAtoms * sizeof(Slot));
         writer.ptr += numAtoms;
         if (escaped) {
             writer.ptr->count = numAtoms;
@@ -339,6 +342,7 @@ private:
         Chunk* chunk = nullptr;
         Slot* end = nullptr;
         AtomicValue<bool, Relaxed> block = true;
+        AtomicValue<bool, Relaxed> debugEnabled = false;
         SmallArray<Chunk*> filledChunks;
         SmallArray<Chunk*> freeChunks;
     } writer;

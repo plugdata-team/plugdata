@@ -25,6 +25,7 @@ public:
         setAccessible(false); // Having accessibility enabled seems to cause crashes in Ableton
 
         editor->pd->initialiseIntoPluginmode = false;
+        editor->pd->setDebugEditor(editor, false);
 #if !JUCE_IOS
         if (ProjectInfo::isStandalone) {
             // If the window is already maximised, unmaximise it to prevent problems
@@ -139,9 +140,6 @@ public:
 #endif
         addAndMakeVisible(titleBar);
         cnv->connectionLayer.setVisible(false);
-
-        set_plugdata_debugging_enabled(0);
-        set_plugdata_activity_enabled(0);
     }
 
     ~PluginMode() override
@@ -151,9 +149,6 @@ public:
             editor->setLookAndFeel(&editor->getEditorLookAndFeel());
             editor->getTopLevelComponent()->sendLookAndFeelChange();
         }
-
-        set_plugdata_debugging_enabled(SettingsFile::getInstance()->getProperty<bool>("debug_connections"));
-        // set_plugdata_activity_enabled already gets reset by updateOverlays() when we recreate the canvas
     }
 
     void updateSize()

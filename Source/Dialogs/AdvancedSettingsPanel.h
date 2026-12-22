@@ -144,6 +144,7 @@ public:
 
         patchDownwardsOnly = settingsFile->getPropertyAsValue("patch_downwards_only");
         otherProperties.add(new PropertiesPanel::BoolComponent("Patch downwards only", patchDownwardsOnly, { "No", "Yes" }));
+        otherProperties.add(new PropertiesPanel::BoolComponent("Connections behind objects in run mode", settingsFile->getPropertyAsValue("connections_behind"), { "No", "Yes" }));
 
         propertiesPanel.addSection("Interface", interfaceProperties);
         propertiesPanel.addSection("Autosave", autosaveProperties);

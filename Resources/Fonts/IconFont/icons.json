@@ -464,6 +464,9 @@
     { "names": ["GlyphDelaceChans"], "file": "custom/objects/GlyphDelaceChans.svg" },
 
     "plugdata icon",
-    { "names": ["PlugdataIconStandard"], "file": "custom/gui/PlugdataIconStandard.svg" }
+    { "names": ["PlugdataIconStandard"], "file": "custom/gui/PlugdataIconStandard.svg" },
+
+    "Status bar",
+    { "names": ["Bug"], "fluent": "bug_24_filled" }
   ]
 }

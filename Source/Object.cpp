@@ -157,7 +157,12 @@ void Object::settingsChanged(String const& name, var const& value)
         updateIoletGeometry();
         repaint();
     }
-    if (name == "overlays") {
+    if (name == "debug_enabled" || name == "object_activity") {
+        if (!cnv->shouldShowObjectActivity()) {
+            updater.reset();
+            activityStateFade.reset();
+            activeStateAlpha = 0.0f;
+        }
         repaint();
     }
 }
@@ -503,10 +508,7 @@ SmallString Object::getType(bool const withOriginPrefix) const
 
 void Object::triggerOverlayActiveState()
 {
-    if (rateReducer.tooFast())
-        return;
-
-    if (!cnv->shouldShowObjectActivity())
+    if (!cnv->shouldShowObjectActivity() || rateReducer.tooFast())
         return;
 
     // Created on first use, most objects never show activity
@@ -878,6 +880,9 @@ void Object::mouseUp(MouseEvent const& e)
         openHelpPatch();
     }
 
+    if (cnv->draggingAcrossBorder)
+        cnv->updateDragBorder({});
+
     auto objects = cnv->getSelectionOfType<Object>();
     for (auto* obj : objects)
         obj->isObjectMouseActive = false;
@@ -1019,6 +1024,7 @@ void Object::mouseDrag(MouseEvent const& e)
             }
         }
 
+        cnv->updateDragBorder(toResize);
         ds.wasResized = true;
     } else if (!cnv->isGraph) {
         int constexpr minimumMovementToStartDrag = 5;
@@ -1093,6 +1099,7 @@ void Object::mouseDrag(MouseEvent const& e)
                 object->isObjectMouseActive = true;
                 object->setTopLeftPosition(object->originalBounds.getPosition() + dragDistance);
             }
+            cnv->updateDragBorder(selection);
 
             if (cnv->viewport) {
                 cnv->autoscroll(e.getEventRelativeTo(cnv->viewport.get()));
@@ -1283,7 +1290,9 @@ void Object::performRender(NVGcontext* nvg)
         nanovg::nvgStrokeWidth(nvg, 1.0f);
         nanovg::nvgRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), getPlugDataLook(*this).getObjectCornerRadius());
         nanovg::nvgStroke(nvg);
-    } else if (cnv->shouldShowIndex()) {
+    }
+
+    if (cnv->shouldShowIndex()) {
         constexpr int halfHeight = 5;
 
         auto const text = std::to_string(cnv->objects.index_of(this));

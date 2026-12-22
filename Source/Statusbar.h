@@ -50,7 +50,7 @@ private:
 
     std::unique_ptr<ZoomLabel> zoomSelector;
     std::unique_ptr<StatusbarButtonGroup> gridGroup;
-    std::unique_ptr<StatusbarButtonGroup> overlayGroup;
+    std::unique_ptr<StatusbarButtonGroup> debugGroup;
     std::unique_ptr<EditModeButton> editModeGroup;
     std::unique_ptr<TouchSelectionHelper> touchSelectionHelper;
 

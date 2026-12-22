@@ -23,6 +23,7 @@
 #include "Dialogs/Dialogs.h"
 #include "Components/GraphArea.h"
 #include "Components/CanvasBorderResizer.h"
+#include "Components/ConnectionMessageDisplay.h"
 
 #include "Components/CanvasSearchHighlight.h"
 
@@ -256,10 +257,6 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
     if (!isGraph) {
         pathUpdater = std::make_unique<ConnectionPathUpdater>(this);
         canvasBorderResizer = std::make_unique<BorderResizer>(this);
-        canvasBorderResizer->onDrag = [this] {
-            patchWidth = std::max(0, canvasBorderResizer->getBounds().getCentreX() - canvasOrigin.x);
-            patchHeight = std::max(0, canvasBorderResizer->getBounds().getCentreY() - canvasOrigin.y);
-        };
         canvasBorderResizer->setCentrePosition(canvasOrigin.x + patchBounds.getWidth(), canvasOrigin.y + patchBounds.getHeight());
         addAndMakeVisible(canvasBorderResizer.get());
 
@@ -322,7 +319,6 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
 
     editor->addModifierKeyListener(this);
 
-    updateOverlays();
     orderConnections();
 
     parameters.addParamBool("Is graph", cGeneral, &isGraphChild, { "No", "Yes" }, 0);
@@ -586,74 +582,8 @@ void Canvas::performRender(NVGcontext* nvg, Rectangle<int> invalidRegion)
         }
     }
 
-    auto drawBorder = [this, nvg](bool const bg, bool const fg) {
-        auto const& colours = getThemeColours(*this);
-
-        if (viewport && (showOrigin || showBorder) && !::getValue<bool>(presentationMode)) {
-            NVGScopedState scopedState(nvg);
-            nanovg::nvgBeginPath(nvg);
-
-            auto const borderWidth = getValue<float>(patchWidth);
-            auto const borderHeight = getValue<float>(patchHeight);
-            constexpr auto pos = Point<int>(halfSize, halfSize);
-
-            if (bg) {
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgMoveTo(nvg, pos.x, pos.y);
-                nanovg::nvgLineTo(nvg, pos.x, pos.y + (showOrigin ? halfSize : borderHeight));
-                nanovg::nvgMoveTo(nvg, pos.x, pos.y);
-                nanovg::nvgLineTo(nvg, pos.x + (showOrigin ? halfSize : borderWidth), pos.y);
-
-                if (showBorder) {
-                    nanovg::nvgMoveTo(nvg, pos.x + borderWidth, pos.y);
-                    nanovg::nvgLineTo(nvg, pos.x + borderWidth, pos.y + borderHeight);
-                    nanovg::nvgLineTo(nvg, pos.x, pos.y + borderHeight);
-                }
-                nanovg::nvgLineStyle(nvg, NVG_LINE_SOLID);
-                nanovg::nvgStrokeColor(nvg, nvgColour(colours.canvasBackgroundColour));
-                nanovg::nvgStrokeWidth(nvg, 8.0f);
-                nanovg::nvgStroke(nvg);
-
-                nanovg::nvgFillColor(nvg, nvgColour(colours.canvasBackgroundColour));
-                nanovg::nvgFillRect(nvg, pos.x - 1.0f, pos.y - 1.0f, 2, 2);
-            }
-
-            nanovg::nvgStrokeColor(nvg, nvgColour(colours.canvasDotsColour.interpolatedWith(colours.canvasBackgroundColour, 0.2f)));
-            nanovg::nvgStrokeWidth(nvg, 1.5f);
-            nanovg::nvgDashLength(nvg, 8.0f);
-            nanovg::nvgLineStyle(nvg, NVG_LINE_DASHED);
-
-            if (fg) {
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgMoveTo(nvg, pos.x, pos.y);
-                nanovg::nvgLineTo(nvg, pos.x, pos.y + (showOrigin ? halfSize : borderHeight));
-                nanovg::nvgStroke(nvg);
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgMoveTo(nvg, pos.x, pos.y);
-                nanovg::nvgLineTo(nvg, pos.x + (showOrigin ? halfSize : borderWidth), pos.y);
-                nanovg::nvgStroke(nvg);
-            }
-            if (showBorder && fg) {
-                nanovg::nvgStrokeWidth(nvg, 1.5f);
-                nanovg::nvgLineStyle(nvg, NVG_LINE_DASHED);
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgMoveTo(nvg, pos.x + borderWidth, pos.y + borderHeight);
-                nanovg::nvgLineTo(nvg, pos.x + borderWidth, pos.y);
-                nanovg::nvgStroke(nvg);
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgMoveTo(nvg, pos.x + borderWidth, pos.y + borderHeight);
-                nanovg::nvgLineTo(nvg, pos.x, pos.y + borderHeight);
-                nanovg::nvgStroke(nvg);
-
-                canvasBorderResizer->render(nvg);
-            }
-        }
-    };
-
-    if (!dimensionsAreBeingEdited)
-        drawBorder(true, true);
-    else
-        drawBorder(true, false);
+    if (canvasBorderResizer && canvasBorderResizer->isVisible())
+        canvasBorderResizer->renderBackground(nvg);
 
     // Render objects like [drawcurve], [fillcurve] etc. at the back
     for (auto drawable : drawables) {
@@ -710,16 +640,8 @@ void Canvas::performRender(NVGcontext* nvg, Rectangle<int> invalidRegion)
             nanovg::nvgFill(nvg);
             nanovg::nvgStroke(nvg);
         }
-    }
-    // render connections infront or behind objects depending on lock mode or overlay setting
-    else {
-        if (connectionsBehind) {
-            renderAllConnections(nvg, invalidRegion);
-            renderAllObjects(nvg, invalidRegion);
-        } else {
-            renderAllObjects(nvg, invalidRegion);
-            renderAllConnections(nvg, invalidRegion);
-        }
+    } else {
+        renderObjectsAndConnections(nvg, invalidRegion);
     }
 
     for (auto* connection : connectionsBeingCreated) {
@@ -749,12 +671,8 @@ void Canvas::performRender(NVGcontext* nvg, Rectangle<int> invalidRegion)
     if (canvasSearchHighlight)
         canvasSearchHighlight->render(nvg);
 
-    if (dimensionsAreBeingEdited) {
-        bool borderWasShown = showBorder;
-        showBorder = true;
-        drawBorder(false, true);
-        showBorder = borderWasShown;
-    }
+    if (canvasBorderResizer && (canvasBorderResizer->isVisible() || shouldShowIndex()))
+        canvasBorderResizer->render(nvg);
 
     if (objectsDistributeResizer)
         objectsDistributeResizer->render(nvg);
@@ -783,29 +701,36 @@ void Canvas::renderAllObjects(NVGcontext* nvg, Rectangle<int> const area)
         obj->renderLabel(nvg);
     }
 }
-void Canvas::renderAllConnections(NVGcontext* nvg, Rectangle<int> const area)
+
+void Canvas::renderObjectsAndConnections(NVGcontext* nvg, Rectangle<int> const area)
 {
+    if (!connectionsBehind || !connectionLayer.isVisible())
+        renderAllObjects(nvg, area);
     if (!connectionLayer.isVisible())
         return;
 
-    SmallArray<Connection*> connectionsToDraw;
+    auto const showOrder = shouldShowIndex();
+    SmallArray<Iolet*> orderOutlets;
     SmallArray<Connection*> connectionsToDrawSelected;
     Connection* hovered = nullptr;
 
     for (auto* connection : connections) {
         NVGScopedState scopedState(nvg);
-        if (connection->intersectsRectangle(area) && connection->isVisible()) {
+        auto const drawOrder = showOrder || connection->isOutletHovered();
+        if (connection->isVisible() && connection->intersectsRectangle(drawOrder ? area.expanded(8) : area)) {
             if (connection->isMouseHovering())
                 hovered = connection;
             else if (!connection->isSelected())
                 connection->render(nvg);
             else
                 connectionsToDrawSelected.add(connection);
-            if (showConnectionOrder) {
-                connectionsToDraw.add(connection);
-            }
+            if (drawOrder && connection->outlet)
+                orderOutlets.add_unique(connection->outlet.get());
         }
     }
+    if (connectionsBehind)
+        renderAllObjects(nvg, area);
+
     // Draw all selected connections in front
     if (connectionsToDrawSelected.not_empty()) {
         for (auto* connection : connectionsToDrawSelected) {
@@ -819,10 +744,18 @@ void Canvas::renderAllConnections(NVGcontext* nvg, Rectangle<int> const area)
         hovered->render(nvg);
     }
 
-    if (connectionsToDraw.not_empty()) {
-        for (auto const* connection : connectionsToDraw) {
+    for (auto const* outlet : orderOutlets) {
+        if (outlet->isSignal() || outlet->isGemState())
+            continue;
+        auto const cables = outlet->getConnections();
+        if (cables.size() < 2)
+            continue;
+
+        // Include all branches so a partial repaint doesn't change the order or label positions.
+        SmallArray<Point<float>> positions;
+        for (auto const* connection : cables) {
             NVGScopedState scopedState(nvg);
-            connection->renderConnectionOrder(nvg);
+            connection->renderConnectionOrder(nvg, positions);
         }
     }
 }
@@ -830,17 +763,21 @@ void Canvas::renderAllConnections(NVGcontext* nvg, Rectangle<int> const area)
 void Canvas::settingsChanged(String const& name, var const& value)
 {
     switch (hash(name)) {
+    case hash("debug_enabled"):
+    case hash("debug_connections"):
+    case hash("connection_activity"):
+        if (!plugdata_debugging_enabled())
+            inspectedConnection = nullptr;
+        for (auto* connection : connections)
+            connection->updateDebugSettings();
+        repaint();
+        break;
     case hash("grid_size"):
         repaint();
         break;
-    case hash("border"):
-        showBorder = static_cast<int>(value);
-        repaint();
+    case hash("connections_behind"):
+        orderConnections();
         break;
-    case hash("overlays"): {
-        updateOverlays();
-        break;
-    }
     default:
         break;
     }
@@ -848,62 +785,41 @@ void Canvas::settingsChanged(String const& name, var const& value)
 
 bool Canvas::shouldShowObjectActivity() const
 {
-    return showObjectActivity && !presentationMode.getValue() && !isGraph;
+    return pd->showObjectActivity && !presentationMode.getValue() && !isGraph;
 }
 
 bool Canvas::shouldShowIndex() const
 {
-    return showIndex && !presentationMode.getValue();
-}
-
-bool Canvas::shouldShowConnectionDirection() const
-{
-    return showConnectionDirection;
+    return altDown && shiftDown && !isGraph && !presentationMode.getValue();
 }
 
 bool Canvas::shouldShowConnectionActivity() const
 {
-    return showConnectionActivity;
+    return pd->showConnectionActivity;
 }
 
-int Canvas::getOverlays() const
+void Canvas::repaintIndices()
 {
-    int overlayState = 0;
+    if (isGraph)
+        return;
 
-    auto const overlaysTree = SettingsFile::getInstance()->getProperty<DynamicObject>("overlays");
-
-    auto const altModeEnabled = overlaysTree->getProperty("alt_mode") && !isGraph;
-
-    if (!locked.getValue()) {
-        overlayState = overlaysTree->getProperty("edit");
-    }
-    if (locked.getValue() || commandLocked.getValue()) {
-        overlayState = overlaysTree->getProperty("lock");
-    }
-    if (altModeEnabled) {
-        overlayState = overlaysTree->getProperty("alt");
-    }
-
-    return overlayState;
-}
-
-void Canvas::updateOverlays()
-{
-    int const overlayState = getOverlays();
-
-    showBorder = overlayState & Border;
-    showOrigin = overlayState & Origin;
-    showConnectionOrder = overlayState & Order;
-    connectionsBehind = overlayState & Behind;
-    showObjectActivity = overlayState & ActivationState;
-    showIndex = overlayState & Index;
-    showConnectionDirection = overlayState & Direction;
-    showConnectionActivity = overlayState & ConnectionActivity;
-
-    set_plugdata_activity_enabled(showObjectActivity);
-    orderConnections();
-
+    // Indices are part of each object's cached drawing commands.
+    for (auto* object : objects)
+        object->repaint();
     repaint();
+}
+
+void Canvas::updateDragBorder(SmallArray<Object*> const& draggedObjects)
+{
+    auto const frame = Rectangle<int>(getValue<int>(patchWidth), getValue<int>(patchHeight));
+    auto const crossing = std::any_of(draggedObjects.begin(), draggedObjects.end(), [frame](auto const* object) {
+        auto const bounds = object->getObjectBounds();
+        return frame.intersects(bounds) && !frame.contains(bounds);
+    });
+    if (draggingAcrossBorder != crossing) {
+        draggingAcrossBorder = crossing;
+        repaint();
+    }
 }
 
 void Canvas::jumpToOrigin()
@@ -1227,10 +1143,8 @@ void Canvas::shiftKeyChanged(bool const isHeld)
 {
     shiftDown = isHeld;
 
-    if (!isGraph) {
-        SettingsFile::getInstance()->getProperty<DynamicObject>("overlays")->setProperty("alt_mode", altDown && shiftDown);
-        SettingsFile::getInstance()->triggerSettingsChange("overlays");
-    }
+    if (altDown)
+        repaintIndices();
 
     if (!isHeld)
         return;
@@ -1294,9 +1208,42 @@ void Canvas::altKeyChanged(bool const isHeld)
 {
     altDown = isHeld;
 
-    if (!isGraph) {
-        SettingsFile::getInstance()->getProperty<DynamicObject>("overlays")->setProperty("alt_mode", altDown && shiftDown);
-        SettingsFile::getInstance()->triggerSettingsChange("overlays");
+    if (shiftDown)
+        repaintIndices();
+}
+
+void Canvas::mouseMove(MouseEvent const& e)
+{
+    // Run-mode cables must stay click-through, so inspect them from the canvas.
+    if (e.originalComponent != this || !plugdata_debugging_enabled() || isGraph || !connectionLayer.isVisible()
+        || !(getValue<bool>(locked) || getValue<bool>(commandLocked)))
+        return;
+
+    Connection* hovered = nullptr;
+    for (auto* cable : connections) {
+        if (cable->isVisible() && cable->getBounds().contains(e.getPosition()) && cable->containsPoint(e.position)) {
+            hovered = cable;
+            break;
+        }
+    }
+    if (inspectedConnection != hovered) {
+        clearInspectedConnection();
+        inspectedConnection = hovered;
+        if (hovered)
+            editor->connectionMessageDisplay->setConnection(hovered, e.getScreenPosition().translated(20, 15));
+    }
+}
+
+void Canvas::mouseExit(MouseEvent const&)
+{
+    clearInspectedConnection();
+}
+
+void Canvas::clearInspectedConnection()
+{
+    if (inspectedConnection) {
+        inspectedConnection = nullptr;
+        editor->connectionMessageDisplay->setConnection(nullptr);
     }
 }
 
@@ -1334,8 +1281,6 @@ void Canvas::mouseDown(MouseEvent const& e)
                     // when command + click on canvas, swap between locked / edit mode
                     locked.setValue(!locked.getValue());
                     locked.getValueSource().sendChangeMessage(true);
-
-                    updateOverlays();
                 }
             }
 
@@ -2657,16 +2602,15 @@ void Canvas::valueChanged(Value& v)
             grabKeyboardFocus();
 
         editor->updateCommandStatus();
-        updateOverlays();
         orderConnections();
     } else if (v.refersToSameSourceAs(commandLocked)) {
-        updateOverlays();
-        repaint();
+        orderConnections();
     }
     // Should only get called when the canvas isn't a real graph
     else if (v.refersToSameSourceAs(presentationMode)) {
         patch.presentationMode = getValue<bool>(presentationMode);
         connectionLayer.setVisible(!patch.presentationMode);
+        orderConnections();
         deselectAll();
     } else if (v.refersToSameSourceAs(hideNameAndArgs)) {
         if (!patch.getPointer())
@@ -2708,7 +2652,6 @@ void Canvas::valueChanged(Value& v)
                 canvas->synchronise();
         }
 
-        updateOverlays();
         repaint();
     } else if (v.refersToSameSourceAs(xRange)) {
         if (auto glist = patch.getPointer()) {
@@ -2744,7 +2687,13 @@ void Canvas::valueChanged(Value& v)
 
 void Canvas::orderConnections()
 {
-    // move connection layer to back when canvas is locked & connections behind is active
+    clearInspectedConnection();
+
+    auto const runMode = getValue<bool>(locked) || getValue<bool>(commandLocked);
+    if (canvasBorderResizer)
+        canvasBorderResizer->setVisible(!runMode && !getValue<bool>(presentationMode));
+
+    connectionsBehind = runMode && SettingsFile::getInstance()->getProperty<bool>("connections_behind");
     if (connectionsBehind) {
         connectionLayer.toBack();
     } else

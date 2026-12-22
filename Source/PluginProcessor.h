@@ -130,6 +130,7 @@ public:
 
     void settingsChanged(String const& name, var const& value) override;
     void settingsFileReloaded() override;
+    void setDebugEditor(PluginEditor* editor, bool available);
 
     static String initialiseFilesystem();
     static void createLink(File const& linkPath, File const& targetPath, String& errors);
@@ -210,9 +211,16 @@ public:
     OwnedArray<PluginEditor> openedEditors;
 
     AtomicValue<ConnectionMessageDisplay*, Sequential> connectionListener = nullptr;
+    bool showConnectionActivity = false;
+    bool showObjectActivity = false;
     std::unique_ptr<Autosave> autosave;
 
 private:
+    void updateDebugSettings();
+    SmallArray<PluginEditor*> debugEditors;
+    inline static int numDebugEditors = 0;
+    bool debugConnections = false;
+
     int customLatencySamples = 0;
 
     SmoothedValue<float> smoothedGain;

@@ -59,16 +59,20 @@ public:
 
     void setTargeted(bool targeted);
     bool isTargeted() const;
+    bool isHovered() const { return hovered && !locked && !commandLocked; }
 
     Object* getObject() const;
 
 private:
+    void setHovered(bool shouldBeHovered);
+
     Object* object;
 
     uint16 ioletIdx;
     bool inlet : 1;
     IoletType type : 2;
     bool targeted : 1 = false;
+    bool hovered : 1 = false;
     bool const insideGraph : 1;
     bool isSymbolIolet : 1 = false;
     bool locked : 1 = false;

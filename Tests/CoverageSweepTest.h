@@ -1705,7 +1705,7 @@ private:
             }
 
             for (auto const& tooltip : {
-                     "Toggle grid", "Toggle overlay alt-mode", "Toggle edit/run mode" }) {
+                     "Toggle grid", "Toggle debugging", "Toggle edit/run mode" }) {
                 if (auto* button = findButtonWithTooltip(tooltip); button && button->onClick)
                     button->onClick();
             }

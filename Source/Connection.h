@@ -53,7 +53,7 @@ public:
     bool intersectsRectangle(Rectangle<int> rectToIntersect) const;
 
     void render(NVGcontext* nvg) override;
-    void renderConnectionOrder(NVGcontext* nvg) const;
+    void renderConnectionOrder(NVGcontext* nvg, SmallArray<Point<float>>& positions) const;
 
     void updatePath();
 
@@ -66,6 +66,7 @@ public:
     void changeListenerCallback(ChangeBroadcaster* source) override;
 
     bool hitTest(int x, int y) override;
+    bool containsPoint(Point<float> position) const;
 
     void mouseDown(MouseEvent const& e) override;
     void mouseMove(MouseEvent const& e) override;
@@ -112,6 +113,8 @@ public:
     bool isSelected() const;
 
     bool isMouseHovering() const { return isHovering; }
+    bool isOutletHovered() const;
+    void updateDebugSettings();
 
     StringArray getMessageFormated() const;
 
@@ -136,9 +139,7 @@ private:
     static constexpr int routeMaxObstacles = 24;
     static constexpr int routeMaxGridPoints = 16384;
 
-    int getMultiConnectNumber() const;
     int getNumSignalChannels() const;
-    int getNumberOfConnections() const;
 
     NVGcolor getConnectionColour() const;
 
@@ -186,7 +187,7 @@ private:
     float offset = 0.0f;
     float pathLength = 0.0f;
 
-    VBlankAnimatorUpdater updater { this };
+    std::unique_ptr<VBlankAnimatorUpdater> updater;
     Animator activityStateAnimator = ValueAnimatorBuilder { }
                                          .withDurationMs(140)
                                          .withEasing(Easings::createEaseInOut())

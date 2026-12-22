@@ -277,6 +277,14 @@ SettingsFile* SettingsFile::initialise()
 
         auto* jsonObject = settingsToLoad.getDynamicObject();
         if (jsonObject) {
+            // Migrate the old Edit/Lock masks once. The momentary overlay had its own unrelated defaults.
+            if (auto* overlays = jsonObject->getProperty("overlays").getDynamicObject(); overlays && overlays->hasProperty("lock")) {
+                auto const locked = static_cast<int>(overlays->getProperty("lock"));
+                auto const combined = locked | static_cast<int>(overlays->getProperty("edit"));
+                settings["object_activity"] = (combined & (1 << 4)) != 0;
+                settings["connection_activity"] = (combined & (1 << 5)) != 0;
+                settings["connections_behind"] = (locked & (1 << 8)) != 0;
+            }
             for (auto& var : jsonObject->getProperties()) {
                 if (var.name == Identifier("themes")) {
                     if (auto* themes = var.value.getArray())
@@ -295,7 +303,6 @@ SettingsFile* SettingsFile::initialise()
 
     initialisePathsTree();
     initialiseThemesTree();
-    initialiseOverlayTree();
 
     // First-run settings need the same notifications as settings loaded from disk.
     for (auto& [name, value] : settings)
@@ -503,23 +510,6 @@ void SettingsFile::initialiseThemesTree()
 
     PlugDataLook::selectedThemes.set(0, selectedThemes[0].toString());
     PlugDataLook::selectedThemes.set(1, selectedThemes[1].toString());
-}
-
-void SettingsFile::initialiseOverlayTree()
-{
-    UnorderedMap<String, int> defaults = {
-        { "edit", Origin | ActivationState },
-        { "lock", Behind },
-        { "run", None },
-        { "alt", Origin | Border | ActivationState | Index | Coordinate | Order | Direction }
-    };
-
-    auto overlays = getProperty<DynamicObject>("overlays");
-    if (!overlays->getProperties().size()) {
-        for (auto& [name, settings] : defaults) {
-            overlays->setProperty(name, settings);
-        }
-    }
 }
 
 bool SettingsFile::acquireFileLock()

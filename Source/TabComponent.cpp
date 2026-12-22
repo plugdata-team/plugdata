@@ -369,6 +369,7 @@ TabComponent::TabComponent(PluginEditor* editor)
 
 TabComponent::~TabComponent()
 {
+    pd->setDebugEditor(editor, false);
     sendTabUpdateToVisibleCanvases();
     clearCanvases();
 }
@@ -853,6 +854,7 @@ void TabComponent::handleAsyncUpdate()
         editor->pluginMode.reset(nullptr);
         editor->updateStandaloneWindowControls();
     }
+    pd->setDebugEditor(editor, true);
 
     // First, remove canvases that no longer exist
     for (int i = canvases.size() - 1; i >= 0; i--) {

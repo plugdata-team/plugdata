@@ -18,7 +18,7 @@
 #include "Canvas.h"
 #include "CanvasViewport.h"
 
-#include "Dialogs/OverlayDisplaySettings.h"
+#include "Dialogs/DebugSettings.h"
 #include "Dialogs/SnapSettings.h"
 #include "Components/TouchSelectionHelper.h"
 
@@ -423,20 +423,11 @@ Statusbar::Statusbar(PluginEditor* e)
         SnapSettings::show(editor, gridGroup->chevron.getScreenBounds());
     };
 
-    overlayGroup = std::make_unique<StatusbarButtonGroup>(Icons::Eye);
-    addAndMakeVisible(*overlayGroup);
-
-    overlayGroup->mainButton.setToggleState(
-        SettingsFile::getInstance()->getProperty<DynamicObject>("overlays")->getProperty("alt_mode"),
-        dontSendNotification);
-
-    overlayGroup->mainButton.onClick = [this] {
-        SettingsFile::getInstance()->getProperty<DynamicObject>("overlays")->setProperty("alt_mode", overlayGroup->mainButton.getToggleState());
-        SettingsFile::getInstance()->triggerSettingsChange("overlays");
-    };
-
-    overlayGroup->chevron.onClick = [this] {
-        OverlayDisplaySettings::show(editor, overlayGroup->chevron.getScreenBounds());
+    debugGroup = std::make_unique<StatusbarButtonGroup>(Icons::Bug);
+    addAndMakeVisible(*debugGroup);
+    debugGroup->mainButton.getToggleStateValue().referTo(SettingsFile::getInstance()->getPropertyAsValue("debug_enabled"));
+    debugGroup->chevron.onClick = [this] {
+        DebugSettings::show(editor, debugGroup->chevron.getScreenBounds());
     };
 
     editModeGroup = std::make_unique<EditModeButton>();
@@ -469,7 +460,7 @@ Statusbar::Statusbar(PluginEditor* e)
     zoomSelector->setTooltip("Zoom level");
     zoomSelector->setMenuTooltip("Zoom options");
     gridGroup->setTooltip("Toggle grid", "Grid settings");
-    overlayGroup->setTooltip("Toggle overlay alt-mode", "Overlay settings");
+    debugGroup->setTooltip("Toggle debugging", "Debug settings");
     editModeGroup->setTooltip("Toggle edit/run mode", "Other canvas modes");
 
     // Only shown while in touch mode; visibility is driven by showTouchSelectionHelper
@@ -541,7 +532,7 @@ void Statusbar::resized()
     gridGroup->setBounds(b.removeFromLeft(34 + extraTouchWidth));
     b.removeFromLeft(spacing);
 
-    overlayGroup->setBounds(b.removeFromLeft(34 + extraTouchWidth));
+    debugGroup->setBounds(b.removeFromLeft(34 + extraTouchWidth));
     b.removeFromLeft(spacing);
 
     editModeGroup->setBounds(b.removeFromRight(84));
