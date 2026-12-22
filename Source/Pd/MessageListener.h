@@ -19,6 +19,13 @@ public:
     JUCE_DECLARE_WEAK_REFERENCEABLE(MessageListener)
 };
 
+// Receives every message that has listeners, in the order Pd sent them, before duplicates are eliminated
+class RawMessageListener {
+public:
+    virtual ~RawMessageListener() = default;
+    virtual void receiveRawMessage(t_symbol* symbol, int argc, t_atom const* argv, SmallArray<juce::WeakReference<MessageListener>> const& listeners) = 0;
+};
+
 // MessageDispatcher handles the organising of messages from Pd to the plugdata GUI
 // It provides an optimised way to listen to messages within pd from the message thread,
 class MessageDispatcher final : public AsyncUpdater {
@@ -116,6 +123,9 @@ public:
 
     void setDebugMessagesEnabled(bool const enabled) { writer.debugEnabled = enabled; }
 
+    // Only use this from the message thread
+    void setRawMessageListener(RawMessageListener* listener) { rawListener = listener; }
+
     // Used when no plugineditor is active, so we can just ignore messages
     void setBlockMessages(bool const blockMessages)
     {
@@ -180,6 +190,7 @@ public:
         // Walk the messages newest-first, keeping only the newest one for each (target, symbol, size)
         usedHeaders.clear();
         pendingMessages.clear();
+        rawMessages.clear();
         for (int i = static_cast<int>(drainChunks.size()) - 1; i >= 0; i--) {
             auto const* chunk = drainChunks[i];
             auto const* slot = chunk->end;
@@ -191,9 +202,19 @@ public:
                 slot -= size;
 
                 auto const key = std::pair(reinterpret_cast<uintptr_t>(header.targetAndSize.getOpaqueValue()), reinterpret_cast<uintptr_t>(header.symbolAndSize.getOpaqueValue()));
+                PendingMessage const message = { header.targetAndSize.getPointer(), header.symbolAndSize.getPointer(), slot, static_cast<int>(size) };
+                if (EXPECT_UNLIKELY(rawListener != nullptr))
+                    rawMessages.add(message);
                 if (usedHeaders.insert(key).second)
-                    pendingMessages.add({ header.targetAndSize.getPointer(), header.symbolAndSize.getPointer(), slot, static_cast<int>(size) });
+                    pendingMessages.add(message);
             }
+        }
+
+        // The raw listener can remove itself when it has seen enough
+        for (int i = static_cast<int>(rawMessages.size()) - 1; i >= 0 && rawListener; i--) {
+            auto const& message = rawMessages[i];
+            if (auto const target = messageListeners.find(message.target); target != messageListeners.end())
+                rawListener->receiveRawMessage(message.symbol, message.size, &message.atoms->atom, target->second);
         }
 
         // Replay messages in original order
@@ -354,8 +375,10 @@ private:
     SmallArray<Chunk*> drainChunks;
     SmallArray<Chunk*> retiredChunks;
     bool isDequeueing = false;
+    RawMessageListener* rawListener = nullptr;
     UnorderedSet<std::pair<uintptr_t, uintptr_t>> usedHeaders;
     SmallArray<PendingMessage> pendingMessages;
+    SmallArray<PendingMessage> rawMessages;
     SmallArray<pd::Atom> atomScratch;
     SmallArray<juce::WeakReference<MessageListener>> listenerScratch;
 

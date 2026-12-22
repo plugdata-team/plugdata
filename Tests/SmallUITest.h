@@ -1,4 +1,5 @@
 #include "Components/ColourPicker.h"
+#include "DetectiveMode.h"
 #include "Dialogs/SnapSettings.h"
 #include "Dialogs/DebugSettings.h"
 #include "Dialogs/Dialogs.h"
@@ -74,21 +75,29 @@ private:
         auto const savedTips = settings->getProperty<bool>("debug_connections");
         auto const savedCables = settings->getProperty<bool>("connection_activity");
         auto const savedObjects = settings->getProperty<bool>("object_activity");
+        auto const savedAnimation = settings->getProperty<bool>("message_animation");
 
-        auto checkDebug = [this, settings](bool master, bool tips, bool cables, bool objects) {
+        auto checkDebug = [this, settings](bool master, bool tips, bool cables, bool objects, bool animation) {
             settings->setProperty("debug_enabled", master);
             settings->setProperty("debug_connections", tips);
             settings->setProperty("connection_activity", cables);
             settings->setProperty("object_activity", objects);
+            settings->setProperty("message_animation", animation);
             settings->triggerSettingsChange("debug_enabled");
             expect(plugdata_debugging_enabled() == (master && tips));
-            expect(plugdata_activity_enabled() == (master && (cables || objects)));
+            expect(plugdata_activity_enabled() == (master && (cables || objects || animation)));
             expect(editor->pd->showConnectionActivity == (master && cables));
             expect(editor->pd->showObjectActivity == (master && objects));
+            expect(editor->pd->detectiveMode->isEnabled() == (master && animation));
         };
-        for (int mask = 0; mask < 16; ++mask)
-            checkDebug(mask & 8, mask & 4, mask & 2, mask & 1);
-        checkDebug(false, false, false, false);
+        for (int mask = 0; mask < 32; ++mask)
+            checkDebug(mask & 16, mask & 8, mask & 4, mask & 2, mask & 1);
+        editor->pd->detectiveMode->step();
+        expect(!editor->pd->detectiveMode->isPaused(), "stepping without a message must not pause playback");
+        editor->pd->detectiveMode->paused = true;
+        expect(editor->pd->detectiveMode->isPaused());
+        checkDebug(false, false, false, false, false);
+        expect(!editor->pd->detectiveMode->isPaused(), "disabling Debug must reset playback");
 
         auto const screenBounds = editor->getScreenBounds().withSizeKeepingCentre(10, 10);
         DebugSettings::show(editor, screenBounds);
@@ -106,11 +115,14 @@ private:
             enable("Debug");
             expect(settings->getProperty<bool>("debug_enabled"), "the callout must turn on global debugging");
             settings->triggerSettingsChange("debug_enabled");
+            enable("Detective mode");
+            settings->triggerSettingsChange("message_animation");
+            expect(editor->pd->detectiveMode->isEnabled(), "the callout must enable message animation");
             clickModalCalloutChildren();
             ModalComponentManager::getInstance()->cancelAllModalComponents();
 
             beginTest("Plugin mode suspends debugging");
-            checkDebug(true, true, true, true);
+            checkDebug(true, true, true, true, true);
             auto& tabs = editor->getTabComponent();
             if (auto* canvas = tabs.newPatch()) {
                 tabs.openInPluginMode(canvas->refCountedPatch);
@@ -118,21 +130,24 @@ private:
                 expect(editor->isInPluginMode());
                 expect(!plugdata_debugging_enabled() && !plugdata_activity_enabled());
                 expect(!editor->pd->showConnectionActivity && !editor->pd->showObjectActivity);
+                expect(!editor->pd->detectiveMode->isEnabled());
                 expect(settings->getProperty<bool>("debug_enabled"));
 
                 settings->setProperty("connection_activity", false);
                 settings->triggerSettingsChange("connection_activity");
                 expect(!plugdata_debugging_enabled() && !plugdata_activity_enabled());
+                expect(!editor->pd->detectiveMode->isEnabled());
                 editor->invokeDirectly(CommandIDs::TogglePluginMode, false);
                 expect(!editor->isInPluginMode());
                 expect(plugdata_debugging_enabled() && plugdata_activity_enabled());
                 expect(!editor->pd->showConnectionActivity && editor->pd->showObjectActivity);
+                expect(editor->pd->detectiveMode->isEnabled());
                 if (auto* restored = tabs.getCurrentCanvas())
                     tabs.closeTab(restored);
             } else {
                 expect(false, "creating the plugin mode test patch failed");
             }
-            checkDebug(savedMaster, savedTips, savedCables, savedObjects);
+            checkDebug(savedMaster, savedTips, savedCables, savedObjects, savedAnimation);
             showAudioExport();
         });
     }

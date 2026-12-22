@@ -430,6 +430,9 @@ Statusbar::Statusbar(PluginEditor* e)
         DebugSettings::show(editor, debugGroup->chevron.getScreenBounds());
     };
 
+    playbackControls = std::make_unique<PlaybackControls>(*editor->pd->detectiveMode, false);
+    addChildComponent(*playbackControls);
+
     editModeGroup = std::make_unique<EditModeButton>();
     addAndMakeVisible(*editModeGroup);
 
@@ -467,6 +470,8 @@ Statusbar::Statusbar(PluginEditor* e)
     touchSelectionHelper = std::make_unique<TouchSelectionHelper>(editor);
     addChildComponent(*touchSelectionHelper);
 
+    settingsChanged("debug_enabled", {}); // Shows the playback controls if they're needed
+
     setSize(getWidth(), getStatusbarHeight());
 }
 
@@ -492,6 +497,15 @@ void Statusbar::setEditButtonState(bool locked, bool present)
         editModeGroup->setMode(EditModeButton::Present);
     } else {
         editModeGroup->setMode(locked ? EditModeButton::Run : EditModeButton::Edit);
+    }
+}
+
+void Statusbar::settingsChanged(String const& name, var const&)
+{
+    if (name == "debug_enabled" || name == "message_animation") {
+        auto* settings = SettingsFile::getInstance();
+        playbackControls->setVisible(settings->getProperty<bool>("debug_enabled") && settings->getProperty<bool>("message_animation"));
+        resized();
     }
 }
 
@@ -534,6 +548,11 @@ void Statusbar::resized()
 
     debugGroup->setBounds(b.removeFromLeft(34 + extraTouchWidth));
     b.removeFromLeft(spacing);
+
+    if (playbackControls->isVisible()) {
+        playbackControls->setBounds(b.removeFromLeft(48 + 2 * extraTouchWidth));
+        b.removeFromLeft(spacing);
+    }
 
     editModeGroup->setBounds(b.removeFromRight(84));
 

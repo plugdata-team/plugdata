@@ -37,6 +37,7 @@ class ToolbarSource;
 struct PlugDataLook;
 class PluginEditor;
 class ConnectionMessageDisplay;
+class DetectiveMode;
 class Object;
 class PluginProcessor final : public AudioProcessor
     , public pd::Instance
@@ -211,6 +212,7 @@ public:
     OwnedArray<PluginEditor> openedEditors;
 
     AtomicValue<ConnectionMessageDisplay*, Sequential> connectionListener = nullptr;
+    std::unique_ptr<DetectiveMode> detectiveMode;
     bool showConnectionActivity = false;
     bool showObjectActivity = false;
     std::unique_ptr<Autosave> autosave;

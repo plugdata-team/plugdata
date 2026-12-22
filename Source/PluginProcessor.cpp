@@ -26,6 +26,7 @@
 
 #include "Utility/Presets.h"
 #include "Canvas.h"
+#include "DetectiveMode.h"
 #include "PluginMode.h"
 #include "PluginEditor.h"
 #include "LookAndFeel.h"
@@ -188,6 +189,7 @@ PluginProcessor::PluginProcessor()
     // ag: This needs to be done *after* the library data has been unpacked on
     // first launch.
     initialisePd(pdlua_version);
+    detectiveMode = std::make_unique<DetectiveMode>(this);
     logMessage(pdlua_version);
 
     updateSearchPaths();
@@ -819,11 +821,14 @@ void PluginProcessor::updateDebugSettings()
     auto const enabled = global && debugEditors.not_empty();
     auto const activity = settingsFile->getProperty<bool>("connection_activity");
     auto const objects = settingsFile->getProperty<bool>("object_activity");
+    auto const animation = settingsFile->getProperty<bool>("message_animation");
     auto const tooltips = settingsFile->getProperty<bool>("debug_connections");
     showConnectionActivity = enabled && activity;
     showObjectActivity = enabled && objects;
+    detectiveMode->setEnabled(enabled && animation);
     messageDispatcher->setDebugMessagesEnabled(enabled);
-    set_plugdata_activity_enabled(global && (activity || objects));
+    // Animation needs data messages even when signal inspection is off.
+    set_plugdata_activity_enabled(global && (activity || objects || animation));
     set_plugdata_debugging_enabled(global && tooltips);
 
     if (debugConnections == (enabled && tooltips))
@@ -868,7 +873,7 @@ void PluginProcessor::settingsChanged(String const& name, var const& value)
     }
 
     if (!ProjectInfo::isStandalone && !instance) return;
-    if (name == "debug_enabled" || name == "debug_connections" || name == "connection_activity" || name == "object_activity")
+    if (name == "debug_enabled" || name == "debug_connections" || name == "connection_activity" || name == "object_activity" || name == "message_animation")
         updateDebugSettings();
     if (name == "paths" || name == "libraries" || name == "enable_gem") {
         updateSearchPaths();

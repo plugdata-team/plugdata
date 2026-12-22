@@ -12,6 +12,7 @@
 #include "Canvas.h"
 #include "Object.h"
 #include "Connection.h"
+#include "DetectiveMode.h"
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "LookAndFeel.h"
@@ -642,6 +643,8 @@ void Canvas::performRender(NVGcontext* nvg, Rectangle<int> invalidRegion)
         }
     } else {
         renderObjectsAndConnections(nvg, invalidRegion);
+        if (pd->detectiveMode->isEnabled())
+            pd->detectiveMode->render(this, nvg, invalidRegion);
     }
 
     for (auto* connection : connectionsBeingCreated) {

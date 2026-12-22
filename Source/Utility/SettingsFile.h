@@ -151,6 +151,8 @@ private:
         { "debug_connections", var(true) },
         { "connection_activity", var(true) },
         { "object_activity", var(false) },
+        { "message_animation", var(false) },
+        { "detective_speed", var(1.0f) },
         { "internal_synth", var(0) },
         { "grid_enabled", var(true) },
         { "grid_type", var(6) },

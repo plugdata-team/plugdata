@@ -17,12 +17,14 @@ class ZoomLabel;
 class StatusbarButtonGroup;
 class EditModeButton;
 class TouchSelectionHelper;
+class PlaybackControls;
 
 class Statusbar;
 
 class Statusbar final : public Component
     , public NVGComponent
-    , public AsyncUpdater {
+    , public AsyncUpdater
+    , public SettingsFileListener {
 public:
     explicit Statusbar(PluginEditor* e);
 
@@ -34,6 +36,8 @@ public:
 
     // Shows/hides the touch selection helper in the centre of the statusbar
     void showTouchSelectionHelper(bool shouldShow);
+
+    void settingsChanged(String const& name, var const& value) override;
 
     static int getStatusbarHeight();
 
@@ -51,6 +55,7 @@ private:
     std::unique_ptr<ZoomLabel> zoomSelector;
     std::unique_ptr<StatusbarButtonGroup> gridGroup;
     std::unique_ptr<StatusbarButtonGroup> debugGroup;
+    std::unique_ptr<PlaybackControls> playbackControls;
     std::unique_ptr<EditModeButton> editModeGroup;
     std::unique_ptr<TouchSelectionHelper> touchSelectionHelper;
 
