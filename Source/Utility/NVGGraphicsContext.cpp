@@ -3,6 +3,7 @@
 //
 
 #include "NVGGraphicsContext.h"
+#include "Utility/Fonts.h"
 #include <bit>
 #include <BinaryData.h>
 #include <cstring>
@@ -77,6 +78,7 @@ struct PreparedGlyph {
     // typefaces, and `glyph` is an index into this one. The Ptr also keeps the typeface alive
     // until the render thread has pulled the outline out of it.
     Typeface::Ptr typeface;
+    uint32_t fontId = 0;
     float scaleX = 1.0f;
     float scaleY = 1.0f;
     Point<float> position;
@@ -128,11 +130,9 @@ static void setRawNvgPath(NVGcontext* nvg, Path path, AffineTransform const& tra
     }
 }
 
-static uint64_t getSDFGlyphHash(Typeface const* typeface, int glyph)
+static uint64_t getSDFGlyphHash(uint32_t const fontId, int const glyph)
 {
-    auto pathHash = reinterpret_cast<uint64_t>(typeface);
-    pathHash ^= static_cast<uint64_t>(glyph) + 0x9e3779b97f4a7c15ULL + (pathHash << 6) + (pathHash >> 2);
-    return pathHash;
+    return static_cast<uint64_t>(fontId) << 32 | static_cast<uint32_t>(glyph);
 }
 
 // Function to prepare text layouts on the render thread, to reduce text layouting load on the message thread
@@ -187,9 +187,11 @@ static std::unique_ptr<PreparedText> prepareDeferredText(DeferredTextPayload con
             continue;
 
         auto const scale = glyphFont.getHeightInPoints();
+        auto const fontId = Fonts::getFontId(typeface);
 
         prepared->glyphs.push_back({ glyph.getGlyphIndex(),
                                      std::move(typeface),
+                                     fontId,
                                      scale * glyphFont.getHorizontalScale(),
                                      scale,
                                      { glyph.getLeft(), glyph.getBaselineY() } });
@@ -212,7 +214,7 @@ static void renderPreparedText(NVGcontext* nvg, PreparedText const& prepared)
     xforms.clear();
 
     for (auto const& glyph : prepared.glyphs) {
-        auto const hash = getSDFGlyphHash(glyph.typeface.get(), glyph.glyph);
+        auto const hash = getSDFGlyphHash(glyph.fontId, glyph.glyph);
 
         if (!::nvgSDFGlyphCached(nvg, hash)) {
             constexpr float referenceEmPx = 32.0f;
@@ -758,6 +760,7 @@ void NVGGraphicsContext::drawGlyphs(Span<uint16_t const> glyphs, Span<Point<floa
     if (typeface == nullptr)
         return;
 
+    auto const fontId = Fonts::getFontId(typeface);
     auto const scale = font.getHeightInPoints();
     auto const hscale = font.getHorizontalScale();
 
@@ -768,7 +771,7 @@ void NVGGraphicsContext::drawGlyphs(Span<uint16_t const> glyphs, Span<Point<floa
 
     for (auto const [i, glyph] : enumerate(glyphs, size_t { })) {
         auto const tx = AffineTransform::scale(scale * hscale, scale).translated(positions[i]).followedBy(t);
-        auto const pathHash = getSDFGlyphHash(typeface.get(), glyph);
+        auto const pathHash = getSDFGlyphHash(fontId, glyph);
 
         if (!nanovg::nvgSDFGlyphCached(nvg, pathHash)) {
             constexpr float referenceEmPx = 32.0f;

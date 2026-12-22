@@ -80,6 +80,21 @@ struct Fonts {
         return cached->second = font;
     }
 
+    // For caching glyphs per font: ids are never reused, while a new typeface can get the address of a deleted one
+    static uint32_t getFontId(Typeface::Ptr const& typeface)
+    {
+        static uint32_t lastId = 0;
+
+        ScopedLock const lock(instance->fontLock);
+        auto& ids = instance->fontIds;
+        auto const entry = std::ranges::find(ids, typeface, &std::pair<Typeface::Ptr, uint32_t>::first);
+        if (entry != ids.end())
+            return entry->second;
+
+        std::erase_if(ids, [](auto const& id) { return id.first->getReferenceCount() == 1; });
+        return ids.emplace_back(typeface, ++lastId).second;
+    }
+
     // Find a font that we ship, or one that is installed on the system
     static std::optional<Font> findFont(String const& name, float const height, int const style = Font::plain)
     {
@@ -389,6 +404,8 @@ private:
 
     // Objects ask for their patch font on every sync
     std::map<std::pair<float, float>, Font> patchFonts;
+
+    std::vector<std::pair<Typeface::Ptr, uint32_t>> fontIds;
 
     static inline auto fontTable = UnorderedMap<String, Font>();
 };
