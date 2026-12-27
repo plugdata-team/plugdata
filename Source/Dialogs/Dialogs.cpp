@@ -27,7 +27,7 @@
 #include "Sidebar/Sidebar.h"
 #include "Object.h"
 #include "Objects/ObjectBase.h"
-#include "SaveDialog.h"
+#include "ConfirmationDialog.h"
 #include "SettingsDialog.h"
 #include "TextEditorDialog.h"
 #include "ObjectBrowserDialog.h"
@@ -117,21 +117,49 @@ void Dialogs::appendTextToTextEditorDialog(Component* dialog, String const& text
     dynamic_cast<TextEditorDialog*>(dialog)->editor.appendText(text);
 }
 
+static void showConfirmationDialog(std::unique_ptr<Dialog>* target, Component* parent, AttributedString const& text, StringArray const& options, int const destructiveOption, std::function<void(int)> const& callback, Image const& logo, String const& icon, int const margin = 0)
+{
+    auto* dialog = new Dialog(target, parent, ConfirmationDialog::width, 0, false, margin);
+    auto* dialogContent = new ConfirmationDialog(dialog, text, options, destructiveOption, callback, logo, icon);
+
+    dialog->height = dialogContent->getHeight();
+    dialog->setViewedComponent(dialogContent);
+    target->reset(dialog);
+
+#if !JUCE_IOS
+    Process::makeForegroundProcess();
+    parent->getTopLevelComponent()->toFront(true);
+#endif
+}
+
 void Dialogs::showAskToSaveDialog(std::unique_ptr<Dialog>* target, Component* centre, String const& filename, std::function<void(int)> callback, int const margin, bool const withLogo)
 {
     if (*target)
         return;
 
-    auto* dialog = new Dialog(target, centre, 265, withLogo ? 270 : 210, false, margin);
-    auto* saveDialog = new SaveDialog(dialog, filename, std::move(callback), withLogo);
+    auto const font = Fonts::getDefaultFont().withHeight(15);
+    String message = "Changes will be lost if not saved";
 
-    dialog->setViewedComponent(saveDialog);
-    target->reset(dialog);
+    if (filename.isNotEmpty()) {
+        auto const suffix = String::fromUTF8("\xe2\x80\x9d has unsaved changes,");
+        auto const maxNameWidth = ConfirmationDialog::width - 60 - Fonts::getStringWidth(suffix, font);
 
-#if !JUCE_IOS
-    Process::makeForegroundProcess();
-    centre->getTopLevelComponent()->toFront(true);
-#endif
+        auto name = filename;
+        while (name.length() > 1 && Fonts::getStringWidth(name, font) > maxNameWidth)
+            name = name.dropLastCharacters(1);
+        if (name != filename)
+            name = name.trimEnd() + String::fromUTF8("\xe2\x80\xa6");
+
+        message = String::fromUTF8("\xe2\x80\x9c") + name + suffix + "\nwhich will be lost if not saved";
+    }
+
+    auto const textColour = getThemeColours(*centre).panelTextColour;
+    AttributedString text;
+    text.append("Save changes?\n", Fonts::getBoldFont().withHeight(21), textColour);
+    text.append("\n", font.withHeight(3)); // Extra space below the heading
+    text.append(message, font, textColour);
+
+    showConfirmationDialog(target, centre, text, { "Save", "Don't Save", "Cancel" }, 1, [callback](int const choice) { callback(2 - choice); }, withLogo ? BinaryData::loadImage(BinaryData::plugdata_large_logo_png) : Image(), "", margin);
 }
 
 void Dialogs::showSettingsDialog(PluginEditor* editor, int initialPanel)
@@ -321,91 +349,12 @@ void Dialogs::showMainMenu(PluginEditor* editor, Component* centre)
     }
 }
 
-void Dialogs::showMultiChoiceDialog(std::unique_ptr<Dialog>* target, Component* parent, String const& title, std::function<void(int)> const& callback, StringArray const& options, String const& icon)
+void Dialogs::showMultiChoiceDialog(std::unique_ptr<Dialog>* target, Component* parent, String const& title, std::function<void(int)> const& callback, StringArray const& options, String const& icon, int const destructiveOption)
 {
+    AttributedString text;
+    text.append(title, Fonts::getSemiBoldFont().withHeight(15), getThemeColours(*parent).panelTextColour);
 
-    class MultiChoiceDialog : public Component {
-
-        TextLayout layout;
-        String icon;
-
-    public:
-        MultiChoiceDialog(Dialog* dialog, String const& title, std::function<void(int)> const& callback, StringArray const& options, String const& icon)
-            : icon(icon)
-            , label("", title)
-        {
-            auto const& colours = getThemeColours(*this);
-
-            auto attributedTitle = AttributedString(title);
-            attributedTitle.setJustification(Justification::horizontallyCentred);
-            attributedTitle.setFont(Fonts::getBoldFont().withHeight(14));
-            attributedTitle.setColour(colours.panelTextColour);
-
-            for (int i = 0; i < options.size(); i++) {
-                auto* button = buttons.add(new TextButton(options[i]));
-
-                auto backgroundColour = colours.panelBackgroundColour;
-                button->setColour(TextButton::buttonColourId, backgroundColour.contrasting(0.05f));
-                button->setColour(TextButton::buttonOnColourId, backgroundColour.contrasting(0.1f));
-                button->setColour(ComboBox::outlineColourId, Colours::transparentBlack);
-                addAndMakeVisible(button);
-                button->onClick = [dialog, callback, i] {
-                    callback(i);
-                    dialog->closeDialog();
-                };
-            }
-
-            auto constexpr width = 270;
-            layout.createLayout(attributedTitle, width - 32);
-            setSize(width, getBestHeight());
-
-            setOpaque(false);
-        }
-
-        int getBestHeight() const
-        {
-            return buttons.size() * 34 + layout.getHeight() + 116;
-        }
-
-        void paint(Graphics& g) override
-        {
-            AttributedString warningIcon(icon);
-            warningIcon.setFont(Fonts::getIconFont().withHeight(48));
-            warningIcon.setColour(getThemeColours(*this).panelTextColour);
-            warningIcon.setJustification(Justification::centred);
-            warningIcon.draw(g, getLocalBounds().toFloat().removeFromTop(90));
-
-            auto contentBounds = getLocalBounds().withTrimmedTop(66).reduced(16);
-            layout.draw(g, contentBounds.removeFromTop(48).toFloat());
-        }
-
-        void resized() override
-        {
-            auto contentBounds = getLocalBounds().reduced(16);
-            contentBounds.removeFromTop(layout.getHeight() + 90);
-
-            for (auto* button : buttons) {
-                button->setBounds(contentBounds.removeFromTop(28));
-                contentBounds.removeFromTop(6);
-            }
-        }
-
-    private:
-        Label label;
-        OwnedArray<TextButton> buttons;
-    };
-
-    auto* dialog = new Dialog(target, parent, 270, 220, false);
-    auto* dialogContent = new MultiChoiceDialog(dialog, title, callback, options, icon);
-
-    dialog->height = dialogContent->getBestHeight();
-    dialog->setViewedComponent(dialogContent);
-    target->reset(dialog);
-
-#if !JUCE_IOS
-    Process::makeForegroundProcess();
-    parent->getTopLevelComponent()->toFront(true);
-#endif
+    showConfirmationDialog(target, parent, text, options, destructiveOption, callback, Image(), icon);
 }
 
 void Dialogs::showHeavyExportDialog(std::unique_ptr<Dialog>* target, Component* parent)

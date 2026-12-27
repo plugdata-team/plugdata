@@ -415,7 +415,7 @@ void TabComponent::openPatch(const URL& path)
                         if (choice == 0) {
                             OSUtils::removeFromQuarantine(f);
                             callback();
-                        } }, { "Trust and Open", "Cancel" }, Icons::Warning);
+                        } }, { "Trust and Open", "Cancel" }, Icons::Warning, 0);
             } else {
                 callback();
             }

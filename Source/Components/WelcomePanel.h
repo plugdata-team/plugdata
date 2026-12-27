@@ -484,7 +484,7 @@ class WelcomePanel final : public Component
                                 OSUtils::moveFileTo(patchDir, trashDir.getChildFile(patchDir.getFileName()));
                             }
                             parent.triggerAsyncUpdate();
-                        } }, { "Yes", "No" }, Icons::Warning);
+                        } }, { "Delete", "Cancel" }, Icons::Warning, 0);
                 });
 
                 versionsToDeleteSubMenu.addSeparator();
@@ -504,7 +504,7 @@ class WelcomePanel final : public Component
                                 }
                                 OSUtils::moveFileTo(patchDir, trashDir.getChildFile(patchDir.getFileName()));
                                 parent.triggerAsyncUpdate();
-                            } }, { "Yes", "No" }, Icons::Warning);
+                            } }, { "Delete", "Cancel" }, Icons::Warning, 0);
                     });
                 }
                 tileMenu.addSubMenu("Delete from library", versionsToDeleteSubMenu, true);

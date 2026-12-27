@@ -39,13 +39,13 @@ public:
             Dialogs::showMultiChoiceDialog(&confirmationDialog, findParentComponentOfClass<Dialog>(), "Are you sure you want to reset all the key-mappings?",
                 [this](int const result) {
                     resetKeyMappingsToMaxCallback(result, this);
-                });
+                }, { "Reset", "Cancel" }, Icons::Warning, 0);
         };
         auto resetPdDefaults = [this] {
             Dialogs::showMultiChoiceDialog(&confirmationDialog, findParentComponentOfClass<Dialog>(), "Are you sure you want to reset all the key-mappings?",
                 [this](int const result) {
                     resetKeyMappingsToPdCallback(result, this);
-                });
+                }, { "Reset", "Cancel" }, Icons::Warning, 0);
         };
 
         auto* resetMaxButton = new PropertiesPanel::ActionComponent(resetPdDefaults, Icons::Reset, "Reset to Pd defaults", true, false);

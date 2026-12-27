@@ -136,7 +136,7 @@ public:
                     }
 
                     internalChange();
-                });
+                }, { "Reset", "Cancel" }, Icons::Warning, 0);
         };
 
         listBox.getViewport()->setScrollBarsShown(false, false, false, false);

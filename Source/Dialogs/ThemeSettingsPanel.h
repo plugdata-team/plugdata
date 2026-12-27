@@ -351,7 +351,7 @@ public:
                     if (_this && !result) {
                         _this->resetDefaults();
                     }
-                });
+                }, { "Reset", "Cancel" }, Icons::Warning, 0);
         },
             Icons::Reset, "Reset all themes to default", true);
 

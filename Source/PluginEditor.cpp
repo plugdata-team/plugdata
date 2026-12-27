@@ -1049,7 +1049,7 @@ void PluginEditor::installPackage(File const& file)
                 if (choice == 0) {
                     OSUtils::removeFromQuarantine(file);
                     install();
-                } }, { "Trust and Install", "Cancel" }, Icons::Warning);
+                } }, { "Trust and Install", "Cancel" }, Icons::Warning, 0);
     } else {
         install();
     }
