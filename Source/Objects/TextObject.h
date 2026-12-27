@@ -298,6 +298,9 @@ public:
             nanovg::nvgFillColor(nvg, ioletAreaColour);
             nanovg::nvgBeginPath(nvg);
             nanovg::nvgRoundedRectVarying(nvg, 0, 0, getWidth(), 3.5f, Corners::defaultCornerRadius, Corners::defaultCornerRadius, 0.0f, 0.0f);
+            nanovg::nvgFill(nvg);
+
+            nanovg::nvgBeginPath(nvg);
             nanovg::nvgRoundedRectVarying(nvg, 0, getHeight() - 3.5f, getWidth(), 3.5f, 0.0f, 0.0f, Corners::defaultCornerRadius, Corners::defaultCornerRadius);
             nanovg::nvgFill(nvg);
 
