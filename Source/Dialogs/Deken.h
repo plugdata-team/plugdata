@@ -233,6 +233,12 @@ public:
 
     void update()
     {
+        if (updating)
+            return;
+
+        // The previous update's thread may still be exiting
+        waitForThreadToExit(-1);
+        updating = true;
         sendActionMessage("");
         startThread();
     }
@@ -243,11 +249,13 @@ public:
 #ifndef _MSC_VER
         signal(SIGPIPE, SIG_IGN);
 #endif
-        allPackages = getAvailablePackages();
-        sendActionMessage("");
+        String error;
+        allPackages = getAvailablePackages(error);
+        updating = false;
+        sendActionMessage(error);
     }
 
-    PackageList getAvailablePackages()
+    PackageList getAvailablePackages(String& error)
     {
         MemoryBlock block;
 
@@ -255,7 +263,7 @@ public:
         // The test suite injects a serialised package tree (or forces a failure)
         // here, so no network request is made during testing
         if (mockShouldFail) {
-            sendActionMessage("Failed to connect to server");
+            error = "Failed to connect to server";
             return { };
         }
         if (mockPackageData.getSize() > 0) {
@@ -274,7 +282,7 @@ public:
             webstream->connect(nullptr);
 
             if (webstream->isError()) {
-                sendActionMessage("Failed to connect to server");
+                error = "Failed to connect to server";
                 return { };
             }
 
@@ -380,6 +388,9 @@ public:
     }
 
     PackageList allPackages;
+
+    // isThreadRunning() can still return true when the message sent at the end of run() arrives
+    std::atomic<bool> updating = false;
 
 #if ENABLE_TESTING
     // The test suite installs into a temp dir and injects mock catalog data,
@@ -490,8 +501,7 @@ public:
         refreshButton.setTooltip("Refresh packages");
         addAndMakeVisible(refreshButton);
         refreshButton.onClick = [this] {
-            packageManager->startThread();
-            packageManager->sendActionMessage("");
+            packageManager->update();
         };
 
         packageManager->addActionListener(this);
@@ -500,9 +510,7 @@ public:
         input.setText("Updating Packages...");
         updateSpinner.startSpinning();
 
-        if (!packageManager->isThreadRunning()) {
-            packageManager->startThread();
-        }
+        packageManager->update();
 
         searchButton.setClickingTogglesState(true);
         searchButton.onClick = [this] {
@@ -540,24 +548,12 @@ public:
         packageManager->removeActionListener(this);
     }
 
-    // Package update starts
+    // Package update starts or finishes, the message holds the error if it failed
     void actionListenerCallback(String const& message) override
     {
+        showError(message);
 
-        auto const* thread = dynamic_cast<Thread*>(packageManager);
-        bool const running = thread->isThreadRunning();
-
-        // Handle errors
-        if (message.isNotEmpty()) {
-            showError(message);
-            input.setEnabled(false);
-            updateSpinner.stopSpinning();
-            return;
-        }
-        showError("");
-
-        if (running) {
-
+        if (packageManager->updating) {
             input.setText("Updating packages...");
             input.setEnabled(false);
             refreshButton.setEnabled(false);

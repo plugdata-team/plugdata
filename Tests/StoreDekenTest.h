@@ -162,8 +162,10 @@ private:
         editor->addAndMakeVisible(deken.get());
         deken->setBounds(0, 0, 850, 550);
 
-        // The package manager refreshes on a thread; wait for it
-        waitForDekenIdle(20, [this] {
+        // The package manager refreshes on a thread; the search field is disabled until the dialog hears that it's done
+        auto* searchInput = TestHelpers::findChildOfType<TextEditor>(deken.get());
+        waitForCondition(20, [searchInput] { return searchInput->isEnabled(); }, [this, searchInput] {
+            expect(searchInput->isEnabled(), "Deken should stop updating once the packages are loaded");
             deken->createComponentSnapshot(deken->getLocalBounds());
 
             // Switch to explore + search and filter by name, description, object
@@ -233,17 +235,27 @@ private:
 
         // Forced connection failure
         PackageManager::mockShouldFail = true;
+        PackageManager::getInstance()->addActionListener(&lastMessage);
+        PackageManager::getInstance()->update();
+
+        waitForCondition(20, [this] { return lastMessage.text.isNotEmpty(); }, [this] {
+            Timer::callAfterDelay(100, [this] {
+                expectEquals(lastMessage.text, String("Failed to connect to server"), "Nothing should clear the connection error");
+                PackageManager::getInstance()->removeActionListener(&lastMessage);
+                testDekenMalformedData();
+            });
+        });
+    }
+
+    void testDekenMalformedData()
+    {
+        // Malformed catalog data -> invalid tree -> empty package list
+        PackageManager::mockShouldFail = false;
+        PackageManager::mockPackageData = MemoryBlock("not a valid valuetree", 21);
         PackageManager::getInstance()->update();
 
         waitForDekenIdle(20, [this] {
-            // Malformed catalog data -> invalid tree -> empty package list
-            PackageManager::mockShouldFail = false;
-            PackageManager::mockPackageData = MemoryBlock("not a valid valuetree", 21);
-            PackageManager::getInstance()->update();
-
-            waitForDekenIdle(20, [this] {
-                finish();
-            });
+            finish();
         });
     }
 
@@ -282,6 +294,11 @@ private:
             return manager && !manager->isThreadRunning();
         }, done);
     }
+
+    struct LastMessage final : public ActionListener {
+        void actionListenerCallback(String const& message) override { text = message; }
+        String text;
+    } lastMessage;
 
     std::unique_ptr<PatchStore> store;
     std::unique_ptr<Deken> deken;
