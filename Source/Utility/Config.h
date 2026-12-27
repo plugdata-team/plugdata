@@ -54,7 +54,7 @@ struct ProjectInfo {
         return File::getSpecialLocation(File::SpecialLocationType::userDocumentsDirectory).getChildFile("plugdata");
 #endif
     }();
-    static inline String const developVersionSuffix = "";
+    static inline String const developVersionSuffix = "test1";
     static inline String const versionSuffix = String(PLUGDATA_GIT_HASH).isNotEmpty() ? developVersionSuffix : "";
     static inline File const versionDataDir = appDataDir.getChildFile("Versions").getChildFile(ProjectInfo::versionString + versionSuffix);
 };
