@@ -42,7 +42,7 @@ private:
 
         if (auto* textEditor = TestHelpers::findChildOfType<TextEditor>(obj->gui.get())) {
             auto const lineHeight = textEditor->getTextBounds({ 0, 1 }).getBounds().getHeight();
-            auto const spareHeight = boxHeight - textEditor->getTextHeight();
+            auto const spareHeight = boxHeight - textEditor->getTextBounds({ 0, textEditor->getTotalNumChars() }).getBounds().getHeight();
             expect(spareHeight >= 0 && spareHeight < lineHeight, obj->gui->getType().toString() + " that is " + String(obj->gui->getWidth()) + " px wide wraps differently in its editor");
         } else {
             expect(false, "no editor for " + obj->gui->getType().toString());

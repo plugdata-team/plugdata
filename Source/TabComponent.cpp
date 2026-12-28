@@ -508,7 +508,8 @@ Canvas* TabComponent::openPatch(pd::Patch::Ptr existingPatch, bool const warnIfA
 
     auto const patchTitle = existingPatch->getTitle();
     // Open help files and references in Locked Mode
-    if (patchTitle.contains("-help") || patchTitle.equalsIgnoreCase("reference"))
+    auto const isHelpFile = patchTitle.contains("-help") || patchTitle.equalsIgnoreCase("reference");
+    if (isHelpFile)
         cnv->locked.setValue(true);
 
     showTab(cnv, activeSplitIndex);
@@ -522,6 +523,12 @@ Canvas* TabComponent::openPatch(pd::Patch::Ptr existingPatch, bool const warnIfA
         alreadyOpeningInNewWindow = true;
         cnv = createNewWindow(cnv);
         alreadyOpeningInNewWindow = false;
+    } else if (isHelpFile && sendVisMessage) {
+        // The viewport only gets its size in the tab update that was triggered above
+        MessageManager::callAsync([cnv = SafePointer(cnv)] {
+            if (cnv)
+                cnv->zoomToFitPatchBounds();
+        });
     }
 
     if (sendVisMessage && !cnv->isGraph) {

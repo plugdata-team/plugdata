@@ -158,6 +158,7 @@ public:
     void saveViewportState();
 
     void zoomToFitAll();
+    void zoomToFitPatchBounds();
 
     bool autoscroll(MouseEvent const& e);
 

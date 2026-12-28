@@ -1434,7 +1434,7 @@ void PlugDataLook::setTheme(DynamicObject::Ptr themeTree)
     currentTheme = themeTree->getProperty("name").toString();
 
     if (themeTree->hasProperty("font"))
-        Fonts::setDefaultFont(themeTree->getProperty("font").toString(), themeTree->getProperty("font_scale"));
+        Fonts::setDefaultFont(themeTree->getProperty("font").toString(), themeTree->getProperties().getWithDefault("font_scale", 1.0f));
     else
         Fonts::setDefaultFont("Inter", 1.0f);
     setDefaultSansSerifTypeface(Fonts::getDefaultFont().getTypefacePtr());

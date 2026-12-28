@@ -512,7 +512,7 @@ public:
 
         PropertiesPanelProperty* createCopy() override
         {
-            return new EditableComponent(getName(), property);
+            return new EditableComponent(getName(), property, limit, min, max);
         }
 
         void setRange(double const minimum, double const maximum)
@@ -548,6 +548,7 @@ public:
         OwnedArray<T> properties;
         SmallArray<Value*> propertyValues;
         StringArray propertyOptions;
+        std::function<void(T*)> applyFn;
 
     public:
         MultiPropertyComponent(String const& propertyName, SmallArray<Value*> values)
@@ -580,12 +581,16 @@ public:
             if constexpr (std::is_same_v<T, BoolComponent> || std::is_same_v<T, ComboComponent>) {
                 return new MultiPropertyComponent(getName(), propertyValues, propertyOptions);
             } else {
-                return new MultiPropertyComponent(getName(), propertyValues);
+                auto* copy = new MultiPropertyComponent(getName(), propertyValues);
+                if (applyFn)
+                    copy->applyToAll(applyFn);
+                return copy;
             }
         }
 
-        void applyToAll(std::function<void(T*)> applyFn)
+        void applyToAll(std::function<void(T*)> fn)
         {
+            applyFn = fn;
             for(auto* property : properties)
             {
                 applyFn(property);

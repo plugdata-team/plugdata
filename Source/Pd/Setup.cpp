@@ -169,6 +169,7 @@ static void plugdata_print(void* object, char const* message)
 extern "C" {
 
 void pd_init();
+extern int sys_defaultfont;
 
 #if ENABLE_GEM
 void Gem_setup(t_symbol* plugin_path);
@@ -1411,6 +1412,7 @@ int Setup::initialisePd()
 
         // Initialise pd
         libpd_init();
+        sys_defaultfont = 12; // Pd sets this when it parses its arguments, patches without a font size use it
 
         sys_lock();
 

@@ -839,6 +839,7 @@ void Canvas::restoreViewportState()
 {
     if (viewport) {
         zoomScale.setValue(patch.lastViewportScale);
+        viewport->resetLogicalScale();
         viewport->setViewPosition((patch.lastViewportPosition + canvasOrigin.toFloat()) * patch.lastViewportScale);
     }
 }
@@ -879,6 +880,19 @@ void Canvas::zoomToFitAll()
 
     auto const targetViewPos = roiCentreScaled - screenCentre;
     viewport->setViewPositionAnimated(targetViewPos, targetScale);
+}
+
+void Canvas::zoomToFitPatchBounds()
+{
+    if (!viewport || viewport->getBounds().isEmpty())
+        return;
+
+    auto const patchSize = Point<float>(getValue<float>(patchWidth), getValue<float>(patchHeight));
+    auto const viewSize = viewport->getLocalBounds().getBottomRight().toFloat();
+
+    patch.lastViewportScale = std::clamp(jmin(viewSize.x / patchSize.x, viewSize.y / patchSize.y), 0.25f, 3.0f);
+    patch.lastViewportPosition = (patchSize - viewSize / patch.lastViewportScale) * 0.5f;
+    restoreViewportState();
 }
 
 void Canvas::tabChanged()
@@ -2732,14 +2746,17 @@ void Canvas::orderConnections()
     clearInspectedConnection();
 
     auto const runMode = getValue<bool>(locked) || getValue<bool>(commandLocked);
-    if (canvasBorderResizer)
-        canvasBorderResizer->setVisible(!runMode && !getValue<bool>(presentationMode));
-
     connectionsBehind = runMode && SettingsFile::getInstance()->getProperty<bool>("connections_behind");
     if (connectionsBehind) {
         connectionLayer.toBack();
     } else
         objectLayer.toBack();
+
+    // The grip stays behind objects and cables, so they get the clicks
+    if (canvasBorderResizer) {
+        canvasBorderResizer->setVisible(!runMode && !getValue<bool>(presentationMode));
+        canvasBorderResizer->toBack();
+    }
 
     repaint();
 }
