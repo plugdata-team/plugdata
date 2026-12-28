@@ -125,6 +125,7 @@ public:
     void valueChanged(Value& v) override;
 
     void updateGraphBounds();
+    void updateGraphRange();
 
     void tabChanged();
 

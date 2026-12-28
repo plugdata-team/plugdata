@@ -287,6 +287,13 @@ public:
     void receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms) override
     {
         switch (symbol) {
+        case hash("bounds"): {
+            if (auto glist = ptr.get<t_canvas>()) {
+                setParameterExcludingListener(xRange, VarArray { var(glist->gl_x1), var(glist->gl_x2) });
+                setParameterExcludingListener(yRange, VarArray { var(glist->gl_y2), var(glist->gl_y1) });
+            }
+            [[fallthrough]];
+        }
         case hash("redraw"):
         case hash("yticks"):
         case hash("xticks"):

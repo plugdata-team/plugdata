@@ -222,12 +222,11 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
         patchBounds = patch.getBounds();
         isGraphChild = glist_isgraph(patchPtr.get());
         hideNameAndArgs = static_cast<bool>(patchPtr->gl_hidetext);
-        xRange = VarArray { var(patchPtr->gl_x1), var(patchPtr->gl_x2) };
-        yRange = VarArray { var(patchPtr->gl_y2), var(patchPtr->gl_y1) };
 
         patchWidth = patchBounds.getWidth();
         patchHeight = patchBounds.getHeight();
         updateGraphBounds();
+        updateGraphRange();
     }
     updatePatchFontSize();
 
@@ -1039,6 +1038,7 @@ void Canvas::performSynchronise()
 
     // Undo and font changes in a parent patch don't send this canvas a message
     updatePatchFontSize();
+    updateGraphRange();
 
     auto pdObjects = patch.getObjects();
     objects.reserve(pdObjects.size());
@@ -2574,6 +2574,14 @@ void Canvas::updateGraphBounds()
     }
 }
 
+void Canvas::updateGraphRange()
+{
+    if (auto glist = patch.getPointer()) {
+        setValueExcludingListener(xRange, VarArray { var(glist->gl_x1), var(glist->gl_x2) }, this);
+        setValueExcludingListener(yRange, VarArray { var(glist->gl_y2), var(glist->gl_y1) }, this);
+    }
+}
+
 void Canvas::valueChanged(Value& v)
 {
     // Update zoom
@@ -2939,6 +2947,7 @@ void Canvas::receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& atoms)
             auto const height = atoms[3].getFloat() - atoms[1].getFloat();
             setValueExcludingListener(patchWidth, static_cast<int>(width), this);
             setValueExcludingListener(patchHeight, static_cast<int>(height), this);
+            updateGraphRange(); // Pd moves the Y range along if the Y axis points up
             repaint();
         }
 
@@ -2955,7 +2964,15 @@ void Canvas::receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& atoms)
             graphArea->updateBounds();
         break;
     }
+    case hash("coords"):
+    case hash("bounds"): {
+        updateGraphRange();
+        updateDrawables();
+        break;
+    }
     case hash("donecanvasdialog"): {
+        updateGraphRange();
+        updateDrawables();
         synchroniseSplitCanvas();
         break;
     }
