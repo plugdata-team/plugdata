@@ -195,6 +195,7 @@ private:
         { "palettes_version", var(1) },
         { "audio_setup", var(new DynamicObject()) },
         { "window_size", var(Array<var> { 1000, 660 }) },
+        { "window_maximised", var(false) },
         { "suggestions_enabled", var(true) },
         { "suggestions_size", var(Array<var> { 560, 240 }) },
         { "console_history_size", var(800) },

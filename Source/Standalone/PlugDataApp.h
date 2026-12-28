@@ -147,6 +147,8 @@ public:
         mainWindow->setBoundsConstrained(bounds);
 
         mainWindow->setVisible(true);
+        if (settings->getProperty<bool>("window_maximised"))
+            mainWindow->maximise();
         parseSystemArguments(arguments);
 
         // Timers started inside initialise() fire early, so start the delay once the message loop runs

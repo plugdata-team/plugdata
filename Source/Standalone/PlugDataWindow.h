@@ -422,10 +422,15 @@ public:
         auto* editor = mainComponent->getEditor();
         auto* pdEditor = dynamic_cast<PluginEditor*>(editor);
 
+        auto const wasMaximised = isOnDesktop() && isMaximised();
         if (isOnDesktop()) // Ensures we only recreate the desktop window once
         {
             removeFromDesktop();
         }
+
+        // The new window starts un-maximised, at the size it should return to later
+        if (wasMaximised)
+            setBounds(getBounds().withSizeKeepingCentre(normalSize.x, normalSize.y));
 
         if (!nativeWindow) {
 #if JUCE_WINDOWS
@@ -447,6 +452,8 @@ public:
 
         setDropShadowEnabled(false);
         addToDesktop(getDesktopWindowStyleFlags());
+        if (wasMaximised)
+            maximise();
         toFront(true);
 
         editor->resized();
@@ -589,6 +596,21 @@ public:
         return SettingsFile::getInstance()->getProperty<bool>("native_window");
     }
 
+    // For a new window that takes over a maximised state. macOS only has fullscreen, which we don't restore
+    void maximise()
+    {
+#if JUCE_LINUX || JUCE_BSD
+        if (auto* peer = getPeer()) {
+            if (!OSUtils::isWaylandWindow(peer))
+                setPendingLinuxMaximisedState(true);
+            OSUtils::maximiseLinuxWindow(peer, true);
+        }
+#elif JUCE_WINDOWS
+        setFullScreen(true);
+        parentHierarchyChanged();
+#endif
+    }
+
     void maximiseButtonPressed() override
     {
 #if JUCE_LINUX || JUCE_BSD
@@ -665,6 +687,13 @@ public:
     void resized() override
     {
         ResizableWindow::resized();
+
+        if (isOnDesktop()) {
+            auto const edgeToEdge = isMaximisedOrTiled() || isFullScreen();
+            maximised = edgeToEdge && isMaximised();
+            if (!edgeToEdge || normalSize.isOrigin())
+                normalSize = { getWidth(), getHeight() };
+        }
 
         Rectangle<int> titleBarArea(0, 7, getWidth() - 6, 23);
 
@@ -902,6 +931,10 @@ private:
 
 public:
     MainContentComponent* mainComponent = nullptr;
+
+    // Saved on exit, and carried over when the title bar style changes: the window's size when it isn't maximised
+    Point<int> normalSize;
+    bool maximised = false;
 
 private:
 #if JUCE_LINUX || JUCE_BSD

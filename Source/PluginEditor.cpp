@@ -446,7 +446,8 @@ PluginEditor::~PluginEditor()
 
     nvgSurface.detachContext();
     if (auto* window = dynamic_cast<PlugDataWindow*>(getTopLevelComponent())) {
-        SettingsFile::getInstance()->setProperty("window_size", Array<var> { window->getWidth(), window->getHeight() });
+        SettingsFile::getInstance()->setProperty("window_size", Array<var> { window->normalSize.x, window->normalSize.y });
+        SettingsFile::getInstance()->setProperty("window_maximised", window->maximised);
         SettingsFile::getInstance()->saveSettings();
 
         ProjectInfo::closeWindow(window); // Make sure plugdatawindow gets cleaned up
