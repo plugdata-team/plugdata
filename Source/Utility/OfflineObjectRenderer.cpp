@@ -192,6 +192,7 @@ SmallArray<Rectangle<int>> OfflineObjectRenderer::getObjectBoundsForPatch(String
             objectBounds.add(Rectangle<int>(tokens[2].getIntValue(), tokens[3].getIntValue(), textAreaWidth, lines * 12));
             return;
         }
+        auto const numBounds = objectBounds.size();
         switch (hash(tokens[4])) {
         case hash("restore"): {
             if (tokens.size() < 6)
@@ -255,33 +256,26 @@ SmallArray<Rectangle<int>> OfflineObjectRenderer::getObjectBoundsForPatch(String
             objectBounds.add(Rectangle<int>(tokens[2].getIntValue(), tokens[3].getIntValue(), tokens[5].getIntValue() * (tokens[7].getIntValue() * 7), tokens[6].getIntValue()));
             break;
         }
-        case hash("pic"):
-        case hash("note"): {
-            // TODO: implement these
-            break;
         }
-        default: {
-            if (tokens.size() < 4)
-                break;
+        if (objectBounds.size() != numBounds)
+            return;
 
-            auto bounds = Rectangle<int>(tokens[2].getIntValue(), tokens[3].getIntValue(), 0, 23);
+        // Anything without a size in its arguments is shown as an object box
+        auto bounds = Rectangle<int>(tokens[2].getIntValue(), tokens[3].getIntValue(), 0, 23);
 
-            tokens.removeRange(0, 4);
-            auto const text = tokens.joinIntoString(" ");
-            auto const wasGraph = parseGraphSize(text, bounds, graphSizes);
+        tokens.removeRange(0, 4);
+        auto const text = tokens.joinIntoString(" ");
+        auto const wasGraph = parseGraphSize(text, bounds, graphSizes);
 
-            if (!wasGraph) {
-                if (text.contains(", f")) {
-                    bounds = bounds.withWidth(text.fromFirstOccurrenceOf("f", false, false).getIntValue() * 8 + 11);
-                } else {
-                    bounds = bounds.withWidth(jmax(7.0f, CachedStringWidth::calculateSingleLineWidth(Fonts::getDefaultFont(15), text.substring(0, 60))) + 11);
-                }
+        if (!wasGraph) {
+            if (text.contains(", f")) {
+                bounds = bounds.withWidth(text.fromFirstOccurrenceOf("f", false, false).getIntValue() * 8 + 11);
+            } else {
+                bounds = bounds.withWidth(jmax(7.0f, CachedStringWidth::calculateSingleLineWidth(Fonts::getDefaultFont(15), text.substring(0, 60))) + 11);
             }
+        }
 
-            objectBounds.add(bounds);
-            break;
-        }
-        }
+        objectBounds.add(bounds);
     });
 
     return objectBounds;
