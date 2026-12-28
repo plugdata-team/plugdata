@@ -70,4 +70,4 @@ def parseFilesInDir(dir):
     with lzma.open(output_dir + "/Documentation.bin", "wb", preset=9) as compressed_file:
         compressed_file.write(stream)
 
-parseFilesInDir("../Documentation")
+parseFilesInDir("../Manual/reference")

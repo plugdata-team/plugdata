@@ -219,7 +219,7 @@ if package_gem:
             copyFile(src, "Abstractions/Gem/")
 
     # Gem classes only exist as [Gem/name] until a patch declares -lib Gem, so the abstractions must use that prefix
-    gem_objects = [f[:-5] for f in os.listdir(project_root + "/Resources/Documentation/Gem") if f.endswith(".json")]
+    gem_objects = [f[:-5] for f in os.listdir(project_root + "/Resources/Manual/reference/Gem") if f.endswith(".json")]
     gem_object_regex = re.compile(r"^(#X obj -?\d+ -?\d+ )(" + "|".join(map(re.escape, gem_objects)) + r")(?=[\s;,])", re.M)
     for file_path in glob.glob("Abstractions/Gem/*.pd"):
         with open(file_path, 'r', encoding='utf-8') as file:
