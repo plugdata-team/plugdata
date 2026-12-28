@@ -2,179 +2,130 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
-#include <utility>
+#include "Components/PropertiesPanel.h"
 #include "Constants.h"
 #include "LookAndFeel.h"
 #include "PluginEditor.h"
 
-class SnapSettings final : public Component {
-public:
-    class GridSizeSlider final : public Component {
-    public:
-        GridSizeSlider()
-        {
-            addAndMakeVisible(slider.get());
-            slider->setRange(5, 30, 5);
-            slider->setValue(SettingsFile::getInstance()->getProperty<int>("grid_size"));
-            slider->setTextBoxStyle(Slider::NoTextBox, false, 0, 0);
-            slider->setColour(Slider::ColourIds::trackColourId, getThemeColours(*this).panelBackgroundColour);
+class SnapSettings final : public Component
+    , public SettingsFileListener {
 
-            slider->onValueChange = [this] {
-                SettingsFile::getInstance()->setProperty("grid_size", static_cast<int>(slider->getValue()));
-            };
-        }
-
-        void paint(Graphics& g) override
-        {
-            auto const b = getLocalBounds().reduced(5, 0);
-            int x = b.getX() - 1;
-            int const spacing = b.getWidth() / 6 + 1;
-
-            for (int i = 5; i <= 30; i += 5) {
-                auto const textBounds = Rectangle<int>(x, b.getY() + 4, spacing, b.getHeight());
-                Fonts::drawStyledText(g, String(i), textBounds, getThemeColours(*this).toolbarTextColour, Monospace, 10, Justification::centredTop);
-                x += spacing;
-            }
-        }
-
-        void resized() override
-        {
-            auto bounds = getLocalBounds();
-            bounds.reduce(1, 0);
-            slider->setBounds(bounds.getX(), bounds.getY() + 5, bounds.getWidth(), bounds.getHeight());
-        }
-
-    private:
-        std::unique_ptr<Slider> slider = std::make_unique<Slider>();
-    };
-
-    enum SnapItem {
-        Edges = 0,
-        Centers,
-        Grid,
-    };
-
-    enum SnapBitMask {
-        GridBit = 1,
-        EdgesBit = 2,
-        CentersBit = 4
-    };
-
-    static void show(PluginEditor* editor, Rectangle<int> const bounds)
-    {
-        if (isShowing)
-            return;
-
-        isShowing = true;
-
-        auto snapSettings = std::make_unique<SnapSettings>();
-        editor->showCalloutBox(std::move(snapSettings), bounds);
-    }
-
-    class SnapSelector final : public Component
-        , public Value::Listener
+    class SnapButton final : public Component
         , public SettableTooltipClient {
-        String const property = "grid_type";
-
-        SnapBitMask snapBit;
-
-        SnapSettings* parent;
+        String const icon;
+        int const snapBit;
 
     public:
-        Value snapValue;
-        String icon;
-        String groupName;
-
-        bool dragToggledInteraction = false;
-
-        SnapSelector(SnapSettings* parent, String const& iconText, String nameOfGroup, SnapBitMask const snapBitValue)
-            : snapBit(snapBitValue)
-            , parent(parent)
-            , icon(iconText)
-            , groupName(std::move(nameOfGroup))
+        SnapButton(String const& iconText, String const& name, int const bit)
+            : icon(iconText)
+            , snapBit(bit)
         {
-            snapValue.referTo(SettingsFile::getInstance()->getPropertyAsValue(property));
-            snapValue.addListener(this);
-            valueChanged(snapValue);
+            setName(name);
+            setTooltip("Snap to " + (name == "Grid" ? "canvas grid" : name.toLowerCase() + " of objects"));
+            setRepaintsOnMouseActivity(true);
+        }
+
+        bool getToggleState() const
+        {
+            return SettingsFile::getInstance()->getProperty<int>("grid_type") & snapBit;
+        }
+
+        void setToggleState(bool const state)
+        {
+            auto const type = SettingsFile::getInstance()->getProperty<int>("grid_type");
+            SettingsFile::getInstance()->setProperty("grid_type", state ? type | snapBit : type & ~snapBit);
+            repaint();
         }
 
         void paint(Graphics& g) override
         {
             auto const& colours = getThemeColours(*this);
+            auto const alpha = isEnabled() ? 1.0f : 0.5f;
+            auto const hovered = isEnabled() && isMouseOver();
+            auto const accent = colours.objectSelectedOutlineColour;
+            auto textColour = colours.panelTextColour;
 
-            if (dragToggledInteraction) {
-                g.setColour(colours.toolbarHoverColour);
-                g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(1.0f), Corners::defaultCornerRadius);
-            }
-
-            auto iconColour = getToggleState() ? colours.toolbarActiveColour : colours.toolbarTextColour;
-            auto textColour = colours.toolbarTextColour;
-
-            if (isMouseOver()) {
-                iconColour = iconColour.contrasting(0.3f);
-                textColour = textColour.contrasting(0.3f);
-            }
-
-            Fonts::drawIcon(g, icon, Rectangle<int>(0, 0, 30, getHeight()), iconColour, 14);
-            Fonts::drawText(g, groupName, Rectangle<int>(30, 0, getWidth(), getHeight()), textColour, 14);
-        }
-
-        bool getToggleState() const
-        {
-            return getValue<int>(snapValue) & snapBit;
-        }
-
-        void setToggleState(bool const state)
-        {
-            auto const currentBitValue = getValue<int>(snapValue);
-
-            if (state) {
-                snapValue = currentBitValue | snapBit;
+            if (getToggleState()) {
+                g.setColour((hovered ? accent.contrasting(0.1f) : accent).withMultipliedAlpha(alpha));
+                textColour = accent.getPerceivedBrightness() > 0.7f ? Colours::black : Colours::white;
             } else {
-                snapValue = currentBitValue & ~snapBit;
+                g.setColour(textColour.withAlpha((hovered ? 0.12f : 0.07f) * alpha));
             }
+            g.fillRoundedRectangle(getLocalBounds().toFloat(), Corners::defaultCornerRadius);
 
-            SettingsFile::getInstance()->setProperty(property, snapValue);
+            textColour = textColour.withMultipliedAlpha(alpha);
+            auto const textWidth = std::min(Fonts::getStringWidthInt(getName(), 13.0f) + 1, getWidth() - 24);
+            auto content = getLocalBounds().withSizeKeepingCentre(textWidth + 18, getHeight());
+            Fonts::drawIcon(g, icon, content.removeFromLeft(14), textColour, 13);
+            Fonts::drawFittedText(g, getName(), content.withTrimmedLeft(4), textColour, 1, 0.8f, 13.0f);
+        }
+    };
 
-            repaint();
+    class GridSizeSelector final : public Component {
+        static constexpr int step = 5, numSizes = 6;
+
+        Rectangle<float> getSegment(int const index) const
+        {
+            auto const track = getLocalBounds().toFloat().reduced(2.0f);
+            auto const width = track.getWidth() / numSizes;
+            return track.withWidth(width).translated(index * width, 0.0f);
+        }
+
+        int getIndexAt(int const x) const { return std::clamp(x * numSizes / getWidth(), 0, numSizes - 1); }
+
+    public:
+        GridSizeSelector() { setRepaintsOnMouseActivity(true); }
+
+        void paint(Graphics& g) override
+        {
+            auto const& colours = getThemeColours(*this);
+            auto const textColour = colours.panelTextColour;
+            auto const selected = SettingsFile::getInstance()->getProperty<int>("grid_size") / step - 1;
+            auto const hovered = isMouseOver() ? getIndexAt(getMouseXYRelative().x) : -1;
+
+            g.setColour(textColour.withAlpha(0.07f));
+            g.fillRoundedRectangle(getLocalBounds().toFloat(), Corners::defaultCornerRadius);
+
+            for (int i = 0; i < numSizes; i++) {
+                auto const segment = getSegment(i);
+                if (i == selected) {
+                    g.setColour(textColour.getPerceivedBrightness() < 0.5f ? Colours::white : textColour.withAlpha(0.2f));
+                    g.fillRoundedRectangle(segment, Corners::defaultCornerRadius - 2.0f);
+                    g.setColour(textColour.withAlpha(0.12f));
+                    g.drawRoundedRectangle(segment, Corners::defaultCornerRadius - 2.0f, 0.5f);
+                } else if (i == hovered) {
+                    g.setColour(textColour.withAlpha(0.05f));
+                    g.fillRoundedRectangle(segment, Corners::defaultCornerRadius - 2.0f);
+                }
+                Fonts::drawFittedText(g, String((i + 1) * step), segment.toNearestInt(), textColour.withAlpha(i == selected ? 1.0f : 0.55f), 1, 0.8f, 13.0f, Justification::centred);
+            }
         }
 
         void mouseDown(MouseEvent const& e) override
         {
-            auto const newState = !getToggleState();
-            setToggleState(newState);
-            parent->mouseInteraction = newState ? MouseInteraction::ToggledButtonOn : MouseInteraction::ToggledButtonOff;
+            SettingsFile::getInstance()->setProperty("grid_size", (getIndexAt(e.x) + 1) * step);
+            repaint();
         }
 
-        void valueChanged(Value& value) override
-        {
-            if (value.refersToSameSourceAs(snapValue)) {
-                repaint();
-            }
-        }
+        void mouseDrag(MouseEvent const& e) override { mouseDown(e); }
+        void mouseMove(MouseEvent const&) override { repaint(); }
     };
 
+public:
     SnapSettings()
     {
-        snapLabel.setText("Snap", dontSendNotification);
-        snapLabel.setFont(Fonts::getSemiBoldFont(14));
-        addAndMakeVisible(snapLabel);
+        snapping.setHideLabel(true);
+        snapping.setTooltip("Snap objects while moving them");
+        addAndMakeVisible(snapping);
 
-        gridSizeLabel.setText("Grid Size", dontSendNotification);
-        gridSizeLabel.setFont(Fonts::getSemiBoldFont(14));
-        addAndMakeVisible(gridSizeLabel);
-
-        for (auto* group : buttonGroups) {
-            addAndMakeVisible(group);
-            group->addMouseListener(this, true);
+        for (auto* button : buttons) {
+            addAndMakeVisible(button);
+            button->addMouseListener(this, false);
         }
 
-        buttonGroups[SnapItem::Grid]->setTooltip("Snap to canvas grid");
-        buttonGroups[SnapItem::Edges]->setTooltip("Snap to edges of objects");
-        buttonGroups[SnapItem::Centers]->setTooltip("Snap to centers of objects");
-
-        addAndMakeVisible(gridSlider.get());
-        setSize(140, 182);
+        addAndMakeVisible(gridSize);
+        updateButtons();
+        setSize(240, headerHeight + rowHeight * 2 + 8);
     }
 
     ~SnapSettings() override
@@ -182,68 +133,101 @@ public:
         isShowing = false;
     }
 
-    void resized() override
+    static void show(PluginEditor* editor, Rectangle<int> const bounds)
     {
-        auto bounds = getLocalBounds().withTrimmedTop(24);
-        snapLabel.setBounds(bounds.removeFromTop(24));
-        buttonGroups[SnapItem::Edges]->setBounds(bounds.removeFromTop(26));
-        buttonGroups[SnapItem::Centers]->setBounds(bounds.removeFromTop(26));
-        buttonGroups[SnapItem::Grid]->setBounds(bounds.removeFromTop(26));
-
-        gridSizeLabel.setBounds(bounds.removeFromTop(24));
-        gridSlider->setBounds(bounds.removeFromTop(34));
-    }
-
-    void mouseUp(MouseEvent const& e) override
-    {
-        if (!e.mods.isLeftButtonDown())
+        if (isShowing)
             return;
 
-        for (auto* group : buttonGroups) {
-            group->dragToggledInteraction = false;
-            group->repaint();
-        }
+        isShowing = true;
+        editor->showCalloutBox(std::make_unique<SnapSettings>(), bounds);
     }
 
-    void mouseDrag(MouseEvent const& e) override
+    void settingsChanged(String const& name, var const&) override
     {
-        for (auto* group : buttonGroups) {
-            if (!group->dragToggledInteraction && group->getScreenBounds().contains(e.getScreenPosition()) && e.getDistanceFromDragStart() > 2) {
-                group->dragToggledInteraction = true;
-                group->setToggleState(mouseInteraction);
-            }
+        if (name == "grid_enabled")
+            updateButtons();
+        else if (name == "grid_type" || name == "grid_size")
+            repaint();
+    }
+
+    void resized() override
+    {
+        auto bounds = getLocalBounds().reduced(4, 0);
+        snapping.setBounds(bounds.removeFromTop(headerHeight).removeFromRight(86));
+
+        auto row = bounds.removeFromTop(rowHeight).reduced(6);
+        auto const buttonWidth = (row.getWidth() - 6) / buttons.size();
+        for (auto* button : buttons) {
+            button->setBounds(row.removeFromLeft(buttonWidth));
+            row.removeFromLeft(3);
         }
+
+        gridSize.setBounds(bounds.removeFromTop(rowHeight).reduced(6).withTrimmedLeft(72));
     }
 
     void paint(Graphics& g) override
     {
         auto const& colours = getThemeColours(*this);
+        auto const group = getLocalBounds().reduced(4, 0).withTrimmedTop(headerHeight).withTrimmedBottom(8);
+
+        g.setColour(colours.popupMenuBackgroundColour.contrasting(0.035f));
+        g.fillRoundedRectangle(group.toFloat(), Corners::largeCornerRadius);
+        g.setColour(colours.toolbarOutlineColour);
+        g.drawRoundedRectangle(group.toFloat(), Corners::largeCornerRadius, 1.0f);
+
+        auto const content = group.reduced(10, 0);
+        g.drawHorizontalLine(group.getCentreY(), content.getX(), content.getRight());
 
         g.setColour(colours.popupMenuTextColour);
         g.setFont(Fonts::getBoldFont(15));
-        g.drawText("Grid", 0, 0, getWidth(), 24, Justification::centred);
-
-        g.setColour(colours.toolbarOutlineColour);
-        g.drawLine(4, 24, getWidth() - 8, 24);
+        g.drawText("Snapping", content.getX(), 0, 130, 28, Justification::centredLeft);
+        g.setFont(Fonts::getDefaultFont(14));
+        g.drawText("Grid size", content.withTop(group.getCentreY()), Justification::centredLeft);
+        g.setFont(Fonts::getDefaultFont(12));
+        g.setColour(colours.popupMenuTextColour.withMultipliedAlpha(0.7f));
+        g.drawFittedText("Hold Shift to move freely.", content.getX(), 22, snapping.getX() - content.getX(), 18, Justification::centredLeft, 1, 0.8f);
     }
 
-    enum MouseInteraction {
-        ToggledButtonOff = 0,
-        ToggledButtonOn = 1
-    };
+    // Dragging across the buttons gives them all the state of the first one
+    void mouseDown(MouseEvent const& e) override
+    {
+        if (auto const* button = dynamic_cast<SnapButton*>(e.eventComponent)) {
+            dragState = !button->getToggleState();
+            mouseDrag(e);
+        }
+    }
 
-    MouseInteraction mouseInteraction = ToggledButtonOff;
+    void mouseDrag(MouseEvent const& e) override
+    {
+        if (e.eventComponent == this)
+            return;
+
+        for (auto* button : buttons) {
+            if (button->isEnabled() && button->getScreenBounds().contains(e.getScreenPosition()))
+                button->setToggleState(dragState);
+        }
+    }
 
 private:
-    static inline bool isShowing = false;
-    Label snapLabel, gridSizeLabel;
-    std::unique_ptr<GridSizeSlider> gridSlider = std::make_unique<GridSizeSlider>();
+    void updateButtons()
+    {
+        for (auto* button : buttons)
+            button->setEnabled(SettingsFile::getInstance()->getProperty<bool>("grid_enabled"));
+        repaint();
+    }
 
-    OwnedArray<SnapSettings::SnapSelector> buttonGroups = {
-        new SnapSelector(this, Icons::SnapEdges, "Edges", SnapBitMask::EdgesBit),
-        new SnapSelector(this, Icons::SnapCenters, "Centers", SnapBitMask::CentersBit),
-        new SnapSelector(this, Icons::Grid, "Grid", SnapBitMask::GridBit)
+    static constexpr int rowHeight = PropertiesPanelProperty::defaultHeight;
+    static constexpr int headerHeight = 46;
+    static inline bool isShowing = false;
+    bool dragState = false;
+
+    PropertiesPanel::BoolComponent snapping { "Snapping", SettingsFile::getInstance()->getPropertyAsValue("grid_enabled"), { "Off", "On" } };
+    OwnedArray<SnapButton> buttons = {
+        new SnapButton(Icons::SnapEdges, "Edges", 2),
+        new SnapButton(Icons::SnapCenters, "Centers", 4),
+        new SnapButton(Icons::Grid, "Grid", 1)
     };
+    GridSizeSelector gridSize;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SnapSettings)
 };

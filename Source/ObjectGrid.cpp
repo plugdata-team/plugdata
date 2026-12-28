@@ -217,15 +217,10 @@ Point<int> ObjectGrid::performMove(Object const* toDrag, Point<int> dragOffset)
 
     // Snap to absolute grid
     if (snapGrid && !objectSnapped && !connectionSnapped) {
-        Point<int> newPos = toDrag->originalBounds.reduced(Object::margin).getPosition() + dragOffset;
-
-        newPos.setX(floor(newPos.getX() / static_cast<float>(gridSize) + 1) * gridSize);
-        newPos.x += toDrag->cnv->canvasOrigin.x % gridSize - 1;
-        dragOffset.x = newPos.x - toDrag->originalBounds.reduced(Object::margin).getX() - gridSize;
-
-        newPos.setY(floor(newPos.getY() / static_cast<float>(gridSize) + 1) * gridSize);
-        newPos.y += toDrag->cnv->canvasOrigin.y % gridSize - 1;
-        dragOffset.y = newPos.y - toDrag->originalBounds.reduced(Object::margin).getY() - gridSize;
+        auto const position = toDrag->originalBounds.reduced(Object::margin).getPosition();
+        auto const gridOrigin = toDrag->cnv->canvasOrigin - Point<int>(1, 1);
+        auto const gridCell = ((position + dragOffset - gridOrigin).toFloat() / gridSize).roundToInt();
+        dragOffset = gridOrigin + gridCell * gridSize - position;
     }
 
     if (objectSnapped || connectionSnapped) {
@@ -365,30 +360,20 @@ Point<int> ObjectGrid::performResize(Object const* toDrag, Point<int> dragOffset
     }
 
     if (snapGrid) {
-        Point<int> newPosTopLeft = toDrag->originalBounds.reduced(Object::margin).getTopLeft() + dragOffset;
-        Point<int> newPosBotRight = toDrag->originalBounds.reduced(Object::margin).getBottomRight() + dragOffset;
+        auto const bounds = toDrag->originalBounds.reduced(Object::margin);
+        auto const gridOrigin = toDrag->cnv->canvasOrigin - Point<int>(1, 1);
+        auto snapEdge = [this](int const edge, int const offset, int const origin) {
+            return origin + roundToInt((edge + offset - origin) / static_cast<float>(gridSize)) * gridSize - edge;
+        };
 
-        if (isDraggingTop) {
-            auto newY = roundToInt(newPosTopLeft.getY() / gridSize + 1) * gridSize;
-            dragOffset.y = newY - toDrag->originalBounds.reduced(Object::margin).getY() - gridSize;
-            dragOffset.y += toDrag->cnv->canvasOrigin.y % gridSize + 1;
-        }
-        if (isDraggingBottom) {
-            auto newY = roundToInt(newPosBotRight.getY() / gridSize + 1) * gridSize;
-            dragOffset.y = newY - toDrag->originalBounds.reduced(Object::margin).getBottom() - gridSize;
-            dragOffset.y += toDrag->cnv->canvasOrigin.y % gridSize + 1;
-        }
-        if (isDraggingLeft) {
-            auto newX = roundToInt(newPosTopLeft.getX() / gridSize + 1) * gridSize;
-            dragOffset.x = newX - toDrag->originalBounds.reduced(Object::margin).getX() - gridSize;
-            dragOffset.x += toDrag->cnv->canvasOrigin.x % gridSize + 1;
-        }
-
-        if (isDraggingRight) {
-            auto newX = roundToInt(newPosBotRight.getX() / gridSize + 1) * gridSize;
-            dragOffset.x = newX - toDrag->originalBounds.reduced(Object::margin).getRight() - gridSize;
-            dragOffset.x += toDrag->cnv->canvasOrigin.x % gridSize + 1;
-        }
+        if (isDraggingTop)
+            dragOffset.y = snapEdge(bounds.getY(), dragOffset.y, gridOrigin.y);
+        if (isDraggingBottom)
+            dragOffset.y = snapEdge(bounds.getBottom(), dragOffset.y, gridOrigin.y);
+        if (isDraggingLeft)
+            dragOffset.x = snapEdge(bounds.getX(), dragOffset.x, gridOrigin.x);
+        if (isDraggingRight)
+            dragOffset.x = snapEdge(bounds.getRight(), dragOffset.x, gridOrigin.x);
     }
 
     clearIndicators(true);

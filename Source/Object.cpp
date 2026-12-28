@@ -1063,19 +1063,23 @@ void Object::mouseDrag(MouseEvent const& e)
 
             int const draggedIdx = selection.index_of(ds.componentBeingDragged.getComponent());
 
+            // On the absolute grid, the duplicates stay under the mouse
+            auto const* settings = SettingsFile::getInstance();
+            auto const snapToGrid = settings->getProperty<int>("grid_enabled") && settings->getProperty<int>("grid_type") & 1;
+            int const offset = snapToGrid ? 0 : 10;
+
             // Store origin object positions
             for (auto const object : selection) {
-                auto const gridEnabled = SettingsFile::getInstance()->getProperty<int>("grid_enabled");
-                auto const gridType = SettingsFile::getInstance()->getProperty<int>("grid_type");
-                auto const gridSize = gridEnabled && gridType & 1 ? cnv->objectGrid.gridSize : 10;
-
-                mouseDownObjectPositions.add(object->getPosition().translated(gridSize, gridSize));
+                mouseDownObjectPositions.add(object->getPosition().translated(offset, offset));
             }
 
             // Duplicate once
             ds.wasDragDuplicated = true;
             cnv->duplicateSelection();
             cnv->cancelConnectionCreation();
+
+            // Duplicating again adds 10px to the dragged distance, so subtract what this drag didn't add
+            ds.lastDuplicateOffset = { offset - 10, offset - 10 };
 
             selection = cnv->getSelectionOfType<Object>();
 

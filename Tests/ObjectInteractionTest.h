@@ -60,11 +60,11 @@ private:
         Timer::callAfterDelay(50, [this] { runNextStep(0); });
     }
 
-    static MouseEvent makeEvent(Component* c, Point<float> const pos, Point<float> const downPos, bool const dragged, int const clicks = 1)
+    static MouseEvent makeEvent(Component* c, Point<float> const pos, Point<float> const downPos, bool const dragged, int const clicks = 1, int const extraModifiers = 0)
     {
         auto const now = Time::getCurrentTime();
         return MouseEvent(Desktop::getInstance().getMainMouseSource(),
-                          pos, ModifierKeys::leftButtonModifier,
+                          pos, ModifierKeys::leftButtonModifier | extraModifiers,
                           0.0f, 0.0f, 0.0f, 0.0f, 0.0f, c, c,
                           now, downPos, now - RelativeTime::milliseconds(300), clicks, dragged);
     }
@@ -189,6 +189,92 @@ private:
         steps.add([this] {
             cnv->hideAllActiveEditors();
         });
+
+        // --- On the absolute grid, objects go to the grid position nearest to the mouse ---
+        steps.add([] {
+            SettingsFile::getInstance()->setProperty("grid_type", 1);
+        });
+        steps.add([this] {
+            beginTest("Drag on the absolute grid");
+            dragObject({ 10.0f, 300.0f });
+        });
+        steps.add([this] {
+            auto const gridSize = cnv->objectGrid.gridSize;
+            positionBeforeDrag = objects[0]->getPosition();
+            dragObject({ gridSize + 2.0f, -2.0f });
+            expect(objects[0]->getPosition() == positionBeforeDrag + Point<int>(gridSize, 0), "a small upward movement must not move the object up a cell");
+        });
+
+        steps.add([this] {
+            beginTest("Resize on the absolute grid");
+            cnv->deselectAll();
+            cnv->setSelected(objects[4].getComponent(), true);
+            cnv->selectedComponents.sendSynchronousChangeMessage();
+        });
+        // For both corners, the first resize puts the edges on the grid
+        steps.add([this] { resizeObject(true, { 10.0f, 10.0f }); });
+        steps.add([this] {
+            auto const gridSize = cnv->objectGrid.gridSize;
+            auto const before = objects[4]->getBounds();
+            resizeObject(true, { gridSize + 2.0f, -2.0f });
+            expect(objects[4]->getBounds() == before.withWidth(before.getWidth() + gridSize), "the bottom-right corner must go to the nearest grid position");
+        });
+        steps.add([this] { resizeObject(false, { -10.0f, -10.0f }); });
+        steps.add([this] {
+            auto const gridSize = cnv->objectGrid.gridSize;
+            auto const before = objects[4]->getBounds();
+            resizeObject(false, { 2.0f - gridSize, -2.0f });
+            expect(objects[4]->getBounds() == before.withLeft(before.getX() - gridSize), "the top-left corner must go to the nearest grid position");
+            auto const moved = objects[0]->getPosition() - objects[4]->getPosition();
+            expect(moved.x % gridSize == 0 && moved.y % gridSize == 0, "resized edges must line up with moved objects");
+            expect((objects[4]->getWidth() - Object::doubleMargin) % gridSize == 0, "opposite edges must be whole cells apart");
+        });
+
+        steps.add([this] {
+            beginTest("Alt-drag on the absolute grid");
+            positionBeforeDrag = objects[0]->getPosition();
+            dragObject({ 6.0f, -2.0f }, ModifierKeys::altModifier, false);
+        });
+        steps.add([this] {
+            auto const gridSize = cnv->objectGrid.gridSize;
+            auto* obj = objects[0].getComponent();
+            auto const dragEnd = dragStart + Point<float>(gridSize + 2.0f, -2.0f);
+            obj->mouseDrag(makeEvent(obj, dragEnd, dragStart, true, 1, ModifierKeys::altModifier));
+            obj->mouseUp(makeEvent(obj, dragEnd, dragStart, true, 1, ModifierKeys::altModifier));
+            expect(obj->getPosition() == positionBeforeDrag, "the original must stay in place");
+            expectSelectionAt(positionBeforeDrag + Point<int>(gridSize, 0), "the duplicate must stay under the mouse");
+            cnv->duplicateSelection();
+            expectSelectionAt(positionBeforeDrag + Point<int>(gridSize * 2, 0), "duplicating again must repeat the dragged distance");
+        });
+    }
+
+    void dragObject(Point<float> const distance, int const modifiers = 0, bool const release = true)
+    {
+        cnv->deselectAll();
+        auto* obj = objects[0].getComponent();
+        dragStart = obj->getLocalBounds().getCentre().toFloat();
+        obj->mouseDown(makeEvent(obj, dragStart, dragStart, false, 1, modifiers));
+        obj->mouseDrag(makeEvent(obj, dragStart + distance, dragStart, true, 1, modifiers));
+        if (release)
+            obj->mouseUp(makeEvent(obj, dragStart + distance, dragStart, true, 1, modifiers));
+    }
+
+    // Resizes the [cnv] object by its bottom-right or top-left corner
+    void resizeObject(bool const bottomRight, Point<float> const distance)
+    {
+        auto* obj = objects[4].getComponent();
+        auto const corners = obj->getLocalBounds().reduced(Object::margin).toFloat();
+        dragStart = bottomRight ? corners.getBottomRight() : corners.getTopLeft();
+        obj->mouseMove(makeEvent(obj, dragStart, dragStart, false));
+        obj->mouseDown(makeEvent(obj, dragStart, dragStart, false));
+        obj->mouseDrag(makeEvent(obj, dragStart + distance, dragStart, true));
+        obj->mouseUp(makeEvent(obj, dragStart + distance, dragStart, true));
+    }
+
+    void expectSelectionAt(Point<int> const position, String const& message)
+    {
+        auto const selection = cnv->getSelectionOfType<Object>();
+        expect(selection.size() == 1 && selection.front()->getPosition() == position, message);
     }
 
     void clickIolet(Iolet* iolet)

@@ -411,14 +411,7 @@ Statusbar::Statusbar(PluginEditor* e)
     gridGroup = std::make_unique<StatusbarButtonGroup>(Icons::Magnet);
     addAndMakeVisible(*gridGroup);
 
-    gridGroup->mainButton.setToggleState(
-        SettingsFile::getInstance()->getPropertyAsValue("grid_enabled").getValue(),
-        dontSendNotification);
-
-    gridGroup->mainButton.onClick = [this] {
-        SettingsFile::getInstance()->setProperty("grid_enabled", gridGroup->mainButton.getToggleState());
-    };
-
+    gridGroup->mainButton.getToggleStateValue().referTo(SettingsFile::getInstance()->getPropertyAsValue("grid_enabled"));
     gridGroup->chevron.onClick = [this] {
         SnapSettings::show(editor, gridGroup->chevron.getScreenBounds());
     };
@@ -462,7 +455,7 @@ Statusbar::Statusbar(PluginEditor* e)
 
     zoomSelector->setTooltip("Zoom level");
     zoomSelector->setMenuTooltip("Zoom options");
-    gridGroup->setTooltip("Toggle grid", "Grid settings");
+    gridGroup->setTooltip("Toggle snapping", "Snapping settings");
     debugGroup->setTooltip("Toggle debugging", "Debug settings");
     editModeGroup->setTooltip("Toggle edit/run mode", "Other canvas modes");
 
