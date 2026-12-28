@@ -211,10 +211,12 @@ public:
 
             tabMenu.addSeparator();
 
-            tabMenu.addItem("Close patch", true, false, [parent = parent, cnv = cnv] {
+            auto closeItem = PopupMenu::Item("Close patch").setAction([parent = parent, cnv = cnv] {
                 if (cnv)
                     parent->askToCloseTab(cnv);
             });
+            closeItem.shortcutKeyDescription = parent->editor->commandManager.getKeyMappings()->getKeyPressesAssignedToCommand(CommandIDs::CloseTab).getFirst().getTextDescriptionWithIcons();
+            tabMenu.addItem(std::move(closeItem));
 
             tabMenu.addItem("Close all other patches", true, false, [this] {
                 parent->closeAllTabs(false, cnv);

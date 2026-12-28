@@ -237,7 +237,7 @@ void CalloutMenuButton::paint(Graphics& g)
 
     Fonts::drawIcon(g, icon, getLocalBounds().withTrimmedLeft(8), colour, 14, false);
 
-    auto shortcutBounds = getLocalBounds().removeFromRight(64).withSize(64, 24).translated(-8, 4);
+    auto shortcutBounds = getLocalBounds().removeFromRight(64).withSizeKeepingCentre(64, 24).translated(-8, 0);
 #if JUCE_MAC
     for (int i = keyboardShortcut.length() - 1; i >= 0; i--) {
         auto font = Fonts::getSemiBoldFont(10.5f);

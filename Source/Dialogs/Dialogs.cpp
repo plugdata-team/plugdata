@@ -629,8 +629,11 @@ void Dialogs::showCanvasRightClickMenu(Canvas* cnv, Component* originalComponent
     }
 
     popupMenu.addSeparator();
-    popupMenu.addItem(Help, "Help", hasSelection && !multiple);
-    popupMenu.addItem(Reference, "Reference", hasSelection && !multiple);
+    for (auto const& [itemID, name, commandID] : { std::tuple(Help, "Help", CommandIDs::ShowHelp), std::tuple(Reference, "Reference", CommandIDs::ShowReference) }) {
+        auto item = PopupMenu::Item(name).setID(itemID).setEnabled(hasSelection && !multiple);
+        item.shortcutKeyDescription = editor->commandManager.getKeyMappings()->getKeyPressesAssignedToCommand(commandID).getFirst().getTextDescriptionWithIcons();
+        popupMenu.addItem(std::move(item));
+    }
     popupMenu.addSeparator();
 
     bool selectedConnection = false, noneSegmented = true;

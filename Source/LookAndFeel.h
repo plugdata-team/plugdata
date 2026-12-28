@@ -168,6 +168,9 @@ struct PlugDataLook final : public LookAndFeel_V4
         String const& shortcutKeyText,
         Drawable const* icon, Colour const* textColourToUse) override;
 
+    // Draws a keyboard shortcut as key caps, aligned to the right of the bounds
+    void drawShortcutKeys(Graphics& g, String const& shortcut, Rectangle<int> bounds, bool isActive) const;
+
     int getMenuWindowFlags() override;
 
     Component* getParentComponentForMenuOptions(PopupMenu::Options const& options) override;

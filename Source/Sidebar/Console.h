@@ -14,7 +14,14 @@
 
 class ConsoleSettings final : public Component {
 public:
-    explicit ConsoleSettings(StackArray<Value, 5>& settingsValues)
+    ConsoleSettings(StackArray<Value, 5>& settingsValues, String const& clearShortcut)
+        : buttons {
+            new CalloutMenuButton(Icons::Clear, "Clear", false, clearShortcut),
+            new CalloutMenuButton(Icons::Restore, "Restore", false),
+            new CalloutMenuButton(Icons::Message, "Show Messages", true),
+            new CalloutMenuButton(Icons::Error, "Show Errors", true),
+            new CalloutMenuButton(Icons::AutoScroll, "Autoscroll", true)
+        }
     {
         for (auto* button : buttons) {
             addAndMakeVisible(*button);
@@ -48,13 +55,7 @@ public:
     }
 
 private:
-    OwnedArray<TextButton> buttons = {
-        new CalloutMenuButton(Icons::Clear, "Clear", false),
-        new CalloutMenuButton(Icons::Restore, "Restore", false),
-        new CalloutMenuButton(Icons::Message, "Show Messages", true),
-        new CalloutMenuButton(Icons::Error, "Show Errors", true),
-        new CalloutMenuButton(Icons::AutoScroll, "Autoscroll", true)
-    };
+    OwnedArray<TextButton> buttons;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ConsoleSettings)
 };
@@ -618,9 +619,10 @@ public:
         settingsCalloutButton->setTooltip("Show console settings");
         settingsCalloutButton->setConnectedEdges(12);
         settingsCalloutButton->onClick = [this, settingsCalloutButton] {
-            auto consoleSettings = std::make_unique<ConsoleSettings>(settingsValues);
-            auto const bounds = settingsCalloutButton->getScreenBounds();
             auto* pluginEditor = findParentComponentOfClass<PluginEditor>();
+            auto const clearKey = pluginEditor->commandManager.getKeyMappings()->getKeyPressesAssignedToCommand(CommandIDs::ClearConsole).getFirst();
+            auto consoleSettings = std::make_unique<ConsoleSettings>(settingsValues, clearKey.getTextDescriptionWithIcons());
+            auto const bounds = settingsCalloutButton->getScreenBounds();
             pluginEditor->showCalloutBox(std::move(consoleSettings), bounds);
         };
 

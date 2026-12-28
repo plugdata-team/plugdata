@@ -107,6 +107,9 @@ public:
 
         menuItems[getMenuItemIndex(MenuItem::Save)]->isActive = hasCanvas;
         menuItems[getMenuItemIndex(MenuItem::SaveAs)]->isActive = hasCanvas;
+
+        for (auto const& [item, commandID] : { std::pair(MenuItem::NewPatch, CommandIDs::NewProject), std::pair(MenuItem::OpenPatch, CommandIDs::OpenProject), std::pair(MenuItem::Save, CommandIDs::SaveProject), std::pair(MenuItem::SaveAs, CommandIDs::SaveProjectAs), std::pair(MenuItem::Settings, CommandIDs::ShowSettings) })
+            menuItems[getMenuItemIndex(item)]->shortcut = editor->commandManager.getKeyMappings()->getKeyPressesAssignedToCommand(commandID).getFirst().getTextDescriptionWithIcons();
     }
 
     class IconMenuItem final : public PopupMenu::CustomComponent {
@@ -120,6 +123,7 @@ public:
     public:
         bool isTicked = false;
         bool isActive = true;
+        String shortcut;
 
         IconMenuItem(String icon, String text, bool const hasChildren, bool const tickBox)
             : menuItemIcon(std::move(icon))
@@ -131,7 +135,7 @@ public:
 
         void getIdealSize(int& idealWidth, int& idealHeight) override
         {
-            idealWidth = 70;
+            idealWidth = shortcut.isEmpty() ? 70 : Fonts::getStringWidth(menuItemText, 17.0f) + Fonts::getStringWidth(shortcut, 10.5f) + 66;
             idealHeight = 24;
         }
 
@@ -186,6 +190,7 @@ public:
 
             r.removeFromRight(3);
             Fonts::drawFittedText(g, menuItemText, r, colour, fontHeight);
+            getPlugDataLook(*this).drawShortcutKeys(g, shortcut, r.translated(-3, 0), isActive);
         }
     };
 

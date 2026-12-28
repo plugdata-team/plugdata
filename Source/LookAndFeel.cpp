@@ -438,38 +438,44 @@ void PlugDataLook::drawPopupMenuItem(Graphics& g, Rectangle<int> const& area,
         r.removeFromRight(3);
         Fonts::drawFittedText(g, text, r, colour);
 
-        auto shortcutBounds = r.translated(-4, 0);
-
-#if JUCE_MAC
-        for (int i = shortcutKeyText.length() - 1; i >= 0; i--) {
-            auto font = Fonts::getSemiBoldFont(10.5f);
-            auto text = shortcutKeyText.substring(i, i + 1);
-            auto width = std::max(Fonts::getStringWidthInt(text, font) + 4, 16);
-            auto b = shortcutBounds.removeFromRight(width).toFloat().reduced(1.0f, 5.0f).translated(1.5f, 0.5f);
-
-            g.setColour(colours.popupMenuBackgroundColour.contrasting(0.08f));
-            g.fillRoundedRectangle(b.toFloat(), 3.0f);
-
-            g.setColour(colours.popupMenuTextColour.withAlpha(isActive ? 0.8f : 0.3f));
-            g.setFont(Fonts::getSemiBoldFont(11));
-            g.drawText(text, b, Justification::centred);
-        }
-#else
-        auto keys = StringArray::fromTokens(shortcutKeyText, "+", "");
-        for (int i = keys.size() - 1; i >= 0; i--) {
-            auto font = Fonts::getSemiBoldFont(10.5f);
-            auto width = std::max(Fonts::getStringWidthInt(keys[i].trim(), font) + 8, 15);
-            auto b = shortcutBounds.removeFromRight(width).reduced(1, 5);
-
-            g.setColour(colours.popupMenuBackgroundColour.contrasting(0.08f));
-            g.fillRoundedRectangle(b.toFloat(), 3.0f);
-
-            g.setColour(colours.popupMenuTextColour.withAlpha(isActive ? 0.8f : 0.3f));
-            g.setFont(font);
-            g.drawText(keys[i], b, Justification::centred);
-        }
-#endif
+        drawShortcutKeys(g, shortcutKeyText, r.translated(-4, 0), isActive);
     }
+}
+
+void PlugDataLook::drawShortcutKeys(Graphics& g, String const& shortcut, Rectangle<int> bounds, bool const isActive) const
+{
+#if JUCE_MAC
+    // One cap per modifier symbol, and one for the key itself: it can be a name like F2
+    int const keyStart = shortcut.length() - shortcut.trimCharactersAtStart(String::fromUTF8("⌃⌥⇧⌘")).length();
+    for (int start, end = shortcut.length(); end > 0; end = start) {
+        start = end > keyStart ? keyStart : end - 1;
+        auto font = Fonts::getSemiBoldFont(10.5f);
+        auto text = shortcut.substring(start, end);
+        auto width = std::max(Fonts::getStringWidthInt(text, font) + (text.length() > 1 ? 10 : 4), 16);
+        auto b = bounds.removeFromRight(width).toFloat().reduced(1.0f, 5.0f).translated(1.5f, 0.5f);
+
+        g.setColour(colours.popupMenuBackgroundColour.contrasting(0.08f));
+        g.fillRoundedRectangle(b.toFloat(), 3.0f);
+
+        g.setColour(colours.popupMenuTextColour.withAlpha(isActive ? 0.8f : 0.3f));
+        g.setFont(Fonts::getSemiBoldFont(11));
+        g.drawText(text, b, Justification::centred);
+    }
+#else
+    auto keys = StringArray::fromTokens(shortcut, "+", "");
+    for (int i = keys.size() - 1; i >= 0; i--) {
+        auto font = Fonts::getSemiBoldFont(10.5f);
+        auto width = std::max(Fonts::getStringWidthInt(keys[i].trim(), font) + 8, 15);
+        auto b = bounds.removeFromRight(width).reduced(1, 5);
+
+        g.setColour(colours.popupMenuBackgroundColour.contrasting(0.08f));
+        g.fillRoundedRectangle(b.toFloat(), 3.0f);
+
+        g.setColour(colours.popupMenuTextColour.withAlpha(isActive ? 0.8f : 0.3f));
+        g.setFont(font);
+        g.drawText(keys[i], b, Justification::centred);
+    }
+#endif
 }
 
 int PlugDataLook::getMenuWindowFlags()
