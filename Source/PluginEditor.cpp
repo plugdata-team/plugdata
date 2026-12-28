@@ -66,6 +66,7 @@ public:
         setVisible(true);
         setAlwaysOnTop(true);
         setInterceptsMouseClicks(false, true);
+        tooltipWindow.setInterceptsMouseClicks(false, false);
         startTimerHz(3);
     }
 

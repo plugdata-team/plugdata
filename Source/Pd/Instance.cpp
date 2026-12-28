@@ -15,6 +15,7 @@
 #include "Instance.h"
 #include "Patch.h"
 #include "MessageListener.h"
+#include "Profiler.h"
 #include "Objects/ImplementationBase.h"
 #include "Objects/TclColours.h"
 #include "Utility/SettingsFile.h"
@@ -294,7 +295,9 @@ Instance::~Instance()
         while (functionQueue.try_dequeue(item)) { }
     }
 
-    objectImplementations.reset(nullptr); // Make sure it gets deallocated before pd instance gets deleted
+    // Make sure these get deallocated before pd instance gets deleted
+    objectImplementations.reset(nullptr);
+    profiler.reset(nullptr);
 
     libpd_set_instance(static_cast<t_pdinstance*>(instance));
     pd_free(static_cast<t_pd*>(messageReceiver));
@@ -759,6 +762,7 @@ void Instance::initialisePd(String& pdlua_version)
 
     setThis();
     pd::Setup::initialisePdInstance();
+    profiler = std::make_unique<Profiler>(this);
 
     // ag: need to do this here to suppress noise from chatty externals
     printReceiver = pd::Setup::createPrintHook(this, reinterpret_cast<t_plugdata_printhook>(internal::instance_multi_print));

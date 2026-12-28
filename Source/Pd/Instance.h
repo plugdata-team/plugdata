@@ -20,6 +20,7 @@ class ObjectImplementationManager;
 
 namespace pd {
 class ConsoleMessageHandler;
+class Profiler;
 
 class Atom {
 public:
@@ -295,6 +296,7 @@ public:
     CriticalSection const audioLock;
     CriticalSection const weakReferenceLock;
     std::unique_ptr<pd::MessageDispatcher> messageDispatcher;
+    std::unique_ptr<pd::Profiler> profiler;
 
     // All opened patches
     SmallArray<pd::Patch::Ptr, 16> patches;

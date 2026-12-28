@@ -164,6 +164,7 @@ private:
         { "default_zoom", var(100.0f) },
         { "text_editor_zoom", var(100.0f) },
         { "cpu_meter_mapping_mode", var(0) },
+        { "cpu_meter_grouping", var(0) },
         { "centre_resized_canvas", var(true) },
         { "show_all_audio_device_rates", var(false) },
         { "autosave_interval", var(5) },

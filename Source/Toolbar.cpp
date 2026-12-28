@@ -15,12 +15,14 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "Canvas.h"
+#include "Object.h"
 #include "Connection.h"
 
 #include "Components/BouncingViewport.h"
 #include "Components/DraggableNumber.h"
 #include "Dialogs/Dialogs.h"
 #include "Heavy/HeavyExportDialog.h"
+#include "Pd/Profiler.h"
 #include "Utility/MidiDeviceManager.h"
 
 class IconTextButton final : public TextButton {
@@ -641,7 +643,7 @@ public:
 
     void resized() override
     {
-        bounds = getLocalBounds().reduced(6);
+        bounds = getLocalBounds();
         roundedClip.addRoundedRectangle(bounds, Corners::defaultCornerRadius * 0.75f);
     }
 
@@ -720,56 +722,228 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CPUHistoryGraph);
 };
 
-class CPUMeterPopup final : public Component {
-public:
-    CPUMeterPopup(CircularBuffer<float>& history, CircularBuffer<float>& longHistory)
-    {
-        auto const& colours = getThemeColours(*this);
-
-        cpuGraph = std::make_unique<CPUHistoryGraph>(history, 200);
-        cpuGraphLongHistory = std::make_unique<CPUHistoryGraph>(longHistory, 300);
-        addAndMakeVisible(cpuGraph.get());
-        addAndMakeVisible(cpuGraphLongHistory.get());
-
-        fastGraphTitle.setText("CPU usage recent", dontSendNotification);
-        fastGraphTitle.setFont(Fonts::getBoldFont(14.0f));
-        fastGraphTitle.setJustificationType(Justification::centred);
-        addAndMakeVisible(fastGraphTitle);
-
-        slowGraphTitle.setText("CPU usage last 5 minutes", dontSendNotification);
-        slowGraphTitle.setFont(Fonts::getBoldFont(14.0f));
-        slowGraphTitle.setJustificationType(Justification::centred);
-        addAndMakeVisible(slowGraphTitle);
-
-        linear.setConnectedEdges(TextButton::ConnectedEdgeFlags::ConnectedOnRight);
-        logA.setConnectedEdges(TextButton::ConnectedEdgeFlags::ConnectedOnLeft | TextButton::ConnectedEdgeFlags::ConnectedOnRight);
-        logB.setConnectedEdges(TextButton::ConnectedEdgeFlags::ConnectedOnLeft);
-
-        auto buttons = SmallArray<TextButton*> { &linear, &logA, &logB };
-
-        int i = 0;
-        for (auto* button : buttons) {
-            button->setRadioGroupId(hash("cpu_meter_mapping_mode"));
-            button->setClickingTogglesState(true);
-            button->onClick = [this, i] {
-                SettingsFile::getInstance()->setProperty("cpu_meter_mapping_mode", i);
-                cpuGraph->updateMapping(i);
-                cpuGraphLongHistory->updateMapping(i);
-            };
-            button->setColour(TextButton::textColourOffId, colours.popupMenuTextColour);
-            button->setColour(TextButton::textColourOnId, colours.popupMenuTextColour);
-            button->setColour(TextButton::buttonColourId, colours.popupMenuBackgroundColour.contrasting(0.04f));
-            button->setColour(TextButton::buttonOnColourId, colours.popupMenuBackgroundColour.contrasting(0.075f));
-            button->setColour(ComboBox::outlineColourId, Colours::transparentBlack);
-
-            addAndMakeVisible(button);
-            i++;
+// Buttons next to each other, of which one is selected
+class SegmentedControl final : public Component {
+    class Segment final : public Button {
+    public:
+        explicit Segment(String const& name)
+            : Button(name)
+        {
         }
 
-        auto const currentMappingMode = SettingsFile::getInstance()->getProperty<int>("cpu_meter_mapping_mode");
-        buttons[currentMappingMode]->setToggleState(true, dontSendNotification);
+        void paintButton(Graphics& g, bool const isHighlighted, bool) override
+        {
+            auto const& colours = getThemeColours(*this);
+            auto const textColour = colours.popupMenuTextColour;
+            auto const bounds = getLocalBounds().reduced(2);
+            constexpr auto cornerRadius = Corners::defaultCornerRadius - 2.0f;
 
-        setSize(212, 177);
+            if (getToggleState()) {
+                StackShadow::drawShadowForRect(g, bounds, cornerRadius, StackShadow::Control, 0.5f);
+                g.setColour(textColour.getPerceivedBrightness() < 0.5f ? Colours::white : colours.popupMenuBackgroundColour.overlaidWith(textColour.withAlpha(0.2f)));
+                g.fillRoundedRectangle(bounds.toFloat(), cornerRadius);
+                g.setColour(textColour.withAlpha(0.12f));
+                g.drawRoundedRectangle(bounds.toFloat(), cornerRadius, 0.5f);
+            }
+
+            auto const alpha = getToggleState() ? 1.0f : isHighlighted ? 0.85f : 0.65f;
+            Fonts::drawText(g, getName(), bounds, textColour.withAlpha(alpha), 12, Justification::centred);
+        }
+    };
+
+public:
+    SegmentedControl(StringArray const& names, int const selectedIndex, std::function<void(int)> const& onChange)
+    {
+        for (int i = 0; i < names.size(); i++) {
+            auto* segment = segments.add(new Segment(names[i]));
+            segment->setRadioGroupId(1);
+            segment->setClickingTogglesState(true);
+            segment->setToggleState(i == selectedIndex, dontSendNotification);
+            segment->onClick = [onChange, segment, i] {
+                if (segment->getToggleState())
+                    onChange(i);
+            };
+            addAndMakeVisible(segment);
+        }
+    }
+
+    void paint(Graphics& g) override
+    {
+        g.setColour(getThemeColours(*this).popupMenuTextColour.withAlpha(0.07f));
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), Corners::defaultCornerRadius);
+    }
+
+    void resized() override
+    {
+        auto bounds = getLocalBounds();
+        for (int i = 0; i < segments.size(); i++)
+            segments[i]->setBounds(bounds.removeFromLeft(bounds.getWidth() / (segments.size() - i)));
+    }
+
+private:
+    OwnedArray<Segment> segments;
+};
+
+class CPUMeterPopup final : public Component {
+
+    class ProfilerList final : public Component
+        , public TooltipClient {
+    public:
+        explicit ProfilerList(PluginEditor* pluginEditor)
+            : editor(pluginEditor)
+        {
+            setRepaintsOnMouseActivity(true);
+            updater.addAnimator(barAnimator);
+        }
+
+        void setRows(HeapArray<pd::Profiler::Entry> const& newRows)
+        {
+            rows = newRows;
+            bars.resize(rows.size());
+            barStarts = bars;
+            barAnimator.start();
+            setSize(getWidth(), static_cast<int>(rows.size()) * rowHeight);
+            repaint();
+        }
+
+        bool isEmpty() const { return rows.empty(); }
+
+        void paint(Graphics& g) override
+        {
+            auto const& colours = getThemeColours(*this);
+            auto const textColour = colours.popupMenuTextColour;
+            auto const font = Fonts::getDefaultFont(13.5f);
+            auto const numberFont = Fonts::getTabularNumbersFont(13.5f);
+            auto const numberWidth = Fonts::getStringWidthInt("00.0%", numberFont) + 8;
+            auto const badgeFont = Fonts::getTabularNumbersFont(11.0f);
+
+            for (int i = 0; i < rows.size(); i++) {
+                auto const& row = rows[i];
+                auto bounds = getLocalBounds().withHeight(rowHeight).translated(0, i * rowHeight);
+                if (!g.clipRegionIntersects(bounds))
+                    continue;
+
+                if (i == getHoveredRow()) {
+                    g.setColour(textColour.withAlpha(0.06f));
+                    g.fillRoundedRectangle(bounds.toFloat(), 4.0f);
+                }
+
+                bounds = bounds.withTrimmedLeft(6).withTrimmedRight(5);
+                g.setColour(textColour);
+                g.setFont(numberFont);
+                auto const load = row.load * 100.0;
+                auto const number = load < 0.05 ? "<0.1" : load < 99.95 ? String(load, 1) : String(roundToInt(load));
+                g.drawText(number + "%", bounds.removeFromRight(numberWidth), Justification::centredRight);
+
+                auto const bar = bounds.removeFromRight(64).withSizeKeepingCentre(64, 4).toFloat();
+                g.setColour(textColour.withAlpha(0.1f));
+                g.fillRoundedRectangle(bar, 2.0f);
+                g.setColour(row.count ? colours.toolbarActiveColour : textColour.withAlpha(0.6f));
+                g.fillRoundedRectangle(bar.withWidth(jmap(bars[i], 4.0f, bar.getWidth())), 2.0f);
+
+                auto const badge = String::fromUTF8("×") + String(row.count);
+                auto const badgeWidth = row.count > 1 ? Fonts::getStringWidthInt(badge, badgeFont) + 8 : 0;
+                bounds.removeFromRight(badgeWidth ? badgeWidth + 13 : 8);
+
+                auto const name = row.name.upToFirstOccurrenceOf(" ", false, false);
+                g.setColour(textColour);
+                g.setFont(font);
+                g.drawText(name, bounds, Justification::centredLeft);
+                g.setColour(textColour.withAlpha(0.65f));
+                g.drawText(row.name.substring(name.length()), bounds.withTrimmedLeft(Fonts::getStringWidthInt(name, font)), Justification::centredLeft);
+
+                if (badgeWidth) {
+                    auto const nameEnd = bounds.getX() + std::min(Fonts::getStringWidthInt(row.name, font) + 1, bounds.getWidth());
+                    auto const badgeBounds = Rectangle<int>(nameEnd + 5, bounds.getCentreY() - 7, badgeWidth, 14);
+                    g.setColour(textColour.withAlpha(0.1f));
+                    g.fillRoundedRectangle(badgeBounds.toFloat(), 4.0f);
+                    g.setColour(textColour);
+                    g.setFont(badgeFont);
+                    g.drawText(badge, badgeBounds, Justification::centred);
+                }
+            }
+        }
+
+        void mouseMove(MouseEvent const&) override { repaint(); }
+
+        void mouseDown(MouseEvent const& e) override
+        {
+            // The rows can change places before the second click
+            if (e.getNumberOfClicks() == 1)
+                clickedHierarchy = rows[e.y / rowHeight].hierarchy;
+        }
+
+        void mouseUp(MouseEvent const& e) override
+        {
+            if (!isRealClickEvent(e) || clickedHierarchy.empty())
+                return;
+
+            if (e.getNumberOfClicks() > 1) {
+                editor->highlightSearchTarget(clickedHierarchy.front(), true);
+            } else if (auto* cnv = editor->getCurrentCanvas()) {
+                for (auto* object : cnv->objects) {
+                    if (clickedHierarchy.contains(object->getPointer())) {
+                        editor->highlightSearchTarget(object->getPointer(), false);
+                        break;
+                    }
+                }
+            }
+        }
+
+        void moved() override { lastScrollTime = Time::getMillisecondCounter(); }
+
+        String getTooltip() override
+        {
+            auto const row = getHoveredRow();
+            bool const isScrolling = Time::getMillisecondCounter() < lastScrollTime + 500;
+            return row < 0 || isScrolling ? String() : rows[row].locations.joinIntoString("\n");
+        }
+
+    private:
+        int getHoveredRow() const
+        {
+            auto const position = getMouseXYRelative();
+            return isMouseOver() && getLocalBounds().contains(position) ? position.y / rowHeight : -1;
+        }
+
+        static constexpr int rowHeight = 21;
+        PluginEditor* editor;
+        HeapArray<pd::Profiler::Entry> rows;
+        SmallArray<void*> clickedHierarchy;
+        uint32 lastScrollTime = 0;
+
+        // Bars belong to a position in the list, so they don't jump when objects change places
+        HeapArray<float> bars, barStarts;
+        VBlankAnimatorUpdater updater { this };
+        Animator barAnimator = ValueAnimatorBuilder { }
+                                   .withDurationMs(500)
+                                   .withEasing(Easings::createEaseInOut())
+                                   .withValueChangedCallback([this](float const v) {
+                                       for (int i = 0; i < rows.size(); i++)
+                                           bars[i] = jmap(v, barStarts[i], static_cast<float>(rows[i].load / std::max(rows[0].load, 0.0001)));
+                                       repaint();
+                                   })
+                                   .build();
+    };
+
+public:
+    CPUMeterPopup(PluginEditor* editor, CircularBuffer<float>& history, CircularBuffer<float>& longHistory)
+        : profiler(*editor->pd->profiler)
+        , cpuHistory(history)
+        , cpuLongHistory(longHistory)
+        , cpuGraph(history, 200)
+        , cpuGraphLongHistory(longHistory, 300)
+        , list(editor)
+    {
+        viewport.setViewedComponent(&list, false);
+        viewport.setScrollBarsShown(true, false);
+        viewport.setScrollBarThickness(6);
+
+        for (auto* component : std::initializer_list<Component*> { &cpuGraph, &cpuGraphLongHistory, &mappingControl, &groupingControl, &viewport })
+            addAndMakeVisible(component);
+
+        setSize(474, 206);
+        viewport.setVisible(profiler.measure());
     }
 
     ~CPUMeterPopup() override
@@ -777,55 +951,114 @@ public:
         onClose();
     }
 
+    void paint(Graphics& g) override
+    {
+        auto const& colours = getThemeColours(*this);
+        auto const textColour = colours.popupMenuTextColour;
+
+        auto drawTitle = [&](String const& title, String const& value, Rectangle<int> const area) {
+            auto bounds = area.withTop(area.getY() - 22).withHeight(16);
+            auto const valueFont = Fonts::getTabularNumbersFont(12.0f);
+            g.setFont(valueFont);
+            g.setColour(textColour.withAlpha(0.7f));
+            g.drawText(value, bounds.removeFromRight(Fonts::getStringWidthInt(value, valueFont) + 4), Justification::centredRight);
+            Fonts::drawStyledText(g, title, bounds, textColour, Bold, 14);
+        };
+        auto const longHistory = cpuLongHistory.last(300);
+        drawTitle("CPU usage recent", String(roundToInt(cpuHistory.last())) + "%", cpuGraph.getBounds());
+        drawTitle("CPU usage last 5 minutes", "max " + String(roundToInt(*std::ranges::max_element(longHistory))) + "%", cpuGraphLongHistory.getBounds());
+        drawTitle("Performance profiler", {}, listArea);
+
+        g.setColour(colours.toolbarHoverColour);
+        g.fillRoundedRectangle(listArea.toFloat(), 5.0f);
+        if (!viewport.isVisible())
+            Fonts::drawFittedText(g, "Turn on DSP to see how much\nCPU each object uses", listArea, textColour.withAlpha(0.7f), 2, 1.0f, 13.0f, Justification::centred);
+    }
+
     void resized() override
     {
-        fastGraphTitle.setBounds(0, 6, getWidth(), 20);
-        cpuGraph->setBounds(0, fastGraphTitle.getBottom(), getWidth(), 50);
-        slowGraphTitle.setBounds(0, cpuGraph->getBottom(), getWidth(), 20);
-        cpuGraphLongHistory->setBounds(0, slowGraphTitle.getBottom(), getWidth(), 50);
+        auto bounds = getLocalBounds().reduced(7, 5);
+        auto left = bounds.removeFromLeft(200);
+        bounds.removeFromLeft(14);
 
-        auto b = getLocalBounds().withTop(cpuGraphLongHistory->getBottom() + 5).reduced(6, 0).withHeight(20);
-        auto const buttonWidth = getWidth() / 3;
-        linear.setBounds(b.removeFromLeft(buttonWidth));
-        logA.setBounds(b.removeFromLeft(buttonWidth).expanded(1, 0));
-        logB.setBounds(b.removeFromLeft(buttonWidth).expanded(1, 0));
+        mappingControl.setBounds(left.removeFromBottom(20));
+        cpuGraph.setBounds(left.withTrimmedTop(22).withHeight(56));
+        cpuGraphLongHistory.setBounds(cpuGraph.getBounds().translated(0, 88));
+
+        groupingControl.setBounds(bounds.removeFromBottom(20));
+        listArea = bounds.withTrimmedTop(22).withTrimmedBottom(10);
+        viewport.setBounds(listArea.reduced(3).withTrimmedRight(-1));
+        list.setSize(viewport.getWidth() - 10, list.getHeight());
     }
 
     std::function<void()> getUpdateFunc()
     {
         return [this] {
-            this->update();
+            cpuGraph.repaint();
+            if (++numUpdates == minUpdates && list.isEmpty())
+                measure();
         };
     }
 
     std::function<void()> getUpdateFuncLongHistory()
     {
         return [this] {
-            this->updateLong();
+            if (numUpdates >= minUpdates)
+                measure();
+            repaint();
         };
     }
 
     std::function<void()> onClose = [] { };
 
 private:
-    void update()
+    void measure()
     {
-        cpuGraph->repaint();
+        auto const usage = cpuHistory.last(numUpdates);
+        totalLoad = std::accumulate(usage.begin(), usage.end(), 0.0) / (numUpdates * 100.0);
+        numUpdates = 0;
+
+        viewport.setVisible(profiler.measure());
+        updateList();
     }
 
-    void updateLong()
+    void updateList()
     {
-        cpuGraphLongHistory->repaint();
+        auto rows = SettingsFile::getInstance()->getProperty<int>("cpu_meter_grouping") ? profiler.types : profiler.objects;
+        auto other = totalLoad;
+        for (auto const& row : rows)
+            other -= row.load;
+        rows.add({ "Other", 0, std::max(0.0, other), { "Messages, signal routing and the rest of the audio callback" } });
+
+        // Sort by the numbers that we show, so that equal ones don't keep changing places
+        std::ranges::stable_sort(rows, std::greater(), [](auto const& row) { return roundToInt(row.load * 1000.0); });
+        list.setRows(rows);
     }
 
-    Label fastGraphTitle;
-    Label slowGraphTitle;
-    std::unique_ptr<CPUHistoryGraph> cpuGraph;
-    std::unique_ptr<CPUHistoryGraph> cpuGraphLongHistory;
+    pd::Profiler& profiler;
+    CircularBuffer<float>& cpuHistory;
+    CircularBuffer<float>& cpuLongHistory;
+    double totalLoad = 0.0;
 
-    TextButton linear = TextButton("Linear");
-    TextButton logA = TextButton("Log A");
-    TextButton logB = TextButton("Log B");
+    static constexpr int minUpdates = 6; // For a reliable measurement
+    int numUpdates = 0;
+
+    CPUHistoryGraph cpuGraph;
+    CPUHistoryGraph cpuGraphLongHistory;
+    ProfilerList list;
+    BouncingViewport viewport;
+    Rectangle<int> listArea;
+
+    SegmentedControl mappingControl { { "Linear", "Log A", "Log B" }, SettingsFile::getInstance()->getProperty<int>("cpu_meter_mapping_mode"), [this](int const mode) {
+                                         SettingsFile::getInstance()->setProperty("cpu_meter_mapping_mode", mode);
+                                         cpuGraph.updateMapping(mode);
+                                         cpuGraphLongHistory.updateMapping(mode);
+                                     } };
+    SegmentedControl groupingControl { { "By object", "By type" }, SettingsFile::getInstance()->getProperty<int>("cpu_meter_grouping"), [this](int const grouping) {
+                                          SettingsFile::getInstance()->setProperty("cpu_meter_grouping", grouping);
+                                          viewport.setViewPosition(0, 0);
+                                          updateList();
+                                      } };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CPUMeterPopup);
 };
@@ -836,11 +1069,17 @@ class CPUMeter final : public Component
     , public SettableTooltipClient {
 
 public:
-    CPUMeter()
+    explicit CPUMeter(pd::Profiler& profilerToUse)
+        : profiler(profilerToUse)
     {
         startTimer(1000);
         setTooltip("CPU usage");
         setRepaintsOnMouseActivity(true);
+    }
+
+    ~CPUMeter() override
+    {
+        profiler.stop();
     }
 
     void paint(Graphics& g) override
@@ -906,7 +1145,8 @@ public:
             return;
 
         if (!isCallOutBoxActive) {
-            auto cpuHistory = std::make_unique<CPUMeterPopup>(cpuUsage, cpuUsageLongHistory);
+            auto* editor = findParentComponentOfClass<PluginEditor>();
+            auto cpuHistory = std::make_unique<CPUMeterPopup>(editor, cpuUsage, cpuUsageLongHistory);
             updateCPUGraph = cpuHistory->getUpdateFunc();
             updateCPUGraphLong = cpuHistory->getUpdateFuncLongHistory();
 
@@ -915,10 +1155,10 @@ public:
                     return;
                 _this->updateCPUGraph = [] { };
                 _this->updateCPUGraphLong = [] { };
+                _this->profiler.stop();
                 _this->repaint();
             };
 
-            auto* editor = findParentComponentOfClass<PluginEditor>();
             currentCalloutBox = &editor->showCalloutBox(std::move(cpuHistory), getScreenBounds());
             isCallOutBoxActive = true;
         } else {
@@ -938,6 +1178,7 @@ public:
     static inline SafePointer<CallOutBox> currentCalloutBox = nullptr;
     bool isCallOutBoxActive = false;
 
+    pd::Profiler& profiler;
     CircularBuffer<float> cpuUsage = CircularBuffer<float>(256);
     CircularBuffer<float> cpuUsageLongHistory = CircularBuffer<float>(512);
     int cpuUsageToDraw = 0;
@@ -1663,7 +1904,7 @@ private:
 AudioToolbar::AudioToolbar(PluginProcessor* processor, PluginEditor* editor)
     : pd(processor)
 {
-    cpuMeter = std::make_unique<CPUMeter>();
+    cpuMeter = std::make_unique<CPUMeter>(*pd->profiler);
     midiBlinker = std::make_unique<MIDIBlinker>();
     volumeComponent = std::make_unique<VolumeComponent>();
     powerButton = std::make_unique<PowerButton>(processor);

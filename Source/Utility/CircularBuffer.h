@@ -23,12 +23,12 @@ public:
         return data[mask(i - 1)];
     }
 
-    // Get the last x elements since the last pushed value
+    // Get the last x elements, up to and including the last pushed value
     SmallArray<T> last(size_t const x) const
     {
         SmallArray<T> result;
 
-        int const end = static_cast<int>(i) - 1;
+        int const end = static_cast<int>(i);
         int const start = end - static_cast<int>(x);
         for (int j = start; j < end; j++) {
             result.add(data[mask(j)]);
