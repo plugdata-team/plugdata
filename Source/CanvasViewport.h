@@ -9,7 +9,6 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_animation/juce_animation.h>
 
-#include <nanovg_async.h>
 
 #include "Object.h"
 #include "Objects/ObjectBase.h"
@@ -20,8 +19,7 @@
 
 #include "Utility/SettingsFile.h"
 
-class CanvasViewport : public Component
-    , public NVGComponent {
+class CanvasViewport : public Component {
     class Minimap final : public Component
         , public AsyncUpdater {
     public:
@@ -112,38 +110,37 @@ class CanvasViewport : public Component
             return b;
         }
 
-        void render(NVGcontext* nvg)
+        void render(VZGraphics& g)
         {
             if (approximatelyEqual(minimapAlpha, 0.0f))
                 return;
 
-            nanovg::nvgGlobalAlpha(nvg, minimapAlpha);
+            g.beginTransparencyLayer(minimapAlpha);
 
             auto map = getMapBounds();
 
             auto const componentBounds = getMinimapBounds(cnv->viewport->getWidth(), cnv->viewport->getHeight()).toFloat();
-            float const x = componentBounds.getX() + padding;
-            float const y = componentBounds.getY() + padding;
+            auto const mapPosition = componentBounds.getPosition() + Point<float>(padding, padding);
 
             auto const canvasBackground = getThemeColours(*this).canvasBackgroundColour;
             auto const mapBackground = canvasBackground.contrasting(0.5f);
 
             // draw background
-            nanovg::nvgFillColor(nvg, nvgColour(mapBackground.withAlpha(0.4f)));
-            nanovg::nvgFillRoundedRect(nvg, componentBounds.getX(), componentBounds.getY(), componentBounds.getWidth(), componentBounds.getHeight(), Corners::largeCornerRadius);
+            g.setColour(mapBackground.withAlpha(0.4f));
+            g.fillRoundedRectangle(componentBounds, Corners::largeCornerRadius);
 
-            nanovg::nvgFillColor(nvg, nvgColour(mapBackground.withAlpha(0.8f)));
+            g.setColour(mapBackground.withAlpha(0.8f));
 
             // draw objects
             for (auto const* object : cnv->objects) {
                 auto const b = map.mapRect(object->getBounds().reduced(Object::margin).toFloat(), cnv->canvasOrigin);
-                nanovg::nvgFillRoundedRect(nvg, x + b.getX(), y + b.getY(), b.getWidth(), b.getHeight(), getPlugDataLook(*this).getObjectCornerRadius() * map.scale);
+                g.fillRoundedRectangle(b + mapPosition, getPlugDataLook(*this).getObjectCornerRadius() * map.scale);
             }
 
             // draw visible area
             auto const viewRect = map.mapRect(map.viewBounds, cnv->canvasOrigin);
-            nanovg::nvgDrawRoundedRect(nvg, x + viewRect.getX(), y + viewRect.getY(), viewRect.getWidth(), viewRect.getHeight(), nvgColour(canvasBackground.withAlpha(0.6f)), nvgColour(canvasBackground.contrasting(0.4f)), 0.0f);
-            nanovg::nvgGlobalAlpha(nvg, 1.0f);
+            g.fillRoundedRectangle(viewRect + mapPosition, 0.0f, canvasBackground.withAlpha(0.6f), canvasBackground.contrasting(0.4f));
+            g.endTransparencyLayer();
         }
 
         void mouseEnter(MouseEvent const& e) override
@@ -172,7 +169,7 @@ class CanvasViewport : public Component
             downPosition = viewBounds.getPosition();
             isMouseDown = false;
             updateMinimap(viewBounds);
-            cnv->editor->nvgSurface.invalidateAll();
+            cnv->viewport->repaint();
         }
 
         void mouseDrag(MouseEvent const& e) override
@@ -214,7 +211,7 @@ class CanvasViewport : public Component
                                      .withEasing(Easings::createEaseInOutCubic())
                                      .withValueChangedCallback([this](float v) {
                                          minimapAlpha = makeAnimationLimits(alphaAnimationStart, alphaAnimationTarget).lerp(v);
-                                         cnv->editor->nvgSurface.invalidateAll();
+                                         cnv->viewport->repaint();
                                      })
                                      .build();
     };
@@ -408,9 +405,9 @@ class CanvasViewport : public Component
         {
             auto const& colours = getThemeColours(*this);
 
-            scrollbarCol = nvgColour(colours.scrollbarThumbColour);
-            activeScrollbarCol = nvgColour(colours.scrollbarThumbColour.interpolatedWith(colours.canvasBackgroundColour.contrasting(0.6f), 0.7f));
-            scrollbarBgCol = nvgColour(colours.scrollbarThumbColour.interpolatedWith(colours.canvasBackgroundColour, 0.7f));
+            scrollbarCol = colours.scrollbarThumbColour;
+            activeScrollbarCol = colours.scrollbarThumbColour.interpolatedWith(colours.canvasBackgroundColour.contrasting(0.6f), 0.7f);
+            scrollbarBgCol = colours.scrollbarThumbColour.interpolatedWith(colours.canvasBackgroundColour, 0.7f);
 
             repaint();
         }
@@ -488,7 +485,7 @@ class CanvasViewport : public Component
             repaint();
         }
 
-        void render(NVGcontext* nvg)
+        void render(VZGraphics& g)
         {
             auto const growPosition = scrollBarThickness * 0.5f * growAnimation;
             auto growingBounds = thumbBounds.reduced(1).withTop(thumbBounds.getY() + growPosition);
@@ -501,16 +498,13 @@ class CanvasViewport : public Component
                 fullBounds = growingBounds.withY(2).withHeight(getHeight() - 4);
             }
 
-            scrollbarBgCol.a = (1.0f - growAnimation) * 150;
-            nanovg::nvgDrawRoundedRect(nvg, fullBounds.getX(), fullBounds.getY(), fullBounds.getWidth(), fullBounds.getHeight(), scrollbarBgCol, scrollbarBgCol, thumbCornerRadius);
-
-            auto const scrollBarThumbCol = isMouseDragging ? activeScrollbarCol : scrollbarCol;
-            nanovg::nvgDrawRoundedRect(nvg, growingBounds.getX(), growingBounds.getY(), growingBounds.getWidth(), growingBounds.getHeight(), scrollBarThumbCol, scrollBarThumbCol, thumbCornerRadius);
+            g.setColour(scrollbarBgCol.withAlpha((1.0f - growAnimation) * 0.59f));
+            g.fillRoundedRectangle(fullBounds, thumbCornerRadius);
+            g.setColour(isMouseDragging ? activeScrollbarCol : scrollbarCol);
+            g.fillRoundedRectangle(growingBounds, thumbCornerRadius);
         }
 
-        NVGcolor scrollbarCol;
-        NVGcolor activeScrollbarCol;
-        NVGcolor scrollbarBgCol;
+        Colour scrollbarCol, activeScrollbarCol, scrollbarBgCol;
 
     private:
         void animateGrowTo(float const target)
@@ -549,8 +543,7 @@ class CanvasViewport : public Component
 
 public:
     CanvasViewport(PluginEditor* parent, Canvas* cnv)
-        : NVGComponent(this)
-        , panner(this, cnv)
+        : panner(this, cnv)
         , minimap(cnv)
         , editor(parent)
         , cnv(cnv)
@@ -565,35 +558,22 @@ public:
         updater.addAnimator(moveAnimator);
         updater.addAnimator(bounceAnimator);
 
-        setCachedComponentImage(new NVGSurface::InvalidationListener(editor->nvgSurface, this, true, [this] {
-            return editor->getTabComponent().getVisibleCanvases().contains(this->cnv);
-        }));
+        // The canvas and everything inside it gets rendered instead of painted
+        setCachedComponentImage(new VZComponentPainter(*this, VZComponentPainter::NoCaching, [this](VZGraphics& g) { render(g); }));
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g)
     {
-        auto const renderArea = getLocalArea(editor, editor->nvgSurface.getInvalidArea()).expanded(2).getIntersection(getLocalBounds());
-        if (!renderArea.isEmpty()) {
-            NVGScopedState scopedState(nvg);
-            nanovg::nvgScissor(nvg, 0, 0, getWidth(), getHeight());
-            cnv->performRender(nvg, renderArea);
-        }
-    }
+        g.reduceClipRegion(getLocalBounds());
+        cnv->render(g);
+        minimap.render(g);
 
-    void render(NVGcontext* nvg, Rectangle<int> const area)
-    {
-        minimap.render(nvg);
-
-        if (area.intersects(vbar.getBounds())) {
-            NVGScopedState scopedState(nvg);
-            nanovg::nvgTranslate(nvg, vbar.getX(), vbar.getY());
-            vbar.render(nvg);
-        }
-
-        if (area.intersects(hbar.getBounds())) {
-            NVGScopedState scopedState(nvg);
-            nanovg::nvgTranslate(nvg, hbar.getX(), hbar.getY());
-            hbar.render(nvg);
+        for (auto* bar : { &vbar, &hbar }) {
+            if (g.clipRegionIntersects(bar->getBounds())) {
+                VZGraphics::ScopedSaveState const state(g);
+                g.setOrigin(bar->getPosition());
+                bar->render(g);
+            }
         }
     }
 
@@ -730,7 +710,6 @@ public:
         animationTargetScale = newScaleFactor;
         animationCentre = centre;
 
-        scaleChanged = true;
         zoomAnimator.start();
     }
 
@@ -932,7 +911,6 @@ private:
 
     float logicalScale = 1.0f;
     Rectangle<int> previousBounds;
-    bool scaleChanged = false;
     bool suppressWheelInertia = false;
 
     Point<float> smoothedDelta;

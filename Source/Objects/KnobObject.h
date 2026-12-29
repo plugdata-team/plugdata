@@ -16,8 +16,7 @@ t_float knob_getpos(void* x, t_floatarg fval);
 void knob_mouse_hover(void* x, int h);
 }
 
-class Knob final : public Component
-    , public NVGComponent {
+class Knob final : public Component {
 
     Colour fgColour;
     Colour arcColour;
@@ -42,14 +41,7 @@ public:
     std::function<void()> onDragStart, onDragEnd;
     std::function<void()> onValueChange;
 
-    Knob()
-        : NVGComponent(this)
-    {
-    }
-
-    ~Knob() override = default;
-
-    void drawTicks(NVGcontext* nvg, Rectangle<float> const knobBounds, float const startAngle, float const endAngle, float const tickWidth) const
+    void drawTicks(VZGraphics& g, Rectangle<float> const knobBounds, float const startAngle, float const endAngle, float const tickWidth) const
     {
         auto const centre = knobBounds.getCentre();
         auto const radius = knobBounds.getWidth() * 0.5f * 1.05f;
@@ -62,17 +54,15 @@ public:
         float const angleIncrement = (endAngle - startAngle) / static_cast<float>(jmax(tickCount, 2) - 1);
 
         // Position each tick around the larger circle
-        float const tickRadius = tickWidth * 0.33f;
+        float const tickSize = tickWidth * 0.66f;
+        g.setColour(fgColour);
         for (int i = 0; i < tickCount; ++i) {
             float const angle = startAngle + i * angleIncrement;
             float const x = centre.getX() + radius * std::cos(angle);
             float const y = centre.getY() + radius * std::sin(angle);
 
             // Draw the tick at this position
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgCircle(nvg, x, y, tickRadius);
-            nanovg::nvgFillColor(nvg, nvgColour(fgColour));
-            nanovg::nvgFill(nvg);
+            g.fillEllipse(Rectangle<float>(tickSize, tickSize).withCentre({ x, y }));
         }
     }
 
@@ -178,7 +168,7 @@ public:
         arcStart = newArcStart;
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g)
     {
         auto const bounds = getLocalBounds().toFloat().reduced(getWidth() * 0.14f);
 
@@ -203,36 +193,42 @@ public:
             auto const arcRadius = arcBounds.getWidth() * 0.5;
             auto const arcWidth = (arcRadius - lineThickness) / arcRadius;
 
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgArc(nvg, bounds.getCentreX(), bounds.getCentreY(), arcRadius, startAngle, endAngle, NVG_HOLE);
-            nanovg::nvgStrokeWidth(nvg, arcWidth * lineThickness);
-            nanovg::nvgStrokeColor(nvg, nvgColour(arcColour));
-            nanovg::nvgStroke(nvg);
+            // Uses curves, because Path::addCentredArc() adds a line for every 3 degrees
+            auto const strokeArc = [&](float const from, float const to) {
+                auto const numCurves = static_cast<int>(std::abs(to - from) / MathConstants<float>::halfPi) + 1;
+                auto const step = (to - from) / numCurves;
+                auto const handle = 4.0f / 3.0f * std::tan(step * 0.25f);
+                auto const getPoint = [&](float const pointAngle, float const offset) {
+                    auto const x = std::cos(pointAngle), y = std::sin(pointAngle);
+                    return bounds.getCentre() + Point<float>(x - y * offset, y + x * offset) * arcRadius;
+                };
 
-            nanovg::nvgBeginPath(nvg);
-            if (centre < angle) {
-                nanovg::nvgArc(nvg, bounds.getCentreX(), bounds.getCentreY(), arcRadius, centre, angle, NVG_HOLE);
-            } else {
-                nanovg::nvgArc(nvg, bounds.getCentreX(), bounds.getCentreY(), arcRadius, angle, centre, NVG_HOLE);
-            }
-            nanovg::nvgStrokeColor(nvg, nvgColour(fgColour));
-            nanovg::nvgStrokeWidth(nvg, arcWidth * lineThickness);
-            nanovg::nvgStroke(nvg);
+                Path arc;
+                arc.startNewSubPath(getPoint(from, 0.0f));
+                for (int i = 0; i < numCurves; i++) {
+                    auto const start = from + i * step, end = start + step;
+                    arc.cubicTo(getPoint(start, handle), getPoint(end, -handle), getPoint(end, 0.0f));
+                }
+                g.strokePath(arc, PathStrokeType(arcWidth * lineThickness));
+            };
+
+            g.setColour(arcColour);
+            strokeArc(startAngle, endAngle);
+            g.setColour(fgColour);
+            strokeArc(centre, angle);
         }
 
         float const wiperX = bounds.getCentreX() + bounds.getWidth() * 0.4f * std::cos(angle);
         float const wiperY = bounds.getCentreY() + bounds.getWidth() * 0.4f * std::sin(angle);
 
         // draw wiper
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgMoveTo(nvg, bounds.getCentreX(), bounds.getCentreY()); // Adjust parameters as needed
-        nanovg::nvgLineTo(nvg, wiperX, wiperY);                           // Adjust parameters as needed
-        nanovg::nvgStrokeWidth(nvg, lineThickness);
-        nanovg::nvgStrokeColor(nvg, nvgColour(fgColour));
-        nanovg::nvgLineCap(nvg, NVG_ROUND);
-        nanovg::nvgStroke(nvg);
+        Path wiper;
+        wiper.startNewSubPath(bounds.getCentre());
+        wiper.lineTo(wiperX, wiperY);
+        g.setColour(fgColour);
+        g.strokePath(wiper, PathStrokeType(lineThickness, PathStrokeType::mitered, PathStrokeType::rounded));
 
-        drawTicks(nvg, bounds, startAngle, endAngle, lineThickness);
+        drawTicks(g, bounds, startAngle, endAngle, lineThickness);
     }
 
     void setFgColour(Colour const newFgColour)
@@ -335,7 +331,7 @@ class KnobObject final : public ObjectBase {
     Value transparent = SynchronousValue();
     Value useTheme = SynchronousValue();
 
-    NVGcolor bgCol, arcCol;
+    Colour bgCol, arcCol;
 
     String typeBuffer;
 
@@ -884,54 +880,43 @@ public:
         }
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
         auto const b = getLocalBounds().toFloat();
 
-        auto const background = ::getValue<bool>(transparent) ? nanovg::nvgRGBA(0, 0, 0, 0) : bgCol;
+        auto const background = ::getValue<bool>(transparent) ? Colours::transparentBlack : bgCol;
         bool const active = false; // locked && hasKeyboardFocus(true);
         if (::getValue<bool>(square)) {
             bool const selected = object->isSelected() && !cnv->isGraph;
-            auto const outlineColour = nvgColour(selected || active ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+            auto const outlineColour = selected || active ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
             auto const lineThickness = std::max(b.getWidth() * 0.03f, 1.0f);
 
-            nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), background, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+            g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), background, outlineColour);
 
             if (!::getValue<bool>(showArc)) {
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgStrokeWidth(nvg, lineThickness);
-                nanovg::nvgStrokeColor(nvg, arcCol);
-                nanovg::nvgCircle(nvg, b.getCentreX(), b.getCentreY(), b.getWidth() / 2.7f);
-                nanovg::nvgStroke(nvg);
+                g.setColour(arcCol);
+                g.drawEllipse(Rectangle<float>(b.getWidth() / 1.35f, b.getWidth() / 1.35f).withCentre(b.getCentre()), lineThickness);
             }
 
-            knob.render(nvg);
+            knob.render(g);
         } else {
             auto circleBounds = getLocalBounds().toFloat().reduced(getWidth() * 0.13f);
             auto const lineThickness = std::max(circleBounds.getWidth() * 0.07f, 1.5f);
             circleBounds = circleBounds.reduced(lineThickness - 0.5f);
 
-            NVGScopedState state(nvg);
+            VZGraphics::ScopedSaveState const state(g);
             float constexpr scaleFactor = 1.3f;
-            auto const originalCentre = circleBounds.getCentre();
-            float const scaleOffsetX = originalCentre.x * (1.0f - scaleFactor);
-            float const scaleOffsetY = originalCentre.y * (1.0f - scaleFactor);
+            g.addTransform(AffineTransform::scale(scaleFactor, scaleFactor, circleBounds.getCentreX(), circleBounds.getCentreY()));
 
-            nanovg::nvgTranslate(nvg, scaleOffsetX, scaleOffsetY);
-            nanovg::nvgScale(nvg, scaleFactor, scaleFactor);
+            g.setColour(background);
+            g.fillEllipse(circleBounds);
 
-            nanovg::nvgFillColor(nvg, background);
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgCircle(nvg, circleBounds.getCentreX(), circleBounds.getCentreY(), circleBounds.getWidth() / 2.0f);
-            nanovg::nvgFill(nvg);
+            g.setColour(active ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+            g.drawEllipse(circleBounds, 1.0f);
 
-            nanovg::nvgStrokeColor(nvg, nvgColour(active ? colours.objectSelectedOutlineColour : colours.objectOutlineColour));
-            nanovg::nvgStrokeWidth(nvg, 1.0f);
-            nanovg::nvgStroke(nvg);
-
-            knob.render(nvg);
+            knob.render(g);
         }
     }
 
@@ -1163,8 +1148,8 @@ public:
         auto const arc = theme ? colours.guiObjectInternalOutlineColour : ::getValue<Colour>(arcColour);
         knob.setFgColour(theme ? colours.canvasTextColour : ::getValue<Colour>(primaryColour));
         knob.setArcColour(arc);
-        arcCol = nvgColour(arc);
-        bgCol = nvgColour(theme ? colours.guiObjectBackgroundColour : ::getValue<Colour>(secondaryColour));
+        arcCol = arc;
+        bgCol = theme ? colours.guiObjectBackgroundColour : ::getValue<Colour>(secondaryColour);
         updateLabel();
         repaint();
     }

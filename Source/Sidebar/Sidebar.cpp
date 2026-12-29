@@ -12,7 +12,6 @@
 #include "PluginEditor.h"
 
 #include "Components/WelcomePanel.h"
-#include "Utility/NVGGraphicsContext.h"
 #include "Sidebar.h"
 #include "Console.h"
 #include "Inspector.h"
@@ -383,9 +382,6 @@ void Sidebar::resized()
     auto bounds = getLocalBounds();
     if (bounds.getWidth() == 0)
         return;
-
-    if (sidebarHidden)
-        setCachedComponentImage(nullptr);
 
     auto buttonColumn = (side == Side::Right)
         ? bounds.removeFromRight(34).reduced(2, 0)
@@ -799,9 +795,7 @@ void Sidebar::showSidebar(bool const show)
             inspectorPtr->setVisible(false);
         inspectorManuallyShown = false;
         updateSelectorButtonStates();
-        setCachedComponentImage(nullptr);
     } else {
-        setCachedComponentImage(nullptr);
         int const newWidth = wasHidden ? lastWidth : getWidth();
         if (side == Side::Right)
             setBounds(getParentWidth() - newWidth, getY(), newWidth, getHeight());

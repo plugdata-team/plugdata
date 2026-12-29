@@ -31,8 +31,7 @@
 #include "Sidebar/Sidebar.h"
 #include "Object.h"
 #include "PluginMode.h"
-#include "NVGSurface.h"
-#include "Utility/NVGGraphicsContext.h"
+#include <vezel/vezel.h>
 
 #include "Sidebar/Console.h"
 #include "Sidebar/Inspector.h"
@@ -46,11 +45,6 @@
 #if ENABLE_TESTING
 void runTests(PluginEditor* editor);
 #endif
-
-#include <juce_opengl/juce_opengl.h>
-using namespace juce::gl;
-
-#include <nanovg_async.h>
 
 class CalloutArea final : public Component
     , public Timer {
@@ -102,7 +96,6 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     : AudioProcessorEditor(&p)
     , pd(&p)
     , statusbar(std::make_unique<Statusbar>(this))
-    , nvgSurface(this)
     , openedDialog(nullptr)
     , pluginConstrainer(*getConstrainer())
     , tooltipWindow([this] { return std::sqrt(std::abs(getTransform().getDeterminant())) * SettingsFile::getInstance()->getProperty<float>("global_scale"); }, [](Component const* c) {
@@ -121,8 +114,6 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     auto const& colours = getThemeColours(*this);
 
     keyboardLayout = OSUtils::getKeyboardLayout();
-
-    setCachedComponentImage(new NVGSurface::InvalidationListener(nvgSurface, this));
 
 #if !JUCE_IOS
     // if we are inside a DAW / host set up the border resizer now
@@ -315,8 +306,13 @@ PluginEditor::PluginEditor(PluginProcessor& p)
 
     ObjectThemeManager::get()->updateTheme(pd, colours);
 
-    addChildComponent(nvgSurface);
-    nvgSurface.toBehind(&tabComponent);
+    vzSurface.setPreferredRenderer(static_cast<VZSurface::RendererType>(settings->getProperty<int>("render_backend") - 1));
+    vzSurface.setFrameTimeOverlayVisible(settings->getProperty<bool>("show_performance_overlay"));
+#if JUCE_LINUX || JUCE_BSD
+    // A host can hide its plugin window by unmapping it, and X doesn't tell the windows inside it
+    vzSurface.isWindowVisible = [this] { return ProjectInfo::isStandalone || OSUtils::isLinuxWindowViewable(getPeer()); };
+#endif
+    vzSurface.attachTo(*this);
 
     editorIndex = ProjectInfo::isStandalone ? numEditors++ : 0;
 
@@ -435,13 +431,12 @@ PluginEditor::PluginEditor(PluginProcessor& p)
 
 PluginEditor::~PluginEditor()
 {
-    setCachedComponentImage(nullptr);
+    vzSurface.detach();
 
     ObjectDragAndDrop::dismiss(this);
 
     removeModifierKeyListener(&pd->keyHandler);
 
-    nvgSurface.detachContext();
     if (auto* window = dynamic_cast<PlugDataWindow*>(getTopLevelComponent())) {
         SettingsFile::getInstance()->setProperty("window_size", Array<var> { window->normalSize.x, window->normalSize.y });
         SettingsFile::getInstance()->setProperty("window_maximised", window->maximised);
@@ -571,17 +566,6 @@ void PluginEditor::paintOverChildren(Graphics& g)
     }
 }
 
-
-NVGGraphicsContext& PluginEditor::getOrCreateNanoLLGC(NVGcontext* nvg, float const renderScale)
-{
-    if (!nvgCtx || nvgCtx->getContext() != nvg || !approximatelyEqual(nvgCtx->getPhysicalPixelScaleFactor(), renderScale)) {
-        nvgCtx = std::make_unique<NVGGraphicsContext>(nvg);
-        nvgCtx->setPhysicalPixelScaleFactor(renderScale);
-    }
-
-    return *nvgCtx;
-}
-
 CallOutBox& PluginEditor::showCalloutBox(std::unique_ptr<Component> content, Rectangle<int> const screenBounds)
 {
     class CalloutDeletionListener : public ComponentListener {
@@ -671,8 +655,12 @@ void PluginEditor::resized()
     pd->lastUIWidth = getWidth();
     pd->lastUIHeight = getHeight();
 
+#if JUCE_LINUX || JUCE_BSD
+    // Maximising, plugin mode and the native titlebar setting all resize the editor
+    vzSurface.setBottomCornerRadius(wantsRoundedCorners() ? Corners::windowCornerRadius : 0.0f);
+#endif
+
     if (isInPluginMode()) {
-        nvgSurface.updateBounds(getLocalBounds());
         updateStandaloneWindowControls();
         return;
     }
@@ -708,7 +696,6 @@ void PluginEditor::resized()
         }
     }
 
-    nvgSurface.updateBounds(getLocalBounds());
     welcomePanel->setBounds(bounds.withTrimmedTop(6));
     tabComponent.setBounds(bounds);
 
@@ -944,7 +931,6 @@ void PluginEditor::fileDragMove(StringArray const& files, int const x, int const
         if (file.exists() && file.hasFileExtension("pd") && !isDraggingFile) {
             isDraggingFile = true;
             repaint();
-            nvgSurface.invalidateAll();
             return;
         }
     }
@@ -954,7 +940,6 @@ void PluginEditor::fileDragMove(StringArray const& files, int const x, int const
         if (wasDraggingFile) {
             isDraggingFile = false;
             repaint();
-            nvgSurface.invalidateAll();
         }
 
         tabComponent.setActiveSplit(cnv);
@@ -964,7 +949,6 @@ void PluginEditor::fileDragMove(StringArray const& files, int const x, int const
         isDraggingFile = true;
     }
     repaint();
-    nvgSurface.invalidateAll();
 }
 
 void PluginEditor::filesDropped(StringArray const& files, int const x, int const y)
@@ -996,20 +980,17 @@ void PluginEditor::filesDropped(StringArray const& files, int const x, int const
 
     isDraggingFile = false;
     repaint();
-    nvgSurface.invalidateAll();
 }
 void PluginEditor::fileDragEnter(StringArray const&, int, int)
 {
     isDraggingFile = true;
     repaint();
-    nvgSurface.invalidateAll();
 }
 
 void PluginEditor::fileDragExit(StringArray const&)
 {
     isDraggingFile = false;
     repaint();
-    nvgSurface.invalidateAll();
 }
 
 void PluginEditor::installPackage(File const& file)
@@ -1080,11 +1061,6 @@ Canvas* PluginEditor::getCurrentCanvas()
     return tabComponent.getCurrentCanvas();
 }
 
-float PluginEditor::getRenderScale() const
-{
-    return nvgSurface.getRenderScale();
-}
-
 void PluginEditor::settingsChanged(String const& name, var const& value)
 {
     if (name == "touch_mode") {
@@ -1100,6 +1076,18 @@ void PluginEditor::settingsChanged(String const& name, var const& value)
         else {
             libraryPanelSelector.setToggleState(true, sendNotification);
         }
+    }
+    else if (name == "render_backend") {
+        [[maybe_unused]] auto const usedJUCE = vzSurface.usesJUCE();
+        vzSurface.setPreferredRenderer(static_cast<VZSurface::RendererType>(static_cast<int>(value) - 1));
+#if JUCE_MAC
+        // The window has a style flag for this
+        if (auto* window = findParentComponentOfClass<PlugDataWindow>(); window && usedJUCE != vzSurface.usesJUCE())
+            window->updateWindowStyle();
+#endif
+    }
+    else if (name == "show_performance_overlay") {
+        vzSurface.setFrameTimeOverlayVisible(static_cast<bool>(value));
     }
 }
 
@@ -2060,7 +2048,7 @@ void PluginEditor::quit(bool const askToSave)
                 window->closeButtonPressed();
         });
     } else {
-        nvgSurface.detachContext();
+        vzSurface.releaseContext();
         JUCEApplication::quit();
     }
 }

@@ -5,8 +5,7 @@
  */
 #pragma once
 
-class BicoeffGraph final : public Component
-    , public NVGComponent {
+class BicoeffGraph final : public Component {
 
     float a0 = 1, a1 = 0, a2 = 0, b1 = 0, b2 = 0, sampleRate = 44100;
 
@@ -45,8 +44,7 @@ public:
     Colour backgroundColour, gridColour, fillColour;
 
     explicit BicoeffGraph(Object* parent)
-        : NVGComponent(this)
-        , object(parent)
+        : object(parent)
     {
         filterWidth = 0.2f;
         filterCentre = 0.5f;
@@ -220,44 +218,27 @@ public:
         update(false);
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g)
     {
         auto const& colours = getThemeColours(*this);
 
-        auto const b = getLocalBounds();
-        auto const background = transparent ? nanovg::nvgRGBA(0, 0, 0, 0) : nvgColour(useTheme ? colours.guiObjectBackgroundColour : backgroundColour);
-        auto const selectedOutlineColour = nvgColour(colours.objectSelectedOutlineColour);
-        auto const outlineColour = nvgColour(colours.objectOutlineColour);
+        auto const b = getLocalBounds().toFloat();
+        auto const background = transparent ? Colours::transparentBlack : useTheme ? colours.guiObjectBackgroundColour : backgroundColour;
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), background, object->isSelected() ? selectedOutlineColour : outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), background, object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
 
         if (!useTheme) {
-            setJUCEPath(nvg, fillPath);
-            nanovg::nvgFillColor(nvg, nvgColour(fillColour));
-            nanovg::nvgFill(nvg);
+            g.setColour(fillColour);
+            g.fillPath(fillPath);
         }
 
-        nanovg::nvgStrokeColor(nvg, nvgColour(useTheme ? colours.guiObjectInternalOutlineColour : gridColour));
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgMoveTo(nvg, filterX1 * getWidth(), 0.0f);
-        nanovg::nvgLineTo(nvg, filterX1 * getWidth(), getHeight());
-        nanovg::nvgStroke(nvg);
+        g.setColour(useTheme ? colours.guiObjectInternalOutlineColour : gridColour);
+        g.drawLine(filterX1 * getWidth(), 0.0f, filterX1 * getWidth(), getHeight());
+        g.drawLine(filterX2 * getWidth(), 0.0f, filterX2 * getWidth(), getHeight());
+        g.drawLine(0.0f, getHeight() / 2.0f, getWidth(), getHeight() / 2.0f);
 
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgMoveTo(nvg, filterX2 * getWidth(), 0.0f);
-        nanovg::nvgLineTo(nvg, filterX2 * getWidth(), getHeight());
-        nanovg::nvgStroke(nvg);
-
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgMoveTo(nvg, 0.0f, getHeight() / 2.0f);
-        nanovg::nvgLineTo(nvg, getWidth(), getHeight() / 2.0f);
-        nanovg::nvgStroke(nvg);
-
-        nanovg::nvgStrokeWidth(nvg, 1.0f);
-        nanovg::nvgLineStyle(nvg, NVG_BUTT);
-        setJUCEPath(nvg, magnitudePath);
-        nanovg::nvgStrokeColor(nvg, nvgColour(colours.canvasTextColour));
-        nanovg::nvgStroke(nvg);
+        g.setColour(colours.canvasTextColour);
+        g.strokePath(magnitudePath, PathStrokeType(1.0f));
     }
 
     void changeBandWidth(float const x, float const y, float const previousX, float const previousY)
@@ -378,9 +359,9 @@ public:
         graph.setBounds(getLocalBounds());
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
-        graph.render(nvg);
+        graph.render(g);
     }
 
     void update() override

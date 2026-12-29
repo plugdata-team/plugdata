@@ -14,8 +14,7 @@ class CanvasObject final : public ObjectBase {
     IEMHelper iemHelper;
 
     Colour bgColour;
-    NVGcolor bgCol;
-    NVGcolor selectionAreaCol;
+    Colour selectionAreaCol;
 
 public:
     CanvasObject(pd::WeakReference const& ptr, Object* object)
@@ -26,8 +25,7 @@ public:
 
         iemHelper.iemColourChangedCallback = [this] {
             bgColour = getValue<Colour>(iemHelper.secondaryColour);
-            bgCol = nvgColour(bgColour);
-            selectionAreaCol = nvgColour(bgColour.contrasting(0.75f));
+            selectionAreaCol = bgColour.contrasting(0.75f);
         };
 
         objectParameters.addParamSize(&sizeProperty);
@@ -178,14 +176,15 @@ public:
         return { };
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const b = getLocalBounds().toFloat();
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), bgCol, bgCol, getPlugDataLook(*this).getObjectCornerRadius());
+        g.setColour(bgColour);
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius());
 
         if (!cnv->isGraph && !getValue<bool>(object->locked) && !getValue<bool>(object->commandLocked) && !hideHitArea) {
-            auto const selectionRectColour = object->isSelected() || isMouseOver() ? nvgColour(getThemeColours().objectSelectedOutlineColour) : selectionAreaCol;
-            nanovg::nvgDrawRoundedRect(nvg, hitArea.getX(), hitArea.getY(), hitArea.getWidth(), hitArea.getHeight(), nanovg::nvgRGBA(0, 0, 0, 0), selectionRectColour, getPlugDataLook(*this).getObjectCornerRadius());
+            auto const selectionRectColour = object->isSelected() || isMouseOver() ? getThemeColours().objectSelectedOutlineColour : selectionAreaCol;
+            g.fillRoundedRectangle(hitArea, getPlugDataLook(*this).getObjectCornerRadius(), Colours::transparentBlack, selectionRectColour);
         }
     }
 

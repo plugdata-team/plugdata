@@ -59,7 +59,7 @@ if(BSD)
 endif()
 
 add_subdirectory(JUCE)
-add_subdirectory(nanovg)
+add_subdirectory(Vezel)
 
 if(${CMAKE_VERSION} VERSION_GREATER_EQUAL "3.21")
   set(MESSAGE_QUIET ON)

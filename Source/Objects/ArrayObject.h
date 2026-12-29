@@ -14,7 +14,6 @@ void garray_arraydialog(t_fake_garray* x, t_symbol* name, t_floatarg fsize, t_fl
 class GraphicalArray final : public Component
     , public Value::Listener
     , public pd::MessageListener
-    , public NVGComponent
     , public FileDragAndDropTarget {
 public:
     Object* object;
@@ -38,13 +37,11 @@ public:
     bool visible = true;
     bool arrayNeedsUpdate = true;
     Path arrayPath;
-    NVGCachedPath cachedPath;
 
     std::function<void()> reloadGraphs = [] { };
 
     GraphicalArray(PluginProcessor* instance, pd::WeakReference const& ptr, Object* parent)
-        : NVGComponent(this)
-        , object(parent)
+        : object(parent)
         , arr(ptr)
         , edited(false)
         , pd(instance)
@@ -212,14 +209,16 @@ public:
         repaint();
     }
 
+    void updatePathIfNeeded()
+    {
+        if (arrayNeedsUpdate && vec.not_empty())
+            arrayPath = createArrayPath(vec, static_cast<DrawType>(getValue<int>(drawMode) - 1), getScale(), getWidth(), getHeight(), getLineWidth());
+        arrayNeedsUpdate = false;
+    }
+
     void paintGraph(Graphics& g)
     {
-        if (arrayNeedsUpdate) {
-            if (vec.not_empty()) {
-                arrayPath = createArrayPath(vec, static_cast<DrawType>(getValue<int>(drawMode) - 1), getScale(), getWidth(), getHeight(), getLineWidth());
-            }
-            arrayNeedsUpdate = false;
-        }
+        updatePathIfNeeded();
 
         if (vec.not_empty()) {
             g.setColour(getContentColour());
@@ -227,52 +226,19 @@ public:
         }
     }
 
-    void paintGraph(NVGcontext* nvg)
+    void paintGraph(VZGraphics& g)
     {
-        auto const arrDrawMode = static_cast<DrawType>(getValue<int>(drawMode) - 1);
-        if (arrayNeedsUpdate) {
-            if (vec.not_empty()) {
-                arrayPath = createArrayPath(vec, arrDrawMode, getScale(), getWidth(), getHeight(), getLineWidth());
-            }
-            cachedPath.clear();
-            arrayNeedsUpdate = false;
-        }
-        NVGScopedState scopedState(nvg);
-        auto const arrB = getLocalBounds().reduced(1);
-        nanovg::nvgIntersectRoundedScissor(nvg, arrB.getX(), arrB.getY(), arrB.getWidth(), arrB.getHeight(), getPlugDataLook(*this).getObjectCornerRadius());
+        updatePathIfNeeded();
+        if (vec.empty())
+            return;
 
-        if (cachedPath.isValid()) {
-            auto const contentColour = getContentColour();
-            bool cacheHit;
-            if (arrDrawMode == Points) {
-                nanovg::nvgFillColor(nvg, nanovg::nvgRGBA(contentColour.getRed(), contentColour.getGreen(), contentColour.getBlue(), contentColour.getAlpha()));
-                cacheHit = cachedPath.fill();
-            } else {
-                nanovg::nvgStrokeColor(nvg, nanovg::nvgRGBA(contentColour.getRed(), contentColour.getGreen(), contentColour.getBlue(), contentColour.getAlpha()));
-                nanovg::nvgStrokeWidth(nvg, getLineWidth());
-                cacheHit = cachedPath.stroke();
-            }
-            if (cacheHit)
-                return;
-
-            cachedPath.clear();
-        }
-
-        if (vec.not_empty()) {
-            setJUCEPath(nvg, arrayPath);
-
-            auto const contentColour = getContentColour();
-            if (arrDrawMode == Points) {
-                nanovg::nvgFillColor(nvg, nanovg::nvgRGBA(contentColour.getRed(), contentColour.getGreen(), contentColour.getBlue(), contentColour.getAlpha()));
-                nanovg::nvgFill(nvg);
-                cachedPath.save(nvg);
-            } else {
-                nanovg::nvgStrokeColor(nvg, nanovg::nvgRGBA(contentColour.getRed(), contentColour.getGreen(), contentColour.getBlue(), contentColour.getAlpha()));
-                nanovg::nvgStrokeWidth(nvg, getLineWidth());
-                nanovg::nvgStroke(nvg);
-                cachedPath.save(nvg);
-            }
-        }
+        VZGraphics::ScopedSaveState const state(g);
+        g.reduceClipRegion(getLocalBounds().toFloat().reduced(1.0f), getPlugDataLook(*this).getObjectCornerRadius());
+        g.setColour(getContentColour());
+        if (getValue<int>(drawMode) - 1 == Points)
+            g.fillPath(arrayPath);
+        else
+            g.strokePath(arrayPath, PathStrokeType(getLineWidth()));
     }
 
     void receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& atoms) override
@@ -352,22 +318,21 @@ public:
         }
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g)
     {
         auto const& colours = getThemeColours(*this);
 
         if (error) {
-            auto const position = getLocalBounds().getCentre();
             auto const errorText = "array " + getUnexpandedName() + " is invalid";
 
-            Fonts::drawText(object->cnv->editor->getNanoLLGC(), errorText, position.toFloat(), Fonts::getDefaultFont(11), colours.canvasTextColour, Justification::centred);
+            Fonts::drawText(g, errorText, getLocalBounds().toFloat(), Fonts::getDefaultFont(11), colours.canvasTextColour, Justification::centred);
             error = false;
         } else if (visible) {
-            paintGraph(nvg);
+            paintGraph(g);
         }
 
         if (isDraggingFile) {
-            nanovg::nvgDrawRoundedRect(nvg, 0, 0, getWidth(), getHeight(), nanovg::nvgRGBA(0, 0, 0, 0), nvgColour(colours.dataColour), getPlugDataLook(*this).getObjectCornerRadius());
+            g.fillRoundedRectangle(getLocalBounds().toFloat(), getPlugDataLook(*this).getObjectCornerRadius(), Colours::transparentBlack, colours.dataColour);
         }
     }
 
@@ -1334,23 +1299,20 @@ public:
         reinitialiseGraphs();
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
         auto const b = getLocalBounds().toFloat();
-        auto const backgroundColour = nanovg::nvgRGBA(0, 0, 0, 0);
-        auto const selectedOutlineColour = nvgColour(colours.objectSelectedOutlineColour);
-        auto const outlineColour = nvgColour(colours.objectOutlineColour);
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), backgroundColour, object->isSelected() ? selectedOutlineColour : outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), Colours::transparentBlack, object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
 
         for (auto* graph : graphs) {
-            graph->render(nvg);
+            graph->render(g);
         }
 
-        nanovg::nvgStrokeColor(nvg, nvgColour(colours.guiObjectInternalOutlineColour));
-        getTicks()->render(nvg, b);
+        g.setColour(colours.guiObjectInternalOutlineColour);
+        getTicks()->render(g, b);
     }
 
     bool isTransparent() override { return true; }

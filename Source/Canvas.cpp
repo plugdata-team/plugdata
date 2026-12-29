@@ -6,6 +6,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "Utility/Config.h"
 #include "Utility/Fonts.h"
+#include "Utility/PlugDataShaders.h"
 
 #include "Sidebar/Sidebar.h"
 #include "Statusbar.h"
@@ -33,15 +34,13 @@ void canvas_setgraph(t_glist* x, int flag, int nogoprect);
 }
 
 class ObjectsResizer final : public Component
-    , NVGComponent
     , Value::Listener {
 public:
     enum class ResizerMode { Horizontal,
         Vertical };
 
     ObjectsResizer(Canvas* parentCanvas, std::function<float(Rectangle<int> bounds)> onResize, std::function<void(Point<int> pos)> onMove, ResizerMode const mode = ResizerMode::Horizontal)
-        : NVGComponent(this)
-        , border(this, &constrainer)
+        : border(this, &constrainer)
         , cnv(parentCanvas)
         , mode(mode)
         , onResize(std::move(onResize))
@@ -166,19 +165,14 @@ public:
         spacer = onResize(getBounds().reduced(tabMargin));
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g)
     {
-        auto const& colours = getThemeColours(*this);
-
-        // draw background and outline
-        auto const b = getBounds().reduced(tabMargin);
-        auto iCol = nvgColour(colours.objectSelectedOutlineColour);
-
-        iCol.a = 5; // Make the inner colour semi-transparent
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), iCol, nvgColour(colours.objectSelectedOutlineColour), getPlugDataLook(*this).getObjectCornerRadius());
+        auto const colour = getThemeColours(*this).objectSelectedOutlineColour;
+        auto const b = getBounds().reduced(tabMargin).toFloat();
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), colour.withAlpha(static_cast<uint8>(5)), colour);
 
         // Draw handles at edge
-        cnv->renderResizeHandles(nvg, nvgColour(colours.objectSelectedOutlineColour), b.toFloat().expanded(2.5f));
+        PlugDataShaders::drawCornerHandles(g, b.expanded(2.5f), getPlugDataLook(*this).getObjectCornerRadius(), colour);
     }
 
 private:
@@ -199,8 +193,7 @@ private:
 static StackArray<int, 6> const pdFontSizes = { 8, 10, 12, 16, 24, 36 };
 
 Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
-    : NVGComponent(this)
-    , editor(parent)
+    : editor(parent)
     , pd(parent->pd)
     , refCountedPatch(p)
     , patch(*p)
@@ -335,8 +328,6 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
 
     parameters.addParamRangeInt("Graph position", cGeneral, &graphPosition, { 0, 0 });
     parameters.addParamRangeInt("Graph size", cGeneral, &graphSize, { 200, 140 });
-
-    lookAndFeelChanged();
 }
 
 Canvas::~Canvas()
@@ -364,12 +355,6 @@ void Canvas::changeListenerCallback(ChangeBroadcaster*)
     editor->updateSelection(this);
 }
 
-void Canvas::lookAndFeelChanged()
-{
-    dotsLargeImage.setDirty();
-    resizeHandleImage.setDirty();
-}
-
 void Canvas::parentHierarchyChanged()
 {
     // If the canvas has been added back into the editor, update the look and feel
@@ -380,328 +365,174 @@ void Canvas::parentHierarchyChanged()
     }
 }
 
-void Canvas::updateCanvasDots(NVGcontext* nvg)
+void Canvas::renderDots(VZGraphics& g) const
 {
-    auto const pixelScale = editor->getRenderScale();
-    auto zoom = getValue<float>(zoomScale);
+    auto const& colours = getThemeColours(*this);
+    auto const zoom = getValue<float>(zoomScale);
+    auto const spacing = objectGrid.gridSize ? objectGrid.gridSize : 25;
 
-    auto gridLogicalSize = objectGrid.gridSize ? objectGrid.gridSize : 25;
-    auto constexpr gridSizeCommon = 300;
-    auto const gridBufferSize = gridSizeCommon * pixelScale * zoom;
-
-    if (dotsLargeImage.needsUpdate(gridBufferSize, gridBufferSize) || lastObjectGridSize != gridLogicalSize) {
-        lastObjectGridSize = gridLogicalSize;
-
-        dotsLargeImage.renderToFramebuffer(nvg, gridBufferSize, gridBufferSize, [this, gridBufferSize, gridLogicalSize, zoom, pixelScale](NVGcontext* nvg){
-            auto const& colours = getThemeColours(*this);
-
-
-            nanovg::viewport(nvg, 0, 0, gridBufferSize, gridBufferSize);
-            nanovg::clear(nvg);
-            nanovg::nvgBeginFrame(nvg, gridSizeCommon * zoom, gridSizeCommon * zoom, pixelScale);
-            nanovg::nvgScale(nvg, zoom, zoom);
-
-            nanovg::nvgFillColor(nvg, nvgColour(colours.canvasBackgroundColour));
-            nanovg::nvgFillRect(nvg, 0, 0, gridSizeCommon, gridSizeCommon);
-
-            float const ellipseRadius = zoom < 1.0f ? jmap(zoom, 0.25f, 1.0f, 3.0f, 1.0f) : 1.0f;
-
-            int decim = 0;
-            switch (gridLogicalSize) {
-            case 5:
-            case 10:
-                if (zoom < 1.0f)
-                    decim = 4;
-                if (zoom < 0.5f)
-                    decim = 6;
-                break;
-            case 15:
-                if (zoom < 1.0f)
-                    decim = 4;
-                if (zoom < 0.5f)
-                    decim = 8;
-                break;
-            case 20:
-            case 25:
-                if (zoom < 1.0f)
-                    decim = 3;
-                if (zoom < 0.5f)
-                    decim = 6;
-                break;
-            case 30:
-                if (zoom < 1.0f)
-                    decim = 12;
-                if (zoom < 0.5f)
-                    decim = 12;
-                break;
-            default: break;
-            }
-
-            auto markingColour = colours.canvasDotsColour.interpolatedWith(colours.canvasBackgroundColour, 0.2f);
-            auto const majorDotColour = markingColour.withAlpha(std::min(zoom * 0.8f, 1.0f));
-
-            nanovg::nvgFillColor(nvg, nvgColour(majorDotColour));
-
-            // Draw ellipses on the grid
-            for (int x = 0; x <= gridSizeCommon; x += gridLogicalSize)
-            {
-                for (int y = 0; y <= gridSizeCommon; y += gridLogicalSize)
-                {
-                    NVGcolor c = nvgColour(majorDotColour);
-                    if (decim != 0) {
-                        if (x % decim && y % decim)
-                            continue;
-                        if (x % decim == 0 && y % decim == 0)
-                            c = nvgColour(markingColour);
-                    }
-                    // Add half smallest dot offset so the dot isn't at the edge of the texture
-                    // We remove this when we position the texture on the canvas
-                    float const centerX = static_cast<float>(x) + 2.5f;
-                    float const centerY = static_cast<float>(y) + 2.5f;
-                    float const ellipseSize = ellipseRadius * 2.0f;
-                    nanovg::nvgDrawRoundedRect(nvg, centerX - ellipseRadius, centerY - ellipseRadius, ellipseSize, ellipseSize, c, c, ellipseRadius);
-                }
-            }
-
-            nanovg::nvgGlobalScissor(nvg, 0, 0, gridBufferSize, gridBufferSize);
-            nanovg::nvgEndFrameWithoutPublishing(nvg);
-        }, NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY);
-    }
-}
-
-void Canvas::renderResizeHandles(NVGcontext* nvg, NVGcolor const colour, Rectangle<float> const bounds)
-{
-    auto constexpr resizeHandleSize = 9.0f;
-    auto constexpr resizeHandleMargin = 1.0f;
-    auto constexpr resizeHandleImageSize = resizeHandleSize + resizeHandleMargin * 2.0f;
-
-    auto const scale = getValue<float>(zoomScale) * editor->getRenderScale();
-    auto const pixelSize = jlimit(8, 256, nextPowerOfTwo(static_cast<int>(std::ceil(resizeHandleImageSize * scale))));
-
-    if (resizeHandleImage.needsUpdate(pixelSize, pixelSize)) {
-        constexpr float kappa = 0.5522847498307936f;
-        auto const innerOffset = static_cast<float>(Object::margin) / 2.0f;
-        auto const outerRadius = jlimit(0.0f, resizeHandleSize * 0.5f, Corners::resizeHanleCornerRadius);
-        auto const innerRadius = jlimit(0.0f, resizeHandleSize - innerOffset, getPlugDataLook(*this).getObjectCornerRadius());
-        auto const outerControl = outerRadius * (1.0f - kappa);
-        auto const innerControl = innerRadius * (1.0f - kappa);
-
-        Path handleShape;
-        handleShape.startNewSubPath(outerRadius, 0.0f);
-        handleShape.lineTo(resizeHandleSize - outerRadius, 0.0f);
-        handleShape.cubicTo(resizeHandleSize - outerControl, 0.0f, resizeHandleSize, outerControl, resizeHandleSize, outerRadius);
-        handleShape.lineTo(resizeHandleSize, innerOffset);
-        handleShape.lineTo(innerOffset + innerRadius, innerOffset);
-        if (innerRadius > 0.0f) {
-            handleShape.cubicTo(innerOffset + innerControl, innerOffset, innerOffset, innerOffset + innerControl, innerOffset, innerOffset + innerRadius);
-        } else {
-            handleShape.lineTo(innerOffset, innerOffset);
+    // Leave out dots when zooming out, except for the ones on major rows and columns
+    int majorInterval = 1;
+    if (zoom < 1.0f) {
+        auto const isFar = zoom < 0.5f;
+        switch (spacing) {
+        case 5: majorInterval = isFar ? 6 : 4; break;
+        case 10: majorInterval = isFar ? 3 : 2; break;
+        case 15: majorInterval = isFar ? 8 : 4; break;
+        case 20: majorInterval = 3; break;
+        case 25: majorInterval = isFar ? 6 : 3; break;
+        case 30: majorInterval = 2; break;
+        default: break;
         }
-        handleShape.lineTo(innerOffset, resizeHandleSize);
-        handleShape.lineTo(outerRadius, resizeHandleSize);
-        handleShape.cubicTo(outerControl, resizeHandleSize, 0.0f, resizeHandleSize - outerControl, 0.0f, resizeHandleSize - outerRadius);
-        handleShape.lineTo(0.0f, outerRadius);
-        handleShape.cubicTo(0.0f, outerControl, outerControl, 0.0f, outerRadius, 0.0f);
-        handleShape.closeSubPath();
-
-        resizeHandleImage = NVGImage(nvg, pixelSize, pixelSize, [handleShape, pixelSize](Graphics& g) {
-            g.setColour(Colours::white);
-            g.fillPath(handleShape, AffineTransform::translation(resizeHandleMargin, resizeHandleMargin).scaled(pixelSize / resizeHandleImageSize));
-        }, NVGImage::AlphaImage);
     }
 
-    if (!resizeHandleImage.isValid())
-        return;
-    
-    auto const imageId = resizeHandleImage.getImageId();
-    NVGScopedState scopedState(nvg);
-    for (int i = 0; i < 4; i++) {
-        bool const isRight = i == 1 || i == 2;
-        bool const isBottom = i >= 2;
-        auto const x = isRight ? bounds.getRight() + resizeHandleMargin : bounds.getX() - resizeHandleMargin;
-        auto const y = isBottom ? bounds.getBottom() + resizeHandleMargin : bounds.getY() - resizeHandleMargin;
+    auto const radius = zoom < 1.0f ? jmap(zoom, 0.25f, 1.0f, 3.0f, 1.0f) : 1.0f;
+    auto const majorDotColour = colours.canvasDotsColour.interpolatedWith(colours.canvasBackgroundColour, 0.2f);
+    auto const dotColour = majorDotColour.withAlpha(std::min(zoom * 0.8f, 1.0f));
 
-        nanovg::nvgFillPaint(nvg, nanovg::nvgImageAlphaPattern(nvg, x, y, resizeHandleImageSize, resizeHandleImageSize, i * MathConstants<float>::halfPi, imageId, colour));
-        nanovg::nvgFillRect(nvg, isRight ? x - resizeHandleImageSize : x, isBottom ? y - resizeHandleImageSize : y, resizeHandleImageSize, resizeHandleImageSize);
-    }
+    VZGraphics::ScopedSaveState const state(g);
+    g.setOrigin(canvasOrigin);
+    g.drawDotGrid(g.getClipBounds().toFloat(), spacing, majorInterval, radius, colours.canvasBackgroundColour, dotColour, majorInterval > 1 ? majorDotColour : dotColour);
 }
 
-// Callback from canvasViewport to perform actual rendering
-void Canvas::performRender(NVGcontext* nvg, Rectangle<int> invalidRegion)
+void Canvas::render(VZGraphics& g)
 {
     auto const& colours = getThemeColours(*this);
 
     constexpr auto halfSize = infiniteCanvasSize / 2;
     auto const zoom = getValue<float>(zoomScale);
     bool const isLocked = getValue<bool>(locked);
-    nanovg::nvgSave(nvg);
+    g.saveState();
 
     if (viewport) {
-        nanovg::nvgTranslate(nvg, -viewport->getViewPositionX(), -viewport->getViewPositionY());
-        nanovg::nvgScale(nvg, zoom, zoom);
-        invalidRegion = invalidRegion.translated(viewport->getViewPositionX(), viewport->getViewPositionY());
-        invalidRegion /= zoom;
+        g.addTransform(AffineTransform::scale(zoom).translated(-viewport->getViewPosition()));
 
         if (isLocked) {
-            nanovg::nvgFillColor(nvg, nvgColour(colours.canvasBackgroundColour));
-            nanovg::nvgFillRect(nvg, invalidRegion.getX(), invalidRegion.getY(), invalidRegion.getWidth(), invalidRegion.getHeight());
+            g.setColour(colours.canvasBackgroundColour);
+            g.fillAll();
         } else {
-            // Use least common multiple of grid sizes: 5,10,15,20,25,30 for texture size for now
-            // We repeat the texture on GPU, this is so the texture does not become too small for GPU processing
-            // There will be a best fit depending on CPU/GPU calcuations.
-            // But currently 300 works well on GPU.
-            {
-                constexpr auto gridSizeCommon = 300;
-                updateCanvasDots(nvg);
-
-                NVGScopedState scopedState(nvg);
-                // offset image texture by 2.5f so no dots are on the edge of the texture
-                nanovg::nvgTranslate(nvg, canvasOrigin.x - 2.5f, canvasOrigin.x - 2.5f);
-
-                nanovg::nvgFillPaint(nvg, nanovg::nvgImagePattern(nvg, 0, 0, gridSizeCommon, gridSizeCommon, 0, dotsLargeImage.getImage(), 1));
-                auto startPos = infiniteCanvasSize / 2;
-                nanovg::nvgFillRect(nvg, -startPos, -startPos, infiniteCanvasSize, infiniteCanvasSize);
-            }
+            renderDots(g);
         }
     }
 
     if (canvasBorderResizer && canvasBorderResizer->isVisible())
-        canvasBorderResizer->renderBackground(nvg);
+        canvasBorderResizer->renderBackground(g);
 
     // Render objects like [drawcurve], [fillcurve] etc. at the back
-    for (auto drawable : drawables) {
-        if (drawable) {
-            auto const* component = dynamic_cast<Component*>(drawable.get());
-            if (invalidRegion.intersects(component->getBounds())) {
-                drawable->render(nvg);
-            }
+    if (numScalars) {
+        for (auto const* obj : objects) {
+            if (obj->gui)
+                obj->gui->renderDrawables(g);
         }
     }
 
     if (::getValue<bool>(presentationMode) || isGraph) {
-        renderAllObjects(nvg, invalidRegion);
+        renderAllObjects(g);
         // render presentation mode as clipped 'virtual' plugin view
         if (::getValue<bool>(presentationMode)) {
-            auto const borderWidth = getValue<float>(patchWidth);
-            auto const borderHeight = getValue<float>(patchHeight);
-            constexpr auto pos = Point<int>(halfSize, halfSize);
-            auto const scale = getValue<float>(zoomScale);
-            auto const windowCorner = Corners::windowCornerRadius / scale;
+            auto const window = Rectangle<float>(halfSize, halfSize, getValue<float>(patchWidth), getValue<float>(patchHeight));
+            auto const windowCorner = Corners::windowCornerRadius / zoom;
+            auto const shadowSize = static_cast<int>(24 / zoom);
 
-            NVGScopedState scopedState(nvg);
+            auto const getAreaAround = [&](Rectangle<float> const outer) {
+                Path area;
+                area.addRectangle(outer);
+                area.addRoundedRectangle(window, windowCorner);
+                area.setUsingNonZeroWinding(false);
+                return area;
+            };
 
             // background colour to crop outside of border area
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgRect(nvg, 0, 0, infiniteCanvasSize, infiniteCanvasSize);
-            nanovg::nvgPathWinding(nvg, NVG_HOLE);
-            nanovg::nvgRoundedRect(nvg, pos.getX(), pos.getY(), borderWidth, borderHeight, windowCorner);
-            nanovg::nvgFillColor(nvg, nvgColour(colours.presentationBackgroundColour));
-            nanovg::nvgFill(nvg);
+            g.setColour(colours.presentationBackgroundColour);
+            g.fillPath(getAreaAround({ 0, 0, infiniteCanvasSize, infiniteCanvasSize }));
 
             // background drop shadow to simulate a virtual plugin
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgRect(nvg, 0, 0, infiniteCanvasSize, infiniteCanvasSize);
-            nanovg::nvgPathWinding(nvg, NVG_HOLE);
-            nanovg::nvgRoundedRect(nvg, pos.getX(), pos.getY(), borderWidth, borderHeight, windowCorner);
-
-            int const shadowSize = 24 / scale;
-            auto borderArea = Rectangle<int>(0, 0, borderWidth, borderHeight).expanded(shadowSize);
-            if (presentationShadowImage.needsUpdate(borderArea.getWidth(), borderArea.getHeight())) {
+            auto const shadowBounds = window.toNearestInt().expanded(shadowSize);
+            if (presentationShadowImage.getBounds() != shadowBounds.withZeroOrigin()) {
                 // The image is in canvas units: draw the shadow in screen units, so it keeps its size at any zoom
-                presentationShadowImage = NVGImage(nvg, borderArea.getWidth(), borderArea.getHeight(), [borderArea, shadowSize, scale](Graphics& g) {
-                    g.addTransform(AffineTransform::scale(1.0f / scale));
-                    auto const window = (borderArea.reduced(shadowSize).withPosition(shadowSize, shadowSize).toFloat() * scale).toNearestInt();
-                    StackShadow::drawShadowForRect(g, window, Corners::windowCornerRadius, StackShadow::Window);
-                },
-                    NVGImage::AlphaImage);
+                presentationShadowImage = Image(Image::ARGB, shadowBounds.getWidth(), shadowBounds.getHeight(), true);
+                Graphics imageGraphics(presentationShadowImage);
+                imageGraphics.addTransform(AffineTransform::scale(1.0f / zoom));
+                auto const windowInImage = (shadowBounds.withZeroOrigin().reduced(shadowSize).toFloat() * zoom).toNearestInt();
+                StackShadow::drawShadowForRect(imageGraphics, windowInImage, Corners::windowCornerRadius, StackShadow::Window);
             }
-            auto const shadowImage = nanovg::nvgImageAlphaPattern(nvg, pos.getX() - shadowSize, pos.getY() - shadowSize, borderArea.getWidth(), borderArea.getHeight(), 0, presentationShadowImage.getImageId(), nvgColour(Colours::black));
+            g.setTiledImageFill(presentationShadowImage, shadowBounds.getX(), shadowBounds.getY(), 1.0f);
+            g.fillPath(getAreaAround(shadowBounds.toFloat()));
 
-            nanovg::nvgStrokeColor(nvg, nvgColour(colours.presentationBackgroundColour.contrasting(0.3f)));
-            nanovg::nvgStrokeWidth(nvg, 0.5f / scale);
-            nanovg::nvgFillPaint(nvg, shadowImage);
-            nanovg::nvgFill(nvg);
-            nanovg::nvgStroke(nvg);
+            g.setColour(colours.presentationBackgroundColour.contrasting(0.3f));
+            g.drawRoundedRectangle(window, windowCorner, 0.5f / zoom);
         }
     } else {
-        renderObjectsAndConnections(nvg, invalidRegion);
+        renderObjectsAndConnections(g);
         if (pd->detectiveMode->isEnabled())
-            pd->detectiveMode->render(this, nvg, invalidRegion);
+            pd->detectiveMode->render(this, g);
     }
 
-    for (auto* connection : connectionsBeingCreated) {
-        NVGScopedState scopedState(nvg);
-        connection->render(nvg);
-    }
+    for (auto* connection : connectionsBeingCreated)
+        connection->render(g);
 
     if (graphArea) {
-        NVGScopedState scopedState(nvg);
-        nanovg::nvgTranslate(nvg, graphArea->getX(), graphArea->getY());
-        graphArea->render(nvg);
+        VZGraphics::ScopedSaveState const state(g);
+        g.setOrigin(graphArea->getPosition());
+        graphArea->render(g);
     }
 
-    objectGrid.render(nvg);
+    objectGrid.render(g);
 
     if (viewport && !lasso.isEmpty())
-        nanovg::nvgDrawRoundedRect(nvg, lasso.getX(), lasso.getY(), lasso.getWidth(), lasso.getHeight(), nvgColour(colours.objectSelectedOutlineColour.withAlpha(0.075f)), nvgColour(colours.canvasBackgroundColour.interpolatedWith(colours.objectSelectedOutlineColour, 0.65f)), 0.0f);
+        g.fillRoundedRectangle(lasso.toFloat(), 0.0f, colours.objectSelectedOutlineColour.withAlpha(0.075f), colours.canvasBackgroundColour.interpolatedWith(colours.objectSelectedOutlineColour, 0.65f));
 
     if (suggestor)
-        suggestor->renderAutocompletion(nvg);
+        suggestor->renderAutocompletion(g);
 
     // Draw the search panel's selected object over all other objects
     // Because objects can be underneath others
     if (canvasSearchHighlight)
-        canvasSearchHighlight->render(nvg);
+        canvasSearchHighlight->render(g);
 
     if (canvasBorderResizer && (canvasBorderResizer->isVisible() || shouldShowIndex()))
-        canvasBorderResizer->render(nvg);
+        canvasBorderResizer->render(g);
 
     if (objectsDistributeResizer)
-        objectsDistributeResizer->render(nvg);
+        objectsDistributeResizer->render(g);
 
-    nanovg::nvgRestore(nvg);
-
-    // Draw scrollbars
-    if (viewport) {
-        viewport->render(nvg, viewport->getLocalArea(this, invalidRegion));
-    }
+    g.restoreState();
 }
 
-void Canvas::renderAllObjects(NVGcontext* nvg, Rectangle<int> const area)
+void Canvas::renderAllObjects(VZGraphics& g)
 {
-    objectLayer.forEachInArea(area, [&](Object* obj) {
-        auto const b = obj->getBounds();
-        if (b.intersects(area) && obj->isVisible()) {
-            NVGScopedState scopedState(nvg);
-            nanovg::nvgTranslate(nvg, b.getX(), b.getY());
-            obj->render(nvg);
+    objectLayer.forEachInArea(g.getClipBounds(), [&g](Object* obj) {
+        if (obj->isVisible() && g.clipRegionIntersects(obj->getBounds())) {
+            VZGraphics::ScopedSaveState const state(g);
+            g.setOrigin(obj->getPosition());
+            obj->render(g);
         }
 
         // Draw label in canvas coordinates
-        obj->renderLabel(nvg);
+        obj->renderLabel(g);
     });
 }
 
-void Canvas::renderObjectsAndConnections(NVGcontext* nvg, Rectangle<int> const area)
+void Canvas::renderObjectsAndConnections(VZGraphics& g)
 {
     if (!connectionsBehind || !connectionLayer.isVisible())
-        renderAllObjects(nvg, area);
+        renderAllObjects(g);
     if (!connectionLayer.isVisible())
         return;
 
+    auto const area = g.getClipBounds();
     auto const showOrder = shouldShowIndex();
     SmallArray<Iolet*> orderOutlets;
     SmallArray<Connection*> connectionsToDrawSelected;
     Connection* hovered = nullptr;
 
     connectionLayer.forEachInArea(area.expanded(8), [&](Connection* connection) {
-        NVGScopedState scopedState(nvg);
         auto const drawOrder = showOrder || connection->isOutletHovered();
-        if (connection->isVisible() && connection->intersectsRectangle(drawOrder ? area.expanded(8) : area)) {
+        if (connection->isVisible() && connection->intersectsRectangle(drawOrder ? area.expanded(8) : area) && g.clipRegionIntersects(connection->getBounds().expanded(8))) {
             if (connection->isMouseHovering())
                 hovered = connection;
             else if (!connection->isSelected())
-                connection->render(nvg);
+                connection->render(g);
             else
                 connectionsToDrawSelected.add(connection);
             if (drawOrder && connection->outlet)
@@ -709,20 +540,14 @@ void Canvas::renderObjectsAndConnections(NVGcontext* nvg, Rectangle<int> const a
         }
     });
     if (connectionsBehind)
-        renderAllObjects(nvg, area);
+        renderAllObjects(g);
 
     // Draw all selected connections in front
-    if (connectionsToDrawSelected.not_empty()) {
-        for (auto* connection : connectionsToDrawSelected) {
-            NVGScopedState scopedState(nvg);
-            connection->render(nvg);
-        }
-    }
+    for (auto* connection : connectionsToDrawSelected)
+        connection->render(g);
 
-    if (hovered) {
-        NVGScopedState scopedState(nvg);
-        hovered->render(nvg);
-    }
+    if (hovered)
+        hovered->render(g);
 
     for (auto const* outlet : orderOutlets) {
         if (outlet->isSignal() || outlet->isGemState())
@@ -733,10 +558,8 @@ void Canvas::renderObjectsAndConnections(NVGcontext* nvg, Rectangle<int> const a
 
         // Include all branches so a partial repaint doesn't change the order or label positions.
         SmallArray<Point<float>> positions;
-        for (auto const* connection : cables) {
-            NVGScopedState scopedState(nvg);
-            connection->renderConnectionOrder(nvg, positions);
-        }
+        for (auto const* connection : cables)
+            connection->renderConnectionOrder(g, positions);
     }
 }
 

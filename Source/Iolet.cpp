@@ -4,15 +4,11 @@
  // WARRANTIES, see the file, "LICENSE.txt," in this distribution.
 */
 #include <juce_gui_basics/juce_gui_basics.h>
-#include <juce_opengl/juce_opengl.h>
-using namespace juce::gl;
-
-#include <nanovg_async.h>
 #include "Utility/Config.h"
 #include "Utility/Fonts.h"
-#include "Utility/NVGUtils.h"
+#include "Utility/SettingsFile.h"
+#include <vezel/vezel.h>
 
-#include "NVGSurface.h"
 #include "Iolet.h"
 
 #include "Object.h"
@@ -22,8 +18,7 @@ using namespace juce::gl;
 #include "LookAndFeel.h"
 
 Iolet::Iolet(Object* parent, bool const isInlet, uint16 index)
-    : NVGComponent(this)
-    , object(parent)
+    : object(parent)
     , ioletIdx(index)
     , inlet(isInlet)
     , type(Data)
@@ -70,24 +65,24 @@ Rectangle<int> Iolet::getCanvasBounds() const
     return getBounds() + object->getBounds().getPosition();
 }
 
-void Iolet::render(NVGcontext* nvg)
+void Iolet::render(VZGraphics& g)
 {
-    auto const& colours = getThemeColours(*this);
-
     if (!isVisible())
         return;
 
+    auto const& colours = getThemeColours(*this);
     bool const isLocked = locked || commandLocked;
-    bool const isHovering = targeted && !isLocked;
+    auto const isSquare = getPlugDataLook(*this).getUseSquareIolets();
+    auto const colour = isLocked ? colours.canvasBackgroundColour.contrasting(0.5f)
+        : type == Signal         ? colours.signalColour
+        : type == GemState       ? colours.gemColour
+                                 : colours.dataColour;
 
-    auto const innerCol = isLocked ? nvgColour(colours.canvasBackgroundColour.contrasting(0.5f)) : type == Signal ? nvgColour(colours.signalColour)
-        : type == GemState                                                                                                 ? nvgColour(colours.gemColour)
-                                                                                                                           : nvgColour(colours.dataColour);
-    auto iB = getPlugDataLook(*this).getUseSquareIolets() ? getLocalBounds().toFloat().reduced(2.0f, 3.33f) : getLocalBounds().toFloat().reduced(2.0f);
-    if (isHovering)
-        iB.expand(1.0f, 1.0f);
+    auto area = getBounds().toFloat().reduced(2.0f, isSquare ? 3.33f : 2.0f);
+    if (targeted && !isLocked)
+        area.expand(1.0f, 1.0f);
 
-    nanovg::nvgDrawRoundedRect(nvg, iB.getX(), iB.getY(), iB.getWidth(), iB.getHeight(), innerCol, nvgColour(colours.objectOutlineColour), getPlugDataLook(*this).getUseSquareIolets() ? 0.0f : iB.getWidth() * 0.5f);
+    g.fillRoundedRectangle(area, isSquare ? 0.0f : area.getWidth() * 0.5f, colour, colours.objectOutlineColour);
 }
 
 bool Iolet::hitTest(int const x, int const y)

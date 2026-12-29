@@ -157,7 +157,6 @@ struct Corners {
     static constexpr float windowCornerRadius = 12.0f;
     static constexpr float largeCornerRadius = 10.0f;
     static constexpr float defaultCornerRadius = 6.0f;
-    static constexpr float resizeHanleCornerRadius = 2.75f;
 };
 
 enum Align {

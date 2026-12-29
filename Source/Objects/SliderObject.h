@@ -5,19 +5,17 @@
  */
 #pragma once
 
-class ReversibleSlider final : public Slider
-    , public NVGComponent {
+class ReversibleSlider final : public Slider {
 
     bool isInverted : 1 = false;
     bool isVertical : 1 = false;
     bool shiftIsDown : 1 = false;
     bool isZeroRange : 1 = false;
     float zeroRangeValue = 0.0f;
-    NVGcolor trackColour;
+    Colour trackColour;
 
 public:
     ReversibleSlider()
-        : NVGComponent(this)
     {
         setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
         setTextBoxStyle(Slider::NoTextBox, false, 0, 0);
@@ -151,10 +149,10 @@ public:
 
     void setTrackColour(Colour const& c)
     {
-        trackColour = nvgColour(c);
+        trackColour = c;
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g)
     {
         auto const b = getLocalBounds().toFloat().reduced(1.0f);
 
@@ -169,8 +167,8 @@ public:
             auto const sliderPos = jmap<float>(valueToProportionOfLength(getValue()), 1.0f, 0.0f, b.getY(), b.getHeight() - thumbSize);
             bounds = Rectangle<float>(b.getWidth(), thumbSize).translated(b.getX(), sliderPos);
         }
-        nanovg::nvgFillColor(nvg, trackColour);
-        nanovg::nvgFillRoundedRect(nvg, bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), cornerSize);
+        g.setColour(trackColour);
+        g.fillRoundedRectangle(bounds, cornerSize);
     }
 
     std::unique_ptr<AccessibilityHandler> createAccessibilityHandler() override { return nullptr; };
@@ -189,7 +187,7 @@ class SliderObject final : public ObjectBase {
     Value steadyOnClick = SynchronousValue(false);
     Value sizeProperty = SynchronousValue();
 
-    NVGcolor backgroundColour;
+    Colour backgroundColour;
 
     float value = 0.0f;
 
@@ -201,7 +199,7 @@ public:
         addAndMakeVisible(slider);
 
         iemHelper.iemColourChangedCallback = [this] {
-            backgroundColour = nvgColour(::getValue<Colour>(iemHelper.secondaryColour));
+            backgroundColour = ::getValue<Colour>(iemHelper.secondaryColour);
             slider.setTrackColour(::getValue<Colour>(iemHelper.primaryColour));
         };
 
@@ -267,7 +265,7 @@ public:
 
         iemHelper.update();
 
-        backgroundColour = nvgColour(::getValue<Colour>(iemHelper.secondaryColour));
+        backgroundColour = ::getValue<Colour>(iemHelper.secondaryColour);
         slider.setTrackColour(::getValue<Colour>(iemHelper.primaryColour));
         repaint();
     }
@@ -371,17 +369,17 @@ public:
         }
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
         auto const b = getLocalBounds().toFloat();
         bool const selected = object->isSelected() && !cnv->isGraph;
-        auto const outlineColour = nvgColour(selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+        auto const outlineColour = selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), backgroundColour, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), backgroundColour, outlineColour);
 
-        slider.render(nvg);
+        slider.render(g);
     }
 
     void resized() override

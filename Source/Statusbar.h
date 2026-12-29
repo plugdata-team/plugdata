@@ -8,7 +8,6 @@
 
 #include "LookAndFeel.h"
 #include "Utility/SettingsFile.h"
-#include "Utility/NVGUtils.h"
 
 class LatencyDisplayButton;
 class ZoomLabel;
@@ -20,7 +19,6 @@ class PlaybackControls;
 class Statusbar;
 
 class Statusbar final : public Component
-    , public NVGComponent
     , public AsyncUpdater
     , public SettingsFileListener {
 public:

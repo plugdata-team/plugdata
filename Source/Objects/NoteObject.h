@@ -128,22 +128,22 @@ public:
         return true;
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
         if (getValue<bool>(fillBackground) || getValue<bool>(outline)) {
             auto const backgroundColour = getValue<bool>(useTheme) ? colours.canvasBackgroundColour : getValue<Colour>(secondaryColour);
-            auto const fillColour = getValue<bool>(fillBackground) ? nvgColour(backgroundColour) : nanovg::nvgRGBA(0, 0, 0, 0);
-            auto outlineColour = nanovg::nvgRGBA(0, 0, 0, 0);
+            auto const fillColour = getValue<bool>(fillBackground) ? backgroundColour : Colours::transparentBlack;
+            auto outlineColour = Colours::transparentBlack;
             if (getValue<bool>(outline)) {
                 bool const selected = object->isSelected() && !cnv->isGraph;
-                outlineColour = nvgColour(selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+                outlineColour = selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
             }
-            nanovg::nvgDrawRoundedRect(nvg, 0, 0, getWidth(), getHeight(), fillColour, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+            g.fillRoundedRectangle(getLocalBounds().toFloat(), getPlugDataLook(*this).getObjectCornerRadius(), fillColour, outlineColour);
         }
 
-        cnv->editor->getNanoLLGC()->renderComponent(noteEditor);
+        g.drawComponent(noteEditor);
     }
 
     void update() override

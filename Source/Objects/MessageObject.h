@@ -139,7 +139,7 @@ public:
         isLocked = locked;
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
@@ -147,37 +147,29 @@ public:
         auto const b = bounds.toFloat();
         auto const sb = b.reduced(0.5f); // reduce size of background to stop AA edges from showing through
 
-        auto const bgCol = nvgColour(isDown ? colours.guiObjectInternalOutlineColour : colours.guiObjectBackgroundColour);
+        auto const bgCol = isDown ? colours.guiObjectInternalOutlineColour : colours.guiObjectBackgroundColour;
 
         // Draw background
-        nanovg::nvgDrawObjectWithFlag(nvg, sb.getX(), sb.getY(), sb.getWidth(), sb.getHeight(),
-            bgCol, bgCol, bgCol,
-            getPlugDataLook(*this).getObjectCornerRadius(), ObjectFlagType::FlagMessage, getPlugDataLook(*this).getUseFlagOutline());
+        PlugDataShaders::fillObjectWithFlag(g, sb, getPlugDataLook(*this).getObjectCornerRadius(), bgCol, bgCol, bgCol, PlugDataShaders::FlagMessage, getPlugDataLook(*this).getUseFlagOutline());
 
-        auto const flagCol = isDown && ::getValue<bool>(object->locked) ? nvgColour(colours.objectSelectedOutlineColour) : nvgColour(colours.guiObjectInternalOutlineColour);
-        auto const outlineCol = nvgColour(object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+        auto const flagCol = isDown && ::getValue<bool>(object->locked) ? colours.objectSelectedOutlineColour : colours.guiObjectInternalOutlineColour;
+        auto const outlineCol = object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
 
         // Draw highlight around inner area when box is clicked
         // We do this by drawing an inner area that is bright, while changing the background colour darker
         if (isDown) {
             auto const dB = bounds.reduced(5);
-            nanovg::nvgDrawRoundedRect(nvg, dB.getX(), dB.getY(), dB.getWidth(), dB.getHeight(), nvgColour(colours.guiObjectBackgroundColour), nvgColour(colours.guiObjectBackgroundColour), 0);
+            g.setColour(colours.guiObjectBackgroundColour);
+            g.fillRect(dB);
         }
 
         // Draw outline & flag with shader
-        nanovg::nvgDrawObjectWithFlag(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(),
-            nanovg::nvgRGBA(0, 0, 0, 0), outlineCol, flagCol,
-            getPlugDataLook(*this).getObjectCornerRadius(), ObjectFlagType::FlagMessage, getPlugDataLook(*this).getUseFlagOutline());
+        PlugDataShaders::fillObjectWithFlag(g, b, getPlugDataLook(*this).getObjectCornerRadius(), Colours::transparentBlack, outlineCol, flagCol, PlugDataShaders::FlagMessage, getPlugDataLook(*this).getUseFlagOutline());
 
-        auto& llgc = *cnv->editor->getNanoLLGC();
-        if (editor) {
-            llgc.renderComponent(*editor);
-        } else {
-            Graphics g(llgc);
-            auto const textBounds = border.subtractedFrom(bounds).toFloat();
-            NVGGraphicsContext::ScopedAnchoredDraw anchor(llgc, textBounds);
-            layout.draw(g, textBounds);
-        }
+        if (editor)
+            g.drawComponent(*editor);
+        else
+            layout.draw(g, border.subtractedFrom(bounds).toFloat());
     }
 
     void receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms) override

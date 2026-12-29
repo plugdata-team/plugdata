@@ -126,15 +126,15 @@ public:
         return true;
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
         auto const b = getLocalBounds().toFloat();
-        auto const outlineColour = nvgColour(object->isSelected() && !cnv->isGraph ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
-        auto const fillColour = getValue<bool>(transparent) ? nanovg::nvgRGBA(0, 0, 0, 0) : nvgColour(getValue<bool>(useTheme) ? colours.guiObjectBackgroundColour : getValue<Colour>(colour));
+        auto const outlineColour = object->isSelected() && !cnv->isGraph ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
+        auto const fillColour = getValue<bool>(transparent) ? Colours::transparentBlack : getValue<bool>(useTheme) ? colours.guiObjectBackgroundColour : getValue<Colour>(colour);
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), fillColour, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), fillColour, outlineColour);
     }
 
     void setPdBounds(Rectangle<int> const b) override

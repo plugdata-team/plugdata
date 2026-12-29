@@ -8,6 +8,26 @@
 #include "Utility/Autosave.h"
 #pragma once
 
+class RenderBackendComponent final : public PropertiesPanel::ComboComponent {
+public:
+    explicit RenderBackendComponent(Value const& value)
+        : ComboComponent("Render backend", StringArray())
+    {
+        auto renderers = VZSurface::getAvailableRenderers();
+        renderers.insert(renderers.begin(), VZSurface::RendererType::Default);
+        for (auto const type : renderers)
+            comboBox.addItem(VZSurface::getRendererName(type), static_cast<int>(type) + 1); // 0 isn't a valid ID
+
+        comboBox.setTextWhenNothingSelected("Default"); // if the chosen one isn't available here
+        comboBox.getSelectedIdAsValue().referTo(value);
+    }
+
+    PropertiesPanelProperty* createCopy() override
+    {
+        return new RenderBackendComponent(comboBox.getSelectedIdAsValue());
+    }
+};
+
 class AdvancedSettingsPanel final : public SettingsDialogPanel
     , public Value::Listener {
 
@@ -146,7 +166,12 @@ public:
         otherProperties.add(new PropertiesPanel::BoolComponent("Patch downwards only", patchDownwardsOnly, { "No", "Yes" }));
         otherProperties.add(new PropertiesPanel::BoolComponent("Connections behind objects in run mode", settingsFile->getPropertyAsValue("connections_behind"), { "No", "Yes" }));
 
+        PropertiesArray renderingProperties;
+        renderingProperties.add(new RenderBackendComponent(settingsFile->getPropertyAsValue("render_backend")));
+        renderingProperties.add(new PropertiesPanel::BoolComponent("Show GUI performance overlay", settingsFile->getPropertyAsValue("show_performance_overlay"), { "No", "Yes" }));
+
         propertiesPanel.addSection("Interface", interfaceProperties);
+        propertiesPanel.addSection("Rendering", renderingProperties);
         propertiesPanel.addSection("Autosave", autosaveProperties);
         propertiesPanel.addSection("Other", otherProperties);
 

@@ -14,7 +14,7 @@
 #include "Pd/Instance.h" // Move to impl
 #include "Pd/MessageListener.h"
 #include "Utility/RateReducer.h"
-#include "Utility/NVGUtils.h"
+#include "Utility/PlugDataShaders.h"
 #include "LookAndFeel.h"
 
 using PathPlan = SmallArray<Point<float>>;
@@ -22,8 +22,7 @@ using PathPlan = SmallArray<Point<float>>;
 class Canvas;
 class Connection final : public Component
     , public ComponentListener
-    , public pd::MessageListener
-    , public NVGComponent {
+    , public pd::MessageListener {
 public:
     int inIdx;
     int outIdx;
@@ -32,7 +31,6 @@ public:
     WeakReference<Iolet> inlet, outlet;
     WeakReference<Object> inobj, outobj;
 
-    Path toDrawLocalSpace;
     String lastId;
 
     Connection(Canvas* parent, Iolet* start, Iolet* end, pd::WeakReference const& oc);
@@ -50,8 +48,14 @@ public:
     bool intersectsRectangle(Rectangle<int> rectToIntersect) const;
     Rectangle<int> getRenderBounds() const { return getBounds().expanded(2); } // The reconnect handles can stick out a bit
 
-    void render(NVGcontext* nvg) override;
-    void renderConnectionOrder(NVGcontext* nvg, SmallArray<Point<float>>& positions) const;
+    // Has the same darkness as the shadow of a cable, but it's opaque
+    static Colour getSignalDashColour(Colour const shadowColour)
+    {
+        return shadowColour.withMultipliedBrightness(0.4f).withAlpha(1.0f);
+    }
+
+    void render(VZGraphics& g);
+    void renderConnectionOrder(VZGraphics& g, SmallArray<Point<float>>& positions) const;
 
     void updatePath();
 
@@ -138,7 +142,7 @@ private:
 
     int getNumSignalChannels() const;
 
-    NVGcolor getConnectionColour() const;
+    Colour getConnectionColour() const;
 
     // Recomputes the component bounds to enclose the current path, expanded by the
     // stroke thickness. Used for hit detection and drawing the reconnect handles.
@@ -147,6 +151,7 @@ private:
     float getPathWidth() const;
 
     Path path;
+    std::shared_ptr<Path const> pathFromOrigin = std::make_shared<Path>();
 
     SmallArray<SafePointer<Connection>> reconnecting;
     Rectangle<float> startReconnectHandle, endReconnectHandle;
@@ -156,7 +161,7 @@ private:
     Value locked;
     Value presentationMode;
 
-    NVGcolor handleColour, shadowColour, outlineColour;
+    Colour handleColour, shadowColour, outlineColour;
 
     RectangleList<int> clipRegion;
 
@@ -173,24 +178,25 @@ private:
 
     float mouseDownPosition = 0;
 
-    NVGCachedPath cachedPath;
     pd::WeakReference ptr;
 
     SmallArray<pd::Atom> lastValue;
     t_symbol* lastSelector = nullptr;
 
-    float offset = 0.0f;
     float pathLength = 0.0f;
 
     std::unique_ptr<VBlankAnimatorUpdater> updater;
-    Animator activityStateAnimator = ValueAnimatorBuilder { }
-                                         .withDurationMs(140)
-                                         .withEasing(Easings::createEaseInOut())
-                                         .withValueChangedCallback([this](float v) {
-                                             offset = v;
-                                             repaint();
-                                         })
-                                         .build();
+    float activity = 0.0f; // 1 when a message goes through, and then fades to 0
+    Animator activityAnimator = ValueAnimatorBuilder { }
+                                    .withDurationMs(300)
+                                    .withEasing(Easings::createEaseInOut())
+                                    .withValueChangedCallback([this](float const v) {
+                                        // In steps, because repainting many cables on every frame is slow
+                                        auto const newActivity = std::round((1.0f - v) * 16.0f) / 16.0f;
+                                        if (std::exchange(activity, newActivity) != newActivity)
+                                            repaint();
+                                    })
+                                    .build();
 
     PlugDataLook::ConnectionStyle connectionStyle = PlugDataLook::ConnectionStyleDefault;
     bool selectedFlag : 1 = false;
@@ -205,8 +211,7 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Connection)
 };
 
-class ConnectionBeingCreated final : public Component
-    , public NVGComponent {
+class ConnectionBeingCreated final : public Component {
     Iolet::SafePointer<Iolet> iolet;
     Component* cnv;
     Point<float> lastMousePos;
@@ -215,8 +220,7 @@ class ConnectionBeingCreated final : public Component
 
 public:
     ConnectionBeingCreated(Iolet* target, Component* canvas)
-        : NVGComponent(this)
-        , iolet(target)
+        : iolet(target)
         , cnv(canvas)
     {
         // Only listen for mouse-events on canvas and the original iolet
@@ -301,50 +305,25 @@ public:
 
     static void scrollViewport(Component* cnvComp, MouseEvent const& e);
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g)
     {
         auto const& colours = getThemeColours(*this);
-
-        auto const shadowColour = colours.canvasBackgroundColour.contrasting(0.06f).withAlpha(0.24f);
-
-        NVGScopedState scopedState(nvg);
-        setJUCEPath(nvg, getPath());
-
         auto const connectionStyle = getPlugDataLook(*this).getConnectionStyle();
-        float cableThickness;
-        switch (connectionStyle) {
-        case PlugDataLook::ConnectionStyleVanilla:
-            cableThickness = iolet && iolet->isSignal() ? 4.5f : 2.5f;
-            break;
-        case PlugDataLook::ConnectionStyleThin:
-            cableThickness = 3.0f;
-            break;
-        default:
-            cableThickness = 4.5f;
-            break;
+        auto const isVanilla = connectionStyle == PlugDataLook::ConnectionStyleVanilla;
+        auto const isSignal = iolet && iolet->isSignal();
+
+        PlugDataShaders::ConnectionCord cord;
+        cord.thickness = isVanilla && !isSignal ? 2.5f : connectionStyle == PlugDataLook::ConnectionStyleThin ? 3.0f : 4.5f;
+        cord.outlineColour = colours.canvasBackgroundColour.contrasting(0.06f).withAlpha(0.24f);
+        cord.colour = isSignal && !isVanilla ? colours.signalColour.brighter(0.6f) : colours.dataColour.brighter(0.6f);
+        if (isSignal && !isVanilla) {
+            cord.dashColour = Connection::getSignalDashColour(cord.outlineColour);
+            cord.dashLength = 2.5f;
         }
+        PlugDataShaders::drawConnectionCord(g, std::make_shared<Path>(getPath()), cord);
 
-        nanovg::nvgStrokeWidth(nvg, cableThickness);
-
-        if (iolet && iolet->isSignal() && connectionStyle != PlugDataLook::ConnectionStyleVanilla) {
-            auto const lineColour = colours.signalColour.brighter(0.6f);
-            auto dashColor = nvgColour(shadowColour);
-            dashColor.a = 255;
-            dashColor.r *= 0.4f;
-            dashColor.g *= 0.4f;
-            dashColor.b *= 0.4f;
-            nanovg::nvgStrokePaint(nvg, nanovg::nvgDoubleStroke(nvg, nvgColour(lineColour), nvgColour(shadowColour), dashColor, 2.5f, false, false, 0.0f));
-            nanovg::nvgStroke(nvg);
-        } else {
-            auto const lineColour = colours.dataColour.brighter(0.6f);
-            nanovg::nvgStrokePaint(nvg, nanovg::nvgDoubleStroke(nvg, nvgColour(lineColour), nvgColour(shadowColour), nvgColour(Colours::transparentBlack), 0.0f, false, false, 0.0f));
-            nanovg::nvgStroke(nvg);
-        }
-
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgFillColor(nvg, nanovg::nvgRGBAf(0.6f, 0.6f, 0.6f, 0.7f));
-        nanovg::nvgCircle(nvg, lastMousePos.x, lastMousePos.y, 3.5f);
-        nanovg::nvgFill(nvg);
+        g.setColour(Colour::greyLevel(0.6f).withAlpha(0.7f));
+        g.fillEllipse(Rectangle<float>(7.0f, 7.0f).withCentre(lastMousePos));
     }
 
     void toNextIolet()

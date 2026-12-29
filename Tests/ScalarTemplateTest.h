@@ -20,7 +20,8 @@ private:
         expect(canvas != nullptr);
         if (canvas) {
             expectEquals(static_cast<int>(canvas->objects.size()), 1);
-            expect(canvas->drawables.empty());
+            for (auto const* child : canvas->getChildren())
+                expect(dynamic_cast<DrawableComponent const*>(child) == nullptr);
             tabs.closeTab(canvas);
         }
         signalDone(canvas != nullptr);

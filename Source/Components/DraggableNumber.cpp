@@ -8,9 +8,7 @@
 #include "Utility/Config.h"
 #include "Utility/Fonts.h"
 #include "Utility/CachedStringWidth.h"
-#include "Utility/NVGGraphicsContext.h"
-#include "Utility/NVGUtils.h"
-#include "LookAndFeel.h"
+#include <vezel/vezel.h>
 #include "DraggableNumber.h"
 
 // Tint of the number's own text colour, so the dragged digit stands out on any background, including custom IEM colours
@@ -462,19 +460,19 @@ int DraggableNumber::getDecimalAtPosition(int const x, Rectangle<float>* positio
 }
 
 
-void DraggableNumber::render(NVGcontext* nvg, NVGGraphicsContext* llgc)
+void DraggableNumber::render(VZGraphics& g)
 {
-    NVGScopedState scopedState(nvg);
-    nanovg::nvgIntersectScissor(nvg, 0, 0, getWidth(), getHeight());
-
     if (editor) {
-        llgc->renderComponent(*this);
+        g.drawComponent(*this);
         return;
     }
 
+    VZGraphics::ScopedSaveState const state(g);
+    g.reduceClipRegion(getLocalBounds());
+
     if (hoveredDecimal >= 0) {
-        nanovg::nvgFillColor(nvg, nvgColour(getDigitHighlightColour(textColour, isMouseButtonDown())));
-        nanovg::nvgFillRoundedRect(nvg, hoveredDecimalPosition.getX(), hoveredDecimalPosition.getY(), hoveredDecimalPosition.getWidth(), hoveredDecimalPosition.getHeight(), 2.5f);
+        g.setColour(getDigitHighlightColour(textColour, isMouseButtonDown()));
+        g.fillRoundedRectangle(hoveredDecimalPosition, 2.5f);
     }
 
     auto textArea = border.subtractedFrom(getLocalBounds()).toDouble();
@@ -519,16 +517,15 @@ void DraggableNumber::render(NVGcontext* nvg, NVGGraphicsContext* llgc)
     // Only display the decimal point if fractional exists, but make sure to show it as a user hovers over the fractional decimal places
     auto const formatedNumber = isMouseOverOrDragging() && hoveredDecimal > 0 ? numberText : removeDecimalNumString(numberText);
 
-    NVGGraphicsContext::ScopedAnchoredDraw anchor(*llgc, getLocalBounds().toFloat());
-    llgc->setFill(textColour);
-    llgc->setFont(font);
-    llgc->drawText(formatedNumber, textArea.toFloat());
+    g.setColour(textColour);
+    g.setFont(font);
+    g.drawText(formatedNumber, textArea.toFloat(), Justification::centredLeft, false);
 
     if (dragMode == Regular) {
         textArea = textArea.withTrimmedLeft(numberTextLength);
 
-        llgc->setFill(textColour.withAlpha(0.55f));
-        llgc->drawText(extraNumberText, textArea.toFloat());
+        g.setColour(textColour.withAlpha(0.55f));
+        g.drawText(extraNumberText, textArea.toFloat(), Justification::centredLeft, false);
     }
 }
 
@@ -830,27 +827,24 @@ void DraggableListNumber::paint(Graphics& g)
     }
 }
 
-void DraggableListNumber::render(NVGcontext* nvg, NVGGraphicsContext* llgc)
+void DraggableListNumber::render(VZGraphics& g)
 {
-    NVGScopedState scopedState(nvg);
-    nanovg::nvgIntersectScissor(nvg, 0.5f, 0.5f, getWidth() - 1, getHeight() - 1);
+    VZGraphics::ScopedSaveState const state(g);
+    g.reduceClipRegion(getLocalBounds().toFloat().reduced(0.5f));
 
     if (editor) {
-        llgc->renderComponent(*this);
+        g.drawComponent(*this);
         return;
     }
 
     if (hoveredDecimal >= 0) {
-        nanovg::nvgFillColor(nvg, nvgColour(getDigitHighlightColour(textColour, isMouseButtonDown())));
-        nanovg::nvgFillRoundedRect(nvg, hoveredDecimalPosition.getX(), hoveredDecimalPosition.getY() - 1, hoveredDecimalPosition.getWidth(), hoveredDecimalPosition.getHeight(), 2.5f);
+        g.setColour(getDigitHighlightColour(textColour, isMouseButtonDown()));
+        g.fillRoundedRectangle(hoveredDecimalPosition.translated(0.0f, -1.0f), 2.5f);
     }
 
-    auto const textArea = border.subtractedFrom(getBounds());
-
-    NVGGraphicsContext::ScopedAnchoredDraw anchor(*llgc, getLocalBounds().toFloat());
-    llgc->setFill(textColour);
-    llgc->setFont(font);
-    llgc->drawText(currentValue, textArea.toFloat());
+    g.setColour(textColour);
+    g.setFont(font);
+    g.drawText(currentValue, border.subtractedFrom(getBounds()).toFloat(), Justification::centredLeft, false);
 }
 
 void DraggableListNumber::textEditorReturnKeyPressed(TextEditor& editor)

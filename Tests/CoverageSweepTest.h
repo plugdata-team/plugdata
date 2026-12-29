@@ -1019,8 +1019,6 @@ private:
                 completion.hasGhostText();
                 completion.getCompletedText();
                 completion.createComponentSnapshot(completion.getLocalBounds());
-                if (auto* context = editor->getNanoLLGC(); context && context->getContext())
-                    completion.render(context->getContext());
                 completion.accept();
                 completion.setSuggestion("not-a-prefix");
                 completion.clear();
@@ -1090,8 +1088,7 @@ private:
         welcome->show();
         welcome->handleAsyncUpdate();
         welcome->resized();
-        if (auto* context = editor->getNanoLLGC(); context && context->getContext())
-            welcome->render(context->getContext());
+        welcome->createComponentSnapshot(welcome->getLocalBounds());
         HeapArray<Component::SafePointer<Component>> welcomeControls;
         collectComponents(welcome, welcomeControls);
         for (auto& safe : welcomeControls) {
@@ -1109,8 +1106,7 @@ private:
         welcome->setSearchQuery("");
         welcome->setShownTab(WelcomePanel::Library);
         welcome->handleAsyncUpdate();
-        if (auto* context = editor->getNanoLLGC(); context && context->getContext())
-            welcome->render(context->getContext());
+        welcome->createComponentSnapshot(welcome->getLocalBounds());
         welcome->setSearchQuery("not-present");
         welcome->findLibraryPatches();
         welcome->setShownTab(WelcomePanel::Home);
@@ -1292,8 +1288,6 @@ private:
             dropzone.isInterestedInFileDrag(files);
             dropzone.fileDragEnter(files, 2, 3);
             dropzone.fileDragMove(files, 4, 5);
-            if (auto* context = editor->getNanoLLGC(); context && context->getContext())
-                dropzone.render(context->getContext());
             dropzone.fileDragExit(files);
             dropzone.filesDropped(files, 6, 7);
             dropzone.isInterestedInTextDrag("coverage text");
@@ -2480,8 +2474,6 @@ private:
             }
 
             pluginMode->createComponentSnapshot(pluginMode->getLocalBounds());
-            if (auto* context = editor->getNanoLLGC(); context && context->getContext())
-                pluginMode->render(context->getContext());
 
             auto const centre = pluginMode->getLocalBounds().getCentre().toFloat();
             pluginMode->mouseDown(mouseEvent(pluginMode.get(), centre));
@@ -2491,8 +2483,6 @@ private:
 
             pluginMode->setKioskMode(true);
             pluginMode->createComponentSnapshot(pluginMode->getLocalBounds());
-            if (auto* context = editor->getNanoLLGC(); context && context->getContext())
-                pluginMode->render(context->getContext());
             expect(pluginMode->keyPressed(KeyPress(KeyPress::escapeKey)) == ProjectInfo::isStandalone, "Escape must leave kiosk mode, which only the standalone has");
 
             pluginMode->closePluginMode();

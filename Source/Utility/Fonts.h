@@ -79,21 +79,6 @@ struct Fonts {
         return cached->second = font;
     }
 
-    // For caching glyphs per font: ids are never reused, while a new typeface can get the address of a deleted one
-    static uint32_t getFontId(Typeface::Ptr const& typeface)
-    {
-        static uint32_t lastId = 0;
-
-        ScopedLock const lock(instance->fontLock);
-        auto& ids = instance->fontIds;
-        auto const entry = std::ranges::find(ids, typeface, &std::pair<Typeface::Ptr, uint32_t>::first);
-        if (entry != ids.end())
-            return entry->second;
-
-        std::erase_if(ids, [](auto const& id) { return id.first->getReferenceCount() == 1; });
-        return ids.emplace_back(typeface, ++lastId).second;
-    }
-
     // Find a font that we ship, or one that is installed on the system
     static std::optional<Font> findFont(String const& name, float const height, int const style = Font::plain)
     {
@@ -165,24 +150,14 @@ struct Fonts {
         return patchFile.findChildFiles(File::findFiles, false, "*.ttf;*.otf;");
     }
 
-    template<typename T>
-    static void drawText(T* llgc, String const& text, Rectangle<float> bounds, Font const& font, Colour colour, Justification just = Justification::centredLeft)
+    // Works with juce::Graphics and VZGraphics
+    template<typename GraphicsType>
+    static void drawText(GraphicsType& g, String const& text, Rectangle<float> const bounds, Font const& font, Colour const colour, Justification const justification = Justification::centredLeft)
     {
-        typename T::ScopedAnchoredDraw anchor(*llgc, Rectangle<float>());
-        llgc->setFill(colour);
-        llgc->setFont(font);
-        llgc->drawText(text, bounds, just);
+        g.setColour(colour);
+        g.setFont(font);
+        g.drawText(text, bounds.toNearestInt().toFloat(), justification, false);
     }
-
-    template<typename T>
-    static void drawText(T* llgc, String const& text, Point<float> pos, Font const& font, Colour colour, Justification just = Justification::centredLeft)
-    {
-        typename T::ScopedAnchoredDraw anchor(*llgc, Rectangle<float>());
-        llgc->setFill(colour);
-        llgc->setFont(font);
-        llgc->drawText(text, pos, just);
-    }
-
 
     static std::optional<Font> findFont(File const& dirToSearch, String const& typefaceFileName, float const height)
     {
@@ -403,8 +378,6 @@ private:
 
     // Objects ask for their patch font on every sync
     std::map<std::pair<float, float>, Font> patchFonts;
-
-    std::vector<std::pair<Typeface::Ptr, uint32_t>> fontIds;
 
     static inline auto fontTable = UnorderedMap<String, Font>();
 };

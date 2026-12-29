@@ -19,7 +19,7 @@ struct CachedTextLayout {
         return true;
     }
 
-    void draw(Graphics& g, Rectangle<float> const area) const { layout.draw(g, area); }
+    void draw(VZGraphics& g, Rectangle<float> const area) const { g.drawTextLayout(layout, area); }
     int getHeight() const
     {
         // The layout ignores lines without glyphs, so a trailing line break doesn't add a line
@@ -258,26 +258,25 @@ public:
         updateTextLayout();
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
-        auto const b = getLocalBounds();
+        auto const b = getLocalBounds().toFloat();
         auto const bg = colours.textObjectBackgroundColour;
 
-        auto finalOutlineColour = nvgColour(object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
-        auto finalBackgroundColour = nvgColour(colours.textObjectBackgroundColour);
-        auto const outlineCol = object->isSelected() ? nvgColour(colours.objectSelectedOutlineColour) : finalOutlineColour;
+        auto finalOutlineColour = object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
+        auto finalBackgroundColour = bg;
 
         // render invalid text objects with red outline & semi-transparent background
         if (!isValid) {
-            finalOutlineColour = nvgColour(object->isSelected() ? Colours::red.brighter(1.5f) : Colours::red);
-            finalBackgroundColour = nvgColour(colours.objectOutlineColour.withMultipliedAlpha(0.2f));
+            finalOutlineColour = object->isSelected() ? Colours::red.brighter(1.5f) : Colours::red;
+            finalBackgroundColour = colours.objectOutlineColour.withMultipliedAlpha(0.2f);
         } else if ((canBeClicked || getPatch()) && isMouseOver() && getValue<bool>(cnv->locked)) {
-            finalBackgroundColour = nvgColour(bg.contrasting(bg.getBrightness() > 0.5f ? 0.03f : 0.05f));
+            finalBackgroundColour = bg.contrasting(bg.getBrightness() > 0.5f ? 0.03f : 0.05f);
         }
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), finalBackgroundColour, finalOutlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), finalBackgroundColour, finalOutlineColour);
 
         // if the object is valid & iolet area colour is differnet from background colour
         // draw two non-rounded rectangles at top / bottom
@@ -292,31 +291,21 @@ public:
         //   │┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼│
         //   └──────────────────┘
 
-        auto ioletAreaColour = nvgColour(colours.ioletAreaColour);
-        bool const hasIoletArea = ioletAreaColour.r != bg.getRed() || ioletAreaColour.g != bg.getGreen() || ioletAreaColour.b != bg.getBlue() || ioletAreaColour.a != bg.getAlpha();
+        if (isValid && colours.ioletAreaColour != bg) {
+            constexpr auto radius = Corners::defaultCornerRadius;
+            Path ioletAreas;
+            ioletAreas.addRoundedRectangle(0.0f, 0.0f, b.getWidth(), 3.5f, radius, radius, true, true, false, false);
+            ioletAreas.addRoundedRectangle(0.0f, b.getHeight() - 3.5f, b.getWidth(), 3.5f, radius, radius, false, false, true, true);
+            g.setColour(colours.ioletAreaColour);
+            g.fillPath(ioletAreas);
 
-        if (isValid && hasIoletArea) {
-            nanovg::nvgFillColor(nvg, ioletAreaColour);
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgRoundedRectVarying(nvg, 0, 0, getWidth(), 3.5f, Corners::defaultCornerRadius, Corners::defaultCornerRadius, 0.0f, 0.0f);
-            nanovg::nvgFill(nvg);
-
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgRoundedRectVarying(nvg, 0, getHeight() - 3.5f, getWidth(), 3.5f, 0.0f, 0.0f, Corners::defaultCornerRadius, Corners::defaultCornerRadius);
-            nanovg::nvgFill(nvg);
-
-            nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), nanovg::nvgRGBA(0, 0, 0, 0), outlineCol, getPlugDataLook(*this).getObjectCornerRadius());
+            g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), Colours::transparentBlack, finalOutlineColour);
         }
 
-        auto& llgc = *cnv->editor->getNanoLLGC();
-
         if (editor && editor->isVisible()) {
-            llgc.renderComponent(*editor);
+            g.drawComponent(*editor);
         } else {
-            Graphics g(llgc);
-            auto const textBounds = getLocalBounds().reduced(6, 0).toFloat();
-            NVGGraphicsContext::ScopedAnchoredDraw anchor(llgc, textBounds);
-            layout.draw(g, textBounds);
+            layout.draw(g, b.reduced(6.0f, 0.0f));
         }
     }
 

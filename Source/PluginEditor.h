@@ -7,7 +7,6 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
-#include <juce_opengl/juce_opengl.h>
 
 
 #include "Utility/ModifierKeyListener.h"
@@ -21,7 +20,7 @@
 #include "TabComponent.h"
 
 #include "Utility/ObjectThemeManager.h"
-#include "NVGSurface.h"
+#include <vezel/vezel.h>
 #include "LookAndFeel.h"
 
 class ConnectionMessageDisplay;
@@ -36,7 +35,6 @@ class Autosave;
 class PluginMode;
 class WelcomePanel;
 class CalloutArea;
-class NVGGraphicsContext;
 class Console;
 class DocumentationBrowser;
 class AutomationPanel;
@@ -94,8 +92,6 @@ public:
 
     SmallArray<Canvas*> getCanvases();
     Canvas* getCurrentCanvas();
-
-    float getRenderScale() const;
 
     void modifierKeysChanged(ModifierKeys const& modifiers) override;
 
@@ -174,7 +170,7 @@ public:
 
     Value autoconnect;
 
-    NVGSurface nvgSurface;
+    VZSurface vzSurface;
 
     std::unique_ptr<Dialog> openedDialog;
 
@@ -193,13 +189,6 @@ public:
 
     // Return the canvas currently in plugin mode, otherwise return nullptr
     Canvas* getPluginModeCanvas() const;
-
-    NVGGraphicsContext* getNanoLLGC()
-    {
-        return nvgCtx.get();
-    }
-
-    NVGGraphicsContext& getOrCreateNanoLLGC(NVGcontext* nvg, float renderScale);
 
 private:
     TabComponent tabComponent;
@@ -240,8 +229,6 @@ private:
     std::unique_ptr<Button> standaloneWindowMinimiseButton;
     std::unique_ptr<Button> standaloneWindowMaximiseButton;
     std::unique_ptr<Button> standaloneWindowCloseButton;
-
-    std::unique_ptr<NVGGraphicsContext> nvgCtx;
 
     OSUtils::KeyboardLayout keyboardLayout;
 

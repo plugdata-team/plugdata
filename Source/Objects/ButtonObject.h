@@ -21,8 +21,8 @@ class ButtonObject final : public ObjectBase {
     Value sendSymbol = SynchronousValue();
     Value receiveSymbol = SynchronousValue();
 
-    NVGcolor fgCol;
-    NVGcolor bgCol;
+    Colour fgCol;
+    Colour bgCol;
     bool locked = false;
 
     enum Mode {
@@ -68,8 +68,8 @@ public:
     {
         auto const& colours = getThemeColours();
         bool const theme = getValue<bool>(useTheme);
-        bgCol = nvgColour(theme ? colours.guiObjectBackgroundColour : getValue<Colour>(secondaryColour));
-        fgCol = nvgColour(theme ? colours.canvasTextColour : getValue<Colour>(primaryColour));
+        bgCol = theme ? colours.guiObjectBackgroundColour : getValue<Colour>(secondaryColour);
+        fgCol = theme ? colours.canvasTextColour : getValue<Colour>(primaryColour);
         repaint();
     }
 
@@ -340,27 +340,23 @@ public:
         repaint();
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
         auto const b = getLocalBounds().toFloat();
 
         auto const transparency = getValue<int>(transparent);
-        auto const clear = nanovg::nvgRGBA(0, 0, 0, 0);
-        auto const fillColour = state ? (transparency > 2 ? clear : fgCol) : (transparency > 1 ? clear : bgCol);
-        auto const outlineColour = transparency == 4 && locked ? clear : nvgColour(object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+        auto const fillColour = state ? (transparency > 2 ? Colour() : fgCol) : (transparency > 1 ? Colour() : bgCol);
+        auto const outlineColour = transparency == 4 && locked ? Colour() : object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
 
         if (getValue<bool>(oval)) {
             auto const e = b.reduced(0.5f);
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgEllipse(nvg, e.getCentreX(), e.getCentreY(), e.getWidth() * 0.5f, e.getHeight() * 0.5f);
-            nanovg::nvgFillColor(nvg, fillColour);
-            nanovg::nvgFill(nvg);
-            nanovg::nvgStrokeColor(nvg, outlineColour);
-            nanovg::nvgStrokeWidth(nvg, 1.0f);
-            nanovg::nvgStroke(nvg);
+            g.setColour(fillColour);
+            g.fillEllipse(e);
+            g.setColour(outlineColour);
+            g.drawEllipse(e, 1.0f);
         } else {
-            nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), fillColour, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+            g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), fillColour, outlineColour);
         }
     }
 

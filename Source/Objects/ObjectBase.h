@@ -12,9 +12,7 @@
 #include "ObjectParameters.h"
 #include "LookAndFeel.h"
 #include "Utility/SynchronousValue.h"
-#include "NVGSurface.h"
-#include "Utility/NVGUtils.h"
-#include "Utility/NVGGraphicsContext.h"
+#include "Utility/PlugDataShaders.h"
 #include "Object.h"
 #include "Canvas.h"
 
@@ -27,12 +25,9 @@ class Patch;
 
 class Object;
 
-class ObjectLabel : public Label
-    , public NVGComponent {
-
+class ObjectLabel : public Label {
 public:
     explicit ObjectLabel()
-        : NVGComponent(this)
     {
         setJustificationType(Justification::centredLeft);
         setBorderSize(BorderSize<int>(0, 0, 0, 0));
@@ -41,9 +36,7 @@ public:
         setInterceptsMouseClicks(false, false);
         setColour(Label::textColourId, Colours::white);
 
-        setCachedComponentImage(new NVGSurface::InvalidationChecker([this](){
-            commandBufferDirty = true;
-        }));
+        setCachedComponentImage(painter);
     }
 
     void setLabelColour(Colour c)
@@ -52,33 +45,18 @@ public:
         repaint();
     }
 
-    void render(NVGGraphicsContext& llgc)
-    {
-        auto* nvg = llgc.getContext();
+    void render(VZGraphics& g) { painter->draw(g); }
 
-        if(commandBufferDirty) {
-            commandBuffer.clear();
-            nanovg::ScopedCommandRecorder recorder(nvg, commandBuffer);
-            renderLabel(llgc);
-            commandBufferDirty = false;
-        }
+    virtual void renderLabel(VZGraphics& g) { g.drawComponent(*this); }
 
-        nanovg::replay(nvg, commandBuffer);
-    }
-
-    virtual void renderLabel(NVGGraphicsContext& llgc)
-    {
-        llgc.renderComponent(*this);
-    }
-
-    bool commandBufferDirty : 1 = true;
-    nanovg::CommandBuffer commandBuffer;
+private:
+    // Belongs to the component
+    VZComponentPainter* const painter = new VZComponentPainter(*this, VZComponentPainter::CacheUntilRepaint, [this](VZGraphics& g) { renderLabel(g); });
 };
 
 class ObjectBase : public Component
     , public pd::MessageListener
-    , public SettableTooltipClient
-    , public NVGComponent {
+    , public SettableTooltipClient {
 
     struct ObjectSizeListener final : public ComponentListener
         , public Value::Listener {
@@ -135,6 +113,11 @@ public:
 
     // Called whenever a drawable changes
     virtual void updateDrawables() { }
+
+    // Draws in canvas coordinates, behind all objects
+    virtual void renderDrawables(VZGraphics& g) { }
+
+    virtual void render(VZGraphics& g) { }
 
     virtual void tabChanged() { }
 

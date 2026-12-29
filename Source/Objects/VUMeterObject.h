@@ -11,7 +11,7 @@ class VUScale final : public ObjectLabel {
     unsigned scaleDecim = 0b10001001001; // reverse bitwise for controlling which scale text shows when too small to display all
 
 public:
-    void renderLabel(NVGGraphicsContext& llgc) override
+    void renderLabel(VZGraphics& g) override
     {
         if (!isVisible())
             return;
@@ -26,8 +26,8 @@ public:
                 continue;
             auto const row = Rectangle<float>(0, static_cast<float>(i) * (getHeight() - 20) / 10.0f, getWidth(), 20);
             auto const& text = scaleText.getReference(i);
-            Fonts::drawText(&llgc, text.substring(0, 1), row, signFont, colour);
-            Fonts::drawText(&llgc, text.substring(1), row.withLeft(5), valueFont, colour);
+            Fonts::drawText(g, text.substring(0, 1), row, signFont, colour);
+            Fonts::drawText(g, text.substring(1), row.withLeft(5), valueFont, colour);
         }
     }
 };
@@ -37,7 +37,7 @@ class VUMeterObject final : public ObjectBase {
     IEMHelper iemHelper;
     Value sizeProperty = SynchronousValue();
     Value showScale = SynchronousValue();
-    NVGcolor bgCol;
+    Colour bgCol;
 
 public:
     VUMeterObject(pd::WeakReference const& ptr, Object* object)
@@ -53,7 +53,7 @@ public:
         updateLabel();
 
         iemHelper.iemColourChangedCallback = [this] {
-            bgCol = nvgColour(getValue<Colour>(iemHelper.secondaryColour));
+            bgCol = getValue<Colour>(iemHelper.secondaryColour);
         };
     }
 
@@ -203,7 +203,7 @@ public:
         iemHelper.setPdBounds(b);
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
@@ -215,10 +215,12 @@ public:
             return;
         }
 
-        auto const b = getLocalBounds();
+        auto const b = getLocalBounds().toFloat();
+        auto const cornerRadius = getPlugDataLook(*this).getObjectCornerRadius();
         auto const bS = b.reduced(0.5f);
         // Object background
-        nanovg::nvgDrawRoundedRect(nvg, bS.getX(), bS.getY(), bS.getWidth(), bS.getHeight(), bgCol, bgCol, getPlugDataLook(*this).getObjectCornerRadius());
+        g.setColour(bgCol);
+        g.fillRoundedRectangle(bS, cornerRadius);
 
         auto const rms = Decibels::decibelsToGain(values[1] - 10.0f);
         auto const peak = Decibels::decibelsToGain(values[0] - 10.0f);
@@ -226,41 +228,34 @@ public:
         auto const peakPosition = jmin(std::exp(std::log(peak) / 3.0f) * (peak > 0.002f), 1.0f) * (b.getHeight() - 5.0f);
 
         auto getColourForLevel = [](float const level) {
-            if (level < -12) {
-                return nanovg::nvgRGBA(66, 163, 198, 255);
-            }
-            if (level > 0) {
-                return nanovg::nvgRGBA(255, 0, 0, 255);
-            }
-            return nanovg::nvgRGBA(255, 127, 0, 255);
+            if (level < -12)
+                return Colour(66, 163, 198);
+            if (level > 0)
+                return Colour(255, 0, 0);
+            return Colour(255, 127, 0);
         };
 
-        NVGcolor const peakColour = getColourForLevel(values[0]);
-        NVGcolor const barColour = getColourForLevel(values[1]);
-
         // VU Bar
-        nanovg::nvgFillColor(nvg, barColour);
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgRoundedRectVarying(nvg, 4, getHeight() - barLength, getWidth() - 8, barLength, 0.0f, 0.0f, getPlugDataLook(*this).getObjectCornerRadius(), getPlugDataLook(*this).getObjectCornerRadius());
-        nanovg::nvgFill(nvg);
+        Path bar;
+        bar.addRoundedRectangle(4.0f, getHeight() - barLength, getWidth() - 8.0f, barLength, cornerRadius, cornerRadius, false, false, true, true);
+        g.setColour(getColourForLevel(values[1]));
+        g.fillPath(bar);
 
-        nanovg::nvgBeginPath(nvg);
+        Path gaps;
         int const increment = getHeight() / 30;
         for (int i = 0; i < 30; i++) {
-
-            nanovg::nvgMoveTo(nvg, 0, i * increment + 3);
-            nanovg::nvgLineTo(nvg, getWidth(), i * increment + 3);
+            gaps.startNewSubPath(0, i * increment + 3);
+            gaps.lineTo(getWidth(), i * increment + 3);
         }
-        nanovg::nvgStrokeWidth(nvg, 1.0f);
-        nanovg::nvgStrokeColor(nvg, bgCol);
-        nanovg::nvgStroke(nvg);
+        g.setColour(bgCol);
+        g.strokePath(gaps, PathStrokeType(1.0f));
 
         // Peak
-        nanovg::nvgFillColor(nvg, peakColour);
-        nanovg::nvgFillRect(nvg, 0, getHeight() - peakPosition - 5.0f, getWidth(), 5.0f);
+        g.setColour(getColourForLevel(values[0]));
+        g.fillRect(Rectangle<float>(0, getHeight() - peakPosition - 5.0f, getWidth(), 5.0f));
 
         // Object outline
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), nanovg::nvgRGBA(0, 0, 0, 0), nvgColour(object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour), getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b, cornerRadius, Colours::transparentBlack, object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
     }
 
     void receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms) override

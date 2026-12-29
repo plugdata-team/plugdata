@@ -6,12 +6,6 @@
 
 #pragma once
 
-#include <nanovg_async.h>
-#ifdef NANOVG_GL_IMPLEMENTATION
-#    include <juce_opengl/juce_opengl.h>
-using namespace juce::gl;
-#endif
-
 #include "ObjectGrid.h"          // move to impl
 #include "Utility/RateReducer.h" // move to impl
 #include "Utility/ModifierKeyListener.h"
@@ -19,8 +13,7 @@ using namespace juce::gl;
 #include "Pd/Patch.h"
 #include "Constants.h"
 #include "Objects/ObjectParameters.h"
-#include "NVGSurface.h"
-#include "Utility/NVGUtils.h"
+#include <vezel/vezel.h>
 
 namespace pd {
 class Patch;
@@ -64,7 +57,6 @@ class Canvas final : public Component
     , public ModifierKeyListener
     , public pd::MessageListener
     , public AsyncUpdater
-    , public NVGComponent
     , public ChangeListener {
 public:
     Canvas(PluginEditor* parent, pd::Patch::Ptr patch, Component* parentGraph = nullptr);
@@ -91,13 +83,12 @@ public:
     void focusGained(FocusChangeType cause) override;
     void focusLost(FocusChangeType cause) override;
 
-    void performRender(NVGcontext* nvg, Rectangle<int> invalidRegion);
-    void renderResizeHandles(NVGcontext* nvg, NVGcolor colour, Rectangle<float> bounds);
+    void render(VZGraphics& g);
 
     void resized() override;
 
-    void renderAllObjects(NVGcontext* nvg, Rectangle<int> area);
-    void renderObjectsAndConnections(NVGcontext* nvg, Rectangle<int> area);
+    void renderAllObjects(VZGraphics& g);
+    void renderObjectsAndConnections(VZGraphics& g);
     void updateDragBorder(SmallArray<Object*> const& draggedObjects);
 
     bool shouldShowObjectActivity() const;
@@ -210,8 +201,6 @@ public:
     Value commandLocked;
     Value presentationMode;
 
-    SmallArray<juce::WeakReference<NVGComponent>> drawables;
-
     // Keeps the bounds of its items packed together, so that finding the ones in an area doesn't visit every component.
     // Sends a change message when the selection changes
     template<typename T>
@@ -290,6 +279,7 @@ public:
     // Need to be allocated before object and connection so they can deselect and remove themselves in the destructor
     Layer<Object> objectLayer { objects };
     Layer<Connection> connectionLayer { connections };
+    int numScalars = 0;
 
     PooledPtrArray<Object> objects;
     PooledPtrArray<Connection> connections;
@@ -299,7 +289,6 @@ public:
     bool draggingAcrossBorder : 1 = false;
     bool dimensionsAreBeingEdited : 1 = false;
 
-    bool isZooming : 1 = false;
     bool isGraph : 1 = false;
     bool isDraggingLasso : 1 = false;
     bool needsSearchUpdate : 1 = false;
@@ -322,8 +311,6 @@ public:
     Point<int> arrowMoveOffset;
     Rectangle<int> arrowMoveBounds;
 
-    int lastObjectGridSize = -1;
-
     Point<int> const canvasOrigin;
 
     std::unique_ptr<GraphArea> graphArea;
@@ -341,18 +328,14 @@ public:
 
     static constexpr int infiniteCanvasSize = 128000;
 
-    NVGImage presentationShadowImage;
-    NVGImage resizeHandleImage;
-    NVGFramebuffer dotsLargeImage;
+    Image presentationShadowImage;
 
 private:
-    void updateCanvasDots(NVGcontext* nvg);
+    void renderDots(VZGraphics& g) const;
 
     pd::Patch::Ptr getPatchToSave() const;
 
     void changeListenerCallback(ChangeBroadcaster* c) override;
-
-    void lookAndFeelChanged() override;
 
     void parentHierarchyChanged() override;
 

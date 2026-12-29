@@ -112,7 +112,7 @@ public:
         return realPoints;
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
@@ -121,46 +121,31 @@ public:
 
         auto const b = getLocalBounds().toFloat();
         bool const theme = getValue<bool>(useTheme);
-        auto const backgroundColour = getValue<bool>(transparent) ? nanovg::nvgRGBA(0, 0, 0, 0) : nvgColour(theme ? colours.guiObjectBackgroundColour : getValue<Colour>(secondaryColour));
-        auto const foregroundColour = nvgColour(theme ? colours.commentTextColour : getValue<Colour>(primaryColour));
-        auto const selectedOutlineColour = nvgColour(colours.objectSelectedOutlineColour);
-        auto const outlineColour = nvgColour(colours.objectOutlineColour);
+        auto const backgroundColour = getValue<bool>(transparent) ? Colours::transparentBlack : theme ? colours.guiObjectBackgroundColour : getValue<Colour>(secondaryColour);
+        auto const foregroundColour = theme ? colours.commentTextColour : getValue<Colour>(primaryColour);
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), backgroundColour, selected ? selectedOutlineColour : outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), backgroundColour, selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
 
-        nanovg::nvgStrokeColor(nvg, foregroundColour);
+        g.setColour(foregroundColour);
 
         auto realPoints = getRealPoints();
         if (realPoints.empty())
             return;
 
-        auto lastPoint = realPoints[0];
-        for (int i = 1; i < realPoints.size(); i++) {
-            auto newPoint = realPoints[i];
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgMoveTo(nvg, lastPoint.getX(), lastPoint.getY());
-            nanovg::nvgLineTo(nvg, newPoint.getX(), newPoint.getY());
-            nanovg::nvgStroke(nvg);
-            lastPoint = newPoint;
-        }
+        for (int i = 1; i < realPoints.size(); i++)
+            g.drawLine({ realPoints[i - 1], realPoints[i] });
 
         for (int i = 0; i < realPoints.size(); i++) {
-            auto point = realPoints[i];
-            // Make sure line isn't visible through the hole
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgFillColor(nvg, backgroundColour);
-            nanovg::nvgCircle(nvg, point.getX(), point.getY(), 2.5f);
-            nanovg::nvgFill(nvg);
+            auto const circle = Rectangle<float>(5.0f, 5.0f).withCentre(realPoints[i]);
 
-            nanovg::nvgFillColor(nvg, foregroundColour);
-            nanovg::nvgStrokeColor(nvg, hoverIdx == i && editing ? outlineColour : foregroundColour);
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgCircle(nvg, point.getX(), point.getY(), 2.5f);
-            if (selectedIdx == i) {
-                nanovg::nvgFill(nvg);
-            }
-            nanovg::nvgStrokeWidth(nvg, 1.5f);
-            nanovg::nvgStroke(nvg);
+            // Make sure line isn't visible through the hole
+            g.setColour(backgroundColour);
+            g.fillEllipse(circle);
+
+            g.setColour(hoverIdx == i && editing ? colours.objectOutlineColour : foregroundColour);
+            if (selectedIdx == i)
+                g.fillEllipse(circle);
+            g.drawEllipse(circle, 1.5f);
         }
     }
 

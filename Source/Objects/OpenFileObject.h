@@ -140,22 +140,18 @@ public:
         return tokens.joinIntoString(" ");
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         updateTextLayout();
 
         auto const b = getLocalBounds();
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), nvgColour(getThemeColours().textObjectBackgroundColour), nanovg::nvgRGBA(0, 0, 0, 0), getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b.toFloat(), getPlugDataLook(*this).getObjectCornerRadius(), getThemeColours().textObjectBackgroundColour, Colours::transparentBlack);
 
-        auto& llgc = *cnv->editor->getNanoLLGC();
         if (editor && editor->isVisible()) {
-            llgc.renderComponent(*editor);
+            g.drawComponent(*editor);
         } else {
-            Graphics g(llgc);
-            auto const textBounds = border.subtractedFrom(b).toFloat();
-            NVGGraphicsContext::ScopedAnchoredDraw anchor(llgc, textBounds);
-            textLayout.draw(g, textBounds);
+            g.drawTextLayout(textLayout, border.subtractedFrom(b).toFloat());
         }
     }
 

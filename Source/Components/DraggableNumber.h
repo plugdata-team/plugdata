@@ -5,8 +5,7 @@
  */
 #pragma once
 
-struct NVGcontext;
-class NVGGraphicsContext;
+class VZGraphics;
 class DraggableNumber : public Component
     , public TextEditor::Listener {
 public:
@@ -140,7 +139,7 @@ public:
 
     int getDecimalAtPosition(int x, Rectangle<float>* position = nullptr) const;
 
-    virtual void render(NVGcontext* nvg, NVGGraphicsContext* llgc);
+    void render(VZGraphics& g);
 
     void paint(Graphics& g) override;
 
@@ -172,7 +171,7 @@ public:
 
     void paint(Graphics& g) override;
 
-    void render(NVGcontext* nvg, NVGGraphicsContext* llgc) override;
+    void render(VZGraphics& g);
 
     void textEditorReturnKeyPressed(TextEditor& editor) override;
 

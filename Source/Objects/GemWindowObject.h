@@ -14,9 +14,8 @@ class GemCanvasObject final : public ObjectBase
     , private Timer {
     Value sizeProperty = SynchronousValue();
 
-    int nvgImage = -1;
-    int texW = 0, texH = 0;
-    std::vector<uint8_t> rgbaBuffer;
+    Image frame;
+    std::vector<uint8_t> pixels;
     GemCanvas* cachedGemCanvas = nullptr;
 
     Array<KeyPress> heldKeys;
@@ -72,17 +71,13 @@ public:
             VarArray { var(getWidth()), var(getHeight()) });
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto* gemCanvas = getGemCanvas();
         auto const b = getLocalBounds().toFloat();
 
         // Dark background placeholder
-        nanovg::nvgDrawRoundedRect(nvg,
-            b.getX(), b.getY(), b.getWidth(), b.getHeight(),
-            nanovg::nvgRGBf(0.05f, 0.05f, 0.05f),
-            nanovg::nvgRGBf(0.15f, 0.15f, 0.15f),
-            getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), Colour(13, 13, 13), Colour(38, 38, 38));
 
         if (!gemCanvas)
             return;
@@ -90,28 +85,21 @@ public:
         // Pull new pixel data if available
         if (gemCanvas->frameDirty.load()) {
             int w = 0, h = 0;
-            if (gemCanvas->pullPixels(rgbaBuffer, w, h) && !rgbaBuffer.empty()) {
-                if (nvgImage < 0 || w != texW || h != texH) {
-                    if (nvgImage >= 0)
-                        nanovg::nvgDeleteImage(nvg, nvgImage);
-                    nvgImage = nanovg::nvgCreateImageARGB(nvg, w, h, 0, rgbaBuffer.data());
-                    texW = w;
-                    texH = h;
-                } else {
-                    nanovg::nvgUpdateImage(nvg, nvgImage, rgbaBuffer.data());
-                }
+            if (gemCanvas->pullPixels(pixels, w, h) && !pixels.empty()) {
+                if (frame.getBounds() != Rectangle<int>(w, h))
+                    frame = Image(Image::ARGB, w, h, false, SoftwareImageType());
+
+                Image::BitmapData const data(frame, Image::BitmapData::writeOnly);
+                for (int y = 0; y < h; y++)
+                    std::memcpy(data.getLinePointer(y), pixels.data() + static_cast<size_t>(y) * w * 4, static_cast<size_t>(w) * 4);
             }
         }
 
-        if (nvgImage < 0)
-            return;
-
-        NVGpaint paint = nanovg::nvgImagePattern(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), 0.0f, nvgImage, 1.0f);
-
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), getPlugDataLook(*this).getObjectCornerRadius());
-        nanovg::nvgFillPaint(nvg, paint);
-        nanovg::nvgFill(nvg);
+        if (frame.isValid()) {
+            VZGraphics::ScopedSaveState const state(g);
+            g.reduceClipRegion(b, getPlugDataLook(*this).getObjectCornerRadius());
+            g.drawImage(frame, b);
+        }
     }
 
     void timerCallback() override

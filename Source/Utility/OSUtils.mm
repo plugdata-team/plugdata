@@ -3,13 +3,11 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "OSUtils.h"
 
-#import <Metal/Metal.h>
 #include <objc/runtime.h>
 
 #if JUCE_MAC
 #import <Foundation/Foundation.h>
 #import <Cocoa/Cocoa.h>
-#import <QuartzCore/QuartzCore.h>
 #include <Carbon/Carbon.h>
 #include <raw_keyboard_input/raw_keyboard_input.mm>
 
@@ -207,103 +205,10 @@ OSUtils::ScrollTracker::~ScrollTracker()
     [NSEvent removeMonitor:static_cast<id>(observer)];
 }
 
-float OSUtils::MTLGetPixelScale(void* view) {
-    auto* nsView = reinterpret_cast<NSView*>(view);
-    
-    CGFloat scale = 1.0;
-        if ([nsView respondsToSelector:@selector(convertRectToBacking:)]) {
-            NSRect backingRect = [nsView convertRectToBacking:[nsView bounds]];
-            scale = backingRect.size.width / [nsView bounds].size.width;
-        } else {
-            // Fallback for macOS versions that do not support backing scale
-            NSWindow *window = [nsView window];
-            if (window) {
-                scale = [window backingScaleFactor];
-            }
-        }
-        return scale;
-}
-
-static NSView* passThroughHitTest(id, SEL, NSPoint)
-{
-    return nil;
-}
-
-// An NSView that lets mouse events through, registered under a random name (see ScrollTracker)
-static Class getPassThroughViewClass()
-{
-    static Class viewClass = [] {
-        auto const name = "plugdata_MTLView_" + juce::String::toHexString(juce::Random().nextInt64());
-        Class cls = objc_allocateClassPair([NSView class], name.toRawUTF8(), 0);
-        auto* hitTest = class_getInstanceMethod([NSView class], @selector(hitTest:));
-        class_addMethod(cls, @selector(hitTest:), (IMP)passThroughHitTest, method_getTypeEncoding(hitTest));
-        objc_registerClassPair(cls);
-        return cls;
-    }();
-    return viewClass;
-}
-
-void* OSUtils::MTLCreateView(void* parent, int x, int y, int width, int height)
-{
-    NSView *childView = [[getPassThroughViewClass() alloc] initWithFrame:NSMakeRect(x, y, width, height)];
-
-    CAMetalLayer* metalLayer = [CAMetalLayer new];
-    metalLayer.device = MTLCreateSystemDefaultDevice();
-    metalLayer.pixelFormat = MTLPixelFormatBGRA8Unorm;
-    metalLayer.framebufferOnly = NO;
-    metalLayer.presentsWithTransaction = NO;
-    if (@available(macOS 10.13, *)) {
-        metalLayer.displaySyncEnabled = YES;
-    }
-    childView.layer = metalLayer;
-    childView.wantsLayer = YES;
-
-    auto* parentView = reinterpret_cast<NSView*>(parent);
-    [parentView addSubview:childView];
-
-    // Now that the view is in a window, match the layer's point<->pixel scale to
-    // the backing scale so the drawable is presented at the correct on-screen size.
-    CGFloat const scale = childView.window ? childView.window.backingScaleFactor : 2.0;
-    metalLayer.contentsScale = scale;
-    metalLayer.drawableSize = CGSizeMake(width * scale, height * scale);
-
-    return childView;
-}
-
-void* OSUtils::MTLGetLayer(void* view)
-{
-    return reinterpret_cast<NSView*>(view).layer;
-}
-
-void OSUtils::MTLDeleteView(void* view)
-{
-    auto* viewToRemove = reinterpret_cast<NSView*>(view);
-    [viewToRemove removeFromSuperview];
-    [viewToRemove release];
-}
-
-void OSUtils::MTLSetVisible(void* view, bool shouldBeVisible)
-{
-    auto* viewToShow = reinterpret_cast<NSView*>(view);
-    
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    [viewToShow setHidden:!shouldBeVisible];
-    [CATransaction commit];
-}
-
-
 #endif
 
 #if JUCE_IOS
 #import <UIKit/UIKit.h>
-
-void OSUtils::MTLSetVisible(void* view, bool shouldBeVisible)
-{
-    auto* viewToShow = reinterpret_cast<UIView*>(view);
-    [viewToShow setHidden:!shouldBeVisible];
-}
-
 
 OSUtils::KeyboardLayout OSUtils::getKeyboardLayout()
 {
@@ -478,75 +383,6 @@ bool OSUtils::addOpenURLMethodToDelegate(void (*callback)(juce::URL const&))
 
     originalSceneWillConnect = method_setImplementation(willConnect, (IMP)sceneWillConnect);
     return class_addMethod(delegateClass, @selector(scene:openURLContexts:), (IMP)sceneOpenURLContexts, "v@:@@");
-}
-
-@interface NVGMetalView : UIView
-
-@property (nonatomic, strong) CAMetalLayer *metalLayer;
-
-@end
-
-@implementation NVGMetalView
-
-+ (Class)layerClass {
-    return [CAMetalLayer class];
-}
-
-- (instancetype)initWithFrame:(CGRect)frame {
-    self = [super initWithFrame:frame];
-    if (self) {
-        [self commonInit];
-    }
-    return self;
-}
-
-- (instancetype)initWithCoder:(NSCoder *)aDecoder {
-    self = [super initWithCoder:aDecoder];
-    if (self) {
-        [self commonInit];
-    }
-    return self;
-}
-
-// Always return NO to pass through touch events
-- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
-    return NO;
-}
-
-- (void)commonInit {
-    self.metalLayer = (CAMetalLayer *)self.layer;
-    [self.metalLayer setPresentsWithTransaction:FALSE];
-    [self.metalLayer setFramebufferOnly:FALSE];
-}
-
-@end
-
-float OSUtils::MTLGetPixelScale(void* view) {
-    return reinterpret_cast<UIView*>(view).window.screen.scale;
-}
-
-void* OSUtils::MTLCreateView(void* parent, int x, int y, int width, int height)
-{
-    // Create child view
-    NVGMetalView *childView = [[NVGMetalView alloc] initWithFrame:CGRectMake(x, y, width, height)];
-    UIView *parentView = reinterpret_cast<UIView*>(parent);
-    
-    // Add child view as a subview of parent view
-    [parentView addSubview:childView];
-
-    return childView;
-}
-
-void* OSUtils::MTLGetLayer(void* view)
-{
-    return reinterpret_cast<UIView*>(view).layer;
-}
-
-void OSUtils::MTLDeleteView(void* view)
-{
-    UIView *viewToRemove = reinterpret_cast<UIView*>(view);
-    [viewToRemove removeFromSuperview];
-    [viewToRemove release];
 }
 
 #endif

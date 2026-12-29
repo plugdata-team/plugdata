@@ -279,7 +279,7 @@ public:
         repaint();
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
@@ -288,12 +288,12 @@ public:
         bool const selected = object->isSelected() && !cnv->isGraph;
         auto const outlineColour = selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), nvgColour(backgroundColour), nvgColour(outlineColour), getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), backgroundColour, outlineColour);
 
         {
-            NVGScopedState scopedState(nvg);
-            nanovg::nvgTranslate(nvg, input.getX(), input.getY());
-            input.render(nvg, cnv->editor->getNanoLLGC());
+            VZGraphics::ScopedSaveState const state(g);
+            g.setOrigin(input.getPosition());
+            input.render(g);
         }
     }
 

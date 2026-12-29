@@ -151,8 +151,7 @@ void ObjectBase::PropertyListener::valueChanged(Value& v)
 }
 
 ObjectBase::ObjectBase(pd::WeakReference const& obj, Object* parent)
-    : NVGComponent(this)
-    , ptr(obj)
+    : ptr(obj)
     , object(parent)
     , cnv(parent->cnv)
     , pd(parent->cnv->pd)

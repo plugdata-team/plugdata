@@ -80,23 +80,20 @@ public:
         }
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
         auto const b = getLocalBounds();
 
         bool const selected = object->isSelected() && !cnv->isGraph;
-        auto const outlineColour = nvgColour(selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+        auto const outlineColour = selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
 
-        auto const strokeColour = nvgColour(colours.guiObjectInternalOutlineColour);
-        auto const whiteKeyColour = nanovg::nvgRGB(225, 225, 225);
-        auto const blackKeyColour = nanovg::nvgRGB(90, 90, 90);
+        auto const whiteKeyColour = Colour(225, 225, 225);
+        auto const blackKeyColour = Colour(90, 90, 90);
         auto const activeKeyColour = colours.dataColour;
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), whiteKeyColour, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
-
-        nanovg::nvgStrokeColor(nvg, strokeColour);
+        g.fillRoundedRectangle(b.toFloat(), getPlugDataLook(*this).getObjectCornerRadius(), whiteKeyColour, outlineColour);
 
         auto const whiteNoteWidth = getWhiteKeyWidth();
         auto const blackNoteWidth = whiteNoteWidth * 0.7f;
@@ -109,51 +106,40 @@ public:
 
         // Fill held white notes
         if (!heldKeys.empty()) {
-            nanovg::nvgBeginPath(nvg);
+            g.setColour(activeKeyColour);
             for (auto& key : heldKeys) {
-                if (key < lowest || key >= highest)
-                    continue;
-                auto pos = getKeyPosition(key - lowest, true);
-                if (!MidiMessage::isMidiNoteBlack(key)) {
-                    nanovg::nvgRect(nvg, pos.getStart(), 1.0f, whiteNoteWidth, getHeight() - 2.0f);
-                }
+                if (key >= lowest && key < highest && !MidiMessage::isMidiNoteBlack(key))
+                    g.fillRect(Rectangle<float>(getKeyPosition(key - lowest, true).getStart(), 1.0f, whiteNoteWidth, getHeight() - 2.0f));
             }
-            nanovg::nvgFillColor(nvg, nvgColour(activeKeyColour));
-            nanovg::nvgFill(nvg);
         }
 
         // Draw outlines for white notes
-        nanovg::nvgBeginPath(nvg);
+        Path whiteNoteOutlines;
         for (int i = 1; i < numWhiteNotes; i++) {
-            nanovg::nvgMoveTo(nvg, i * whiteNoteWidth, 1.0f);
-            nanovg::nvgLineTo(nvg, i * whiteNoteWidth, getHeight() - 1.0f);
+            whiteNoteOutlines.startNewSubPath(i * whiteNoteWidth, 1.0f);
+            whiteNoteOutlines.lineTo(i * whiteNoteWidth, getHeight() - 1.0f);
         }
-        nanovg::nvgStroke(nvg);
+        g.setColour(colours.guiObjectInternalOutlineColour);
+        g.strokePath(whiteNoteOutlines, PathStrokeType(1.0f));
 
         // Fill black notes
-        nanovg::nvgBeginPath(nvg);
+        Path blackKeys;
         for (int i = 0; i < numBlackNotes; i++) {
             auto const octave = i / 5 * 12;
             auto pos = getKeyPosition(blackNotes[i % 5] + octave, true);
-            nanovg::nvgRect(nvg, pos.getStart(), 1.0f, blackNoteWidth, blackKeyHeight);
+            blackKeys.addRectangle(pos.getStart(), 1.0f, blackNoteWidth, blackKeyHeight);
         }
 
-        nanovg::nvgFillColor(nvg, blackKeyColour);
-        nanovg::nvgFill(nvg);
+        g.setColour(blackKeyColour);
+        g.fillPath(blackKeys);
 
         // Fill held black notes
         if (!heldKeys.empty()) {
-            nanovg::nvgBeginPath(nvg);
+            g.setColour(activeKeyColour.darker(0.5f));
             for (auto& key : heldKeys) {
-                if (key < lowest || key >= highest)
-                    continue;
-                auto pos = getKeyPosition(key - lowest, true);
-                if (MidiMessage::isMidiNoteBlack(key)) {
-                    nanovg::nvgRect(nvg, pos.getStart(), 1.0f, blackNoteWidth, blackKeyHeight);
-                }
+                if (key >= lowest && key < highest && MidiMessage::isMidiNoteBlack(key))
+                    g.fillRect(Rectangle<float>(getKeyPosition(key - lowest, true).getStart(), 1.0f, blackNoteWidth, blackKeyHeight));
             }
-            nanovg::nvgFillColor(nvg, nvgColour(activeKeyColour.darker(0.5f)));
-            nanovg::nvgFill(nvg);
         }
 
         // Draw octave numbers
@@ -165,7 +151,7 @@ public:
                 auto const position = i * 7 * whiteNoteWidth;
                 auto text = String(i + startOctave);
                 auto rectangle = Rectangle<int>(position, b.getHeight() - scaledHeight, whiteNoteWidth, scaledHeight);
-                Fonts::drawText(cnv->editor->getNanoLLGC(), text, rectangle.toFloat(), Fonts::getDefaultFont(jmax(4.0f, fontSizeScaled)), Colour(90, 90, 90), Justification::centred);
+                Fonts::drawText(g, text, rectangle.toFloat(), Fonts::getDefaultFont(jmax(4.0f, fontSizeScaled)), Colour(90, 90, 90), Justification::centred);
             }
         }
     }

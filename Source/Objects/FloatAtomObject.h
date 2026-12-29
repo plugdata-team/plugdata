@@ -152,7 +152,7 @@ public:
         repaint();
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
@@ -160,21 +160,17 @@ public:
         auto const sb = b.reduced(0.5f);
 
         // Draw background
-        nanovg::nvgDrawObjectWithFlag(nvg, sb.getX(), sb.getY(), sb.getWidth(), sb.getHeight(),
-            nvgColour(colours.guiObjectBackgroundColour), nvgColour(colours.guiObjectBackgroundColour), nvgColour(colours.guiObjectBackgroundColour),
-            getPlugDataLook(*this).getObjectCornerRadius(), ObjectFlagType::FlagTop, getPlugDataLook(*this).getUseFlagOutline());
+        PlugDataShaders::fillObjectWithFlag(g, sb, getPlugDataLook(*this).getObjectCornerRadius(), colours.guiObjectBackgroundColour, colours.guiObjectBackgroundColour, colours.guiObjectBackgroundColour, PlugDataShaders::FlagTop, getPlugDataLook(*this).getUseFlagOutline());
 
-        input.render(nvg, cnv->editor->getNanoLLGC());
+        input.render(g);
 
         // draw flag
         bool const highlighted = hasKeyboardFocus(true) && ::getValue<bool>(object->locked);
-        auto const flagCol = highlighted ? nvgColour(colours.objectSelectedOutlineColour) : nvgColour(colours.guiObjectInternalOutlineColour);
-        auto const outlineCol = nvgColour((object->isSelected() || hasKeyboardFocus(true)) ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+        auto const flagCol = highlighted ? colours.objectSelectedOutlineColour : colours.guiObjectInternalOutlineColour;
+        auto const outlineCol = (object->isSelected() || hasKeyboardFocus(true)) ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
 
         // Fill the internal of the shape with transparent colour, draw outline & flag with shader
-        nanovg::nvgDrawObjectWithFlag(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(),
-            nanovg::nvgRGBA(0, 0, 0, 0), outlineCol, flagCol,
-            getPlugDataLook(*this).getObjectCornerRadius(), ObjectFlagType::FlagTop, getPlugDataLook(*this).getUseFlagOutline());
+        PlugDataShaders::fillObjectWithFlag(g, b, getPlugDataLook(*this).getObjectCornerRadius(), Colours::transparentBlack, outlineCol, flagCol, PlugDataShaders::FlagTop, getPlugDataLook(*this).getUseFlagOutline());
     }
 
     void updateLabel() override

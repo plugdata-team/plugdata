@@ -58,12 +58,12 @@ if(CMAKE_GENERATOR STREQUAL "Ninja" AND MSVC)
 endif()
 
 if(APPLE)
-option(NANOVG_METAL_IMPLEMENTATION "" ON)
+option(VEZEL_METAL "" ON)
 else()
-option(NANOVG_METAL_IMPLEMENTATION "" OFF)
+option(VEZEL_METAL "" OFF)
 endif()
 
-option(NANOVG_GLES_IMPLEMENTATION "" OFF)
+option(VEZEL_GLES "" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_C_STANDARD 11)
@@ -413,6 +413,7 @@ target_link_libraries(juce
         juce::juce_cryptography
         juce::juce_opengl
         juce::juce_animation
+        vezel
         )
 else()
 target_link_libraries(juce
@@ -422,22 +423,22 @@ target_link_libraries(juce
         juce::juce_dsp
         juce::juce_cryptography
         juce::juce_animation
+        vezel
         )
 endif()
 
-if(NANOVG_METAL_IMPLEMENTATION)
-add_compile_definitions(NANOVG_METAL_IMPLEMENTATION=1)
-elseif(NANOVG_GLES_IMPLEMENTATION)
-add_compile_definitions(NANOVG_GLES3_IMPLEMENTATION=1 NEEDS_OPENGL_ES=1)
-else()
-add_compile_definitions(NANOVG_GL3_IMPLEMENTATION=1)
+add_compile_definitions(VEZEL_METAL=$<BOOL:${VEZEL_METAL}>)
+
+# JUCE only has this choice on Linux and BSD. NEEDS_OPENGL_ES doesn't work on this target, so this does the same
+if(VEZEL_GLES AND UNIX AND NOT APPLE)
+target_compile_definitions(juce PRIVATE JUCE_OPENGL_ES=1)
+target_link_libraries(juce PRIVATE juce::pkgconfig_JUCE_GLES_LINUX_DEPS)
 endif()
 
 target_include_directories(juce PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Libraries)
 
 set(libs
   juce
-  nanovg
   webpdecoder
   liblzma
   luajit
@@ -460,6 +461,7 @@ list(APPEND PLUGDATA_INCLUDE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Libraries/pd
 list(APPEND PLUGDATA_INCLUDE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Libraries/pd-else/Source/Audio/sfont~/")
 list(APPEND PLUGDATA_INCLUDE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Libraries/pure-data/src")
 list(APPEND PLUGDATA_INCLUDE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Libraries/JUCE/modules")
+list(APPEND PLUGDATA_INCLUDE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Libraries/Vezel")
 list(APPEND PLUGDATA_INCLUDE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Libraries/readerwriterqueue/")
 list(APPEND PLUGDATA_INCLUDE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Libraries/concurrentqueue/")
 if(ENABLE_PERFETTO)
@@ -474,7 +476,6 @@ target_compile_definitions(plugdata_core PUBLIC ${PLUGDATA_COMPILE_DEFINITIONS})
 target_include_directories(plugdata_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Tests ${CMAKE_CURRENT_SOURCE_DIR}/Libraries/raw-keyboard-input-module ${CMAKE_CURRENT_SOURCE_DIR}/Libraries/pure-data/src ${CMAKE_CURRENT_SOURCE_DIR}/Libraries/pure-data/src ${CMAKE_CURRENT_SOURCE_DIR}/Source ${CMAKE_CURRENT_SOURCE_DIR}/Libraries)
 target_link_libraries(plugdata_core PUBLIC ${libs})
 target_include_directories(plugdata_core PUBLIC ${PLUGDATA_INCLUDE_DIRECTORY})
-include_directories(./Libraries/nanovg/src/)
 
 foreach(core_SOURCE ${plugdata_sources})
 		# Get the path of the file relative to the current source directory
@@ -502,6 +503,7 @@ juce_add_gui_app(plugdata_standalone
     HARDENED_RUNTIME_OPTIONS    ${HARDENED_RUNTIME_OPTIONS}
     DOCUMENT_EXTENSIONS         pd plugdata
     BUNDLE_ID                   com.plugdata.plugdata
+    NEEDS_OPENGL_ES             ${VEZEL_GLES}
     )
 else()
 set(INSTRUMENT_NAME "plugdata-instrument")
@@ -645,6 +647,7 @@ juce_add_plugin(plugdata
     NEEDS_MIDI_OUTPUT           TRUE
     IS_MIDI_EFFECT              FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
+    NEEDS_OPENGL_ES             ${VEZEL_GLES}
     COPY_PLUGIN_AFTER_BUILD     FALSE
     PLUGIN_MANUFACTURER_CODE    PlDt
     PLUGIN_CODE                 PdIn
@@ -676,6 +679,7 @@ juce_add_plugin(plugdata_fx
     NEEDS_MIDI_OUTPUT           TRUE
     IS_MIDI_EFFECT              FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
+    NEEDS_OPENGL_ES             ${VEZEL_GLES}
     COPY_PLUGIN_AFTER_BUILD     FALSE
     PLUGIN_MANUFACTURER_CODE    PlDt
     PLUGIN_CODE                 PdFx
@@ -754,32 +758,6 @@ target_compile_definitions(plugdata_fx PUBLIC ${PLUGDATA_COMPILE_DEFINITIONS} PL
 
 if(APPLE)
 target_compile_definitions(plugdata_midi PUBLIC ${PLUGDATA_COMPILE_DEFINITIONS} PLUGDATA_MIDI=1)
-endif()
-
-# ObjC class names are shared by the whole process, and hosts can load several plugdata binaries at once, so we need to apply a name suffix for nanovg's ObjC classes
-if(NANOVG_METAL_IMPLEMENTATION)
-    set(NANOVG_METAL_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/Libraries/nanovg/src/nanovg_mtl.m)
-    get_target_property(nanovg_sources nanovg SOURCES)
-    list(FILTER nanovg_sources EXCLUDE REGEX "/nanovg_mtl\\.m$")
-    set_target_properties(nanovg PROPERTIES SOURCES "${nanovg_sources}")
-    set_source_files_properties(${NANOVG_METAL_SOURCE} PROPERTIES COMPILE_OPTIONS -fobjc-arc)
-
-    foreach(shared_target plugdata_standalone plugdata plugdata_fx plugdata_midi)
-        if(NOT TARGET ${shared_target})
-            continue()
-        endif()
-        get_target_property(binary_targets ${shared_target} JUCE_ACTIVE_PLUGIN_TARGETS)
-        if(NOT binary_targets)
-            set(binary_targets ${shared_target})
-        endif()
-        if(TARGET ${shared_target}_CLAP)
-            list(APPEND binary_targets ${shared_target}_CLAP)
-        endif()
-        foreach(binary_target ${binary_targets})
-            target_sources(${binary_target} PRIVATE ${NANOVG_METAL_SOURCE})
-            target_compile_definitions(${binary_target} PRIVATE MNVG_CLASS_SUFFIX=${binary_target})
-        endforeach()
-    endforeach()
 endif()
 
 function(copy_binarydata target)

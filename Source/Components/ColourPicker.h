@@ -175,7 +175,7 @@ private:
         if (region.isEmpty())
             return;
 
-        auto const image = editor->nvgSurface.renderToImage(region);
+        auto const image = editor->vzSurface.renderToImage(region);
         if (image.isNull())
             return;
 

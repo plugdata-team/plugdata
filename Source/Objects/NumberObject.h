@@ -22,9 +22,7 @@ class NumberObject final : public ObjectBase {
     float preFocusValue;
     float value = 0.0f;
 
-    NVGcolor backgroundCol;
-    NVGcolor foregroundCol;
-    NVGcolor flagCol;
+    Colour backgroundCol;
 
 public:
     NumberObject(pd::WeakReference const& ptr, Object* object)
@@ -36,10 +34,7 @@ public:
         iemHelper.iemColourChangedCallback = [this] {
             // We use this callback to be informed when the IEM colour has changed.
             // As getBackgroundColour() will lock audio thread!
-            backgroundCol = nvgColour(iemHelper.getBackgroundColour());
-
-            foregroundCol = nvgColour(iemHelper.getForegroundColour());
-            flagCol = nvgColour(iemHelper.getForegroundColour());
+            backgroundCol = iemHelper.getBackgroundColour();
 
             input.setColour(Label::textColourId, iemHelper.getForegroundColour());
             input.setColour(Label::textWhenEditingColourId, iemHelper.getBackgroundColour().contrasting());
@@ -353,7 +348,7 @@ public:
         }
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
@@ -361,26 +356,21 @@ public:
 
         bool const selected = object->isSelected() && !cnv->isGraph;
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), backgroundCol, nvgColour(selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour), getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), backgroundCol, selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
 
         constexpr float indent = 9.0f;
         Rectangle<float> const iconBounds = { (b.getX() + 4.0f), (b.getY() + 4.0f), (indent - 4.0f), (b.getHeight() - 8.0f) };
 
         auto const centreY = iconBounds.getCentreY();
         auto const leftX = iconBounds.getX();
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgMoveTo(nvg, leftX, centreY + 5.0f);
-        nanovg::nvgLineTo(nvg, iconBounds.getRight(), centreY);
-        nanovg::nvgLineTo(nvg, leftX, centreY - 5.0f);
-        nanovg::nvgClosePath(nvg);
+        Path triangle;
+        triangle.addTriangle(leftX, centreY + 5.0f, iconBounds.getRight(), centreY, leftX, centreY - 5.0f);
 
         bool const highlighted = hasKeyboardFocus(true) && getValue<bool>(object->locked);
-        auto const flagCol = highlighted ? nvgColour(colours.objectSelectedOutlineColour) : nvgColour(colours.guiObjectInternalOutlineColour);
+        g.setColour(highlighted ? colours.objectSelectedOutlineColour : colours.guiObjectInternalOutlineColour);
+        g.fillPath(triangle);
 
-        nanovg::nvgFillColor(nvg, flagCol);
-        nanovg::nvgFill(nvg);
-
-        input.render(nvg, cnv->editor->getNanoLLGC());
+        input.render(g);
     }
 
     std::unique_ptr<ComponentBoundsConstrainer> createConstrainer() override

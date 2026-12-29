@@ -8,6 +8,7 @@
 
 #include "Utility/Config.h"
 #include "Utility/Fonts.h"
+#include "Utility/PlugDataShaders.h"
 #include "Utility/CachedStringWidth.h"
 
 #include "Object.h"
@@ -31,8 +32,7 @@ extern "C" {
 }
 
 Object::Object(Canvas* parent, String const& name, Point<int> const position)
-    : NVGComponent(this)
-    , cnv(parent)
+    : cnv(parent)
     , editor(parent->editor)
     , ds(parent->dragState)
 {
@@ -54,8 +54,7 @@ Object::Object(Canvas* parent, String const& name, Point<int> const position)
 }
 
 Object::Object(pd::WeakReference const& object, Canvas* parent)
-    : NVGComponent(this)
-    , cnv(parent)
+    : cnv(parent)
     , editor(parent->editor)
     , ds(parent->dragState)
 {
@@ -101,9 +100,7 @@ void Object::setObjectBounds(Rectangle<int> const bounds)
 
 void Object::initialise()
 {
-    setCachedComponentImage(new NVGSurface::InvalidationChecker([this](){
-        commandBufferDirty = true;
-    }));
+    setCachedComponentImage(painter);
 
     cnv->objectLayer.addAndMakeVisible(this);
 
@@ -515,7 +512,7 @@ void Object::triggerOverlayActiveState()
                                 .withEasing(Easings::createEaseInOut())
                                 .withValueChangedCallback([this](float v) {
                                     activeStateAlpha = 1.0f - v;
-                                    repaint();
+                                    cnv->repaint(getBounds()); // only the glow changes, so keep what painter recorded
                                 })
                                 .build();
         updater = std::make_unique<VBlankAnimatorUpdater>(this);
@@ -1222,138 +1219,111 @@ void Object::mouseDrag(MouseEvent const& e)
     }
 }
 
-void Object::render(NVGcontext* nvg)
+void Object::render(VZGraphics& g)
 {
-    if(commandBufferDirty) {
-        commandBuffer.clear();
-        nanovg::ScopedCommandRecorder recorder(nvg, commandBuffer);
-        performRender(nvg);
-        commandBufferDirty = false;
-    }
+    if (cnv->shouldShowObjectActivity() && !approximatelyEqual(activeStateAlpha, 0.0f))
+        PlugDataShaders::drawGlow(g, getLocalBounds().toFloat(), getPlugDataLook(*this).getObjectCornerRadius(), 1.1f, getThemeColours(*this).dataColour.withAlpha(activeStateAlpha));
 
-    nanovg::replay(nvg, commandBuffer);
+    painter->draw(g);
 }
 
-void Object::performRender(NVGcontext* nvg)
+void Object::performRender(VZGraphics& g)
 {
     auto const& colours = getThemeColours(*this);
+    auto const cornerRadius = getPlugDataLook(*this).getObjectCornerRadius();
+    auto const b = getLocalBounds().reduced(margin).toFloat();
 
-    auto const lb = getLocalBounds();
-    auto const b = lb.reduced(margin);
-
-    if (cnv->shouldShowObjectActivity() && !approximatelyEqual(activeStateAlpha, 0.0f)) {
-        auto glowColour = nvgColour(colours.dataColour);
-        glowColour.a = static_cast<uint8_t>(activeStateAlpha * 255);
-        nanovg::nvgSmoothGlow(nvg, lb.getX(), lb.getY(), lb.getWidth(), lb.getHeight(), glowColour, nanovg::nvgRGBA(0, 0, 0, 0), getPlugDataLook(*this).getObjectCornerRadius(), 1.1f);
-    }
-
-    if (selectedFlag && showHandles) {
-        cnv->renderResizeHandles(nvg, nvgColour(colours.objectSelectedOutlineColour), b.toFloat().expanded(2.5f));
-    }
+    if (selectedFlag && showHandles)
+        PlugDataShaders::drawCornerHandles(g, b.expanded(2.5f), cornerRadius, colours.objectSelectedOutlineColour);
 
     if (gui && gui->isTransparent() && !getValue<bool>(locked) && !cnv->isGraph) {
-        nanovg::nvgFillColor(nvg, nvgColour(colours.canvasBackgroundColour.contrasting(0.35f).withAlpha(0.1f)));
-        nanovg::nvgFillRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), getPlugDataLook(*this).getObjectCornerRadius());
+        g.setColour(colours.canvasBackgroundColour.contrasting(0.35f).withAlpha(0.1f));
+        g.fillRoundedRectangle(b, cornerRadius);
     }
 
-    nanovg::nvgTranslate(nvg, margin, margin);
+    {
+        VZGraphics::ScopedSaveState const state(g);
+        g.setOrigin(margin, margin);
 
-    if (gui) {
-        gui->render(nvg);
-    }
+        if (gui)
+            gui->render(g);
 
-    if (newObjectEditor) {
-        nanovg::nvgDrawRoundedRect(nvg, 0, 0, b.getWidth(), b.getHeight(), nvgColour(colours.textObjectBackgroundColour), nvgColour(isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour), getPlugDataLook(*this).getObjectCornerRadius());
-        editor->getNanoLLGC()->renderComponent(*newObjectEditor);
-    }
-
-    // If autoconnect is about to happen, draw a fake inlet with a dotted outline
-    if (isInitialEditorShown() && cnv->lastSelectedObject && cnv->lastSelectedObject != this && cnv->lastSelectedObject->numOutputs && getValue<bool>(editor->autoconnect)) {
-        auto const* outlet = cnv->lastSelectedObject->iolets[cnv->lastSelectedObject->numInputs];
-        SmallArray fakeInletBounds = getPlugDataLook(*this).getUseIoletSpacingEdge() ? SmallArray { -8.0f, -3.0f, 18.0f, 7.0f } : SmallArray { 8.5f, -3.5f, 8.0f, 8.0f };
-        nanovg::nvgBeginPath(nvg);
-        if (getPlugDataLook(*this).getUseSquareIolets()) {
-            nanovg::nvgRect(nvg, fakeInletBounds[0] + fakeInletBounds[2] * 0.5f, fakeInletBounds[1] + fakeInletBounds[3] * 0.5f, fakeInletBounds[2] * 0.5f, fakeInletBounds[3] * 0.5f);
-        } else {
-            nanovg::nvgEllipse(nvg, fakeInletBounds[0] + fakeInletBounds[2] * 0.5f, fakeInletBounds[1] + fakeInletBounds[3] * 0.5f, fakeInletBounds[2] * 0.5f, fakeInletBounds[3] * 0.5f);
+        if (newObjectEditor) {
+            g.fillRoundedRectangle(b.withZeroOrigin(), cornerRadius, colours.textObjectBackgroundColour, isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+            g.drawComponent(*newObjectEditor);
         }
 
-        nanovg::nvgFillColor(nvg, nvgColour(outlet->isSignal() ? colours.signalColour.brighter() : colours.dataColour.brighter()));
-        nanovg::nvgFill(nvg);
+        // If autoconnect is about to happen, draw a fake inlet with a dotted outline
+        if (isInitialEditorShown() && cnv->lastSelectedObject && cnv->lastSelectedObject != this && cnv->lastSelectedObject->numOutputs && getValue<bool>(editor->autoconnect)) {
+            auto const* outlet = cnv->lastSelectedObject->iolets[cnv->lastSelectedObject->numInputs];
+            auto const inletBounds = getPlugDataLook(*this).getUseIoletSpacingEdge() ? Rectangle<float>(-8.0f, -3.0f, 18.0f, 7.0f) : Rectangle<float>(8.5f, -3.5f, 8.0f, 8.0f);
+            Path fakeInlet;
+            if (getPlugDataLook(*this).getUseSquareIolets())
+                fakeInlet.addRectangle(Rectangle<float>(inletBounds.getCentre(), inletBounds.getBottomRight()));
+            else
+                fakeInlet.addEllipse(inletBounds);
 
-        nanovg::nvgStrokeColor(nvg, nvgColour(colours.objectOutlineColour));
-        nanovg::nvgStrokeWidth(nvg, 1.0f);
-        nanovg::nvgStroke(nvg);
+            g.setColour((outlet->isSignal() ? colours.signalColour : colours.dataColour).brighter());
+            g.fillPath(fakeInlet);
+            g.setColour(colours.objectOutlineColour);
+            g.strokePath(fakeInlet, PathStrokeType(1.0f));
+        }
     }
 
-    nanovg::nvgTranslate(nvg, -margin, -margin);
-
     if (!isHvccCompatible && !editor->pluginMode) {
-        NVGScopedState scopedState(nvg);
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgStrokeColor(nvg, nanovg::nvgRGBA(255, 127, 0.0f, 255)); // orange
-        nanovg::nvgStrokeWidth(nvg, 1.0f);
-        nanovg::nvgRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), getPlugDataLook(*this).getObjectCornerRadius());
-        nanovg::nvgStroke(nvg);
+        g.setColour(Colour(255, 127, 0)); // orange
+        g.drawRoundedRectangle(b, cornerRadius, 1.0f);
     }
 
     if (cnv->shouldShowIndex()) {
         constexpr int halfHeight = 5;
 
-        auto const text = std::to_string(cnv->objects.index_of(this));
-        int const textWidth = 6 + text.length() * 4;
-        auto const indexBounds = b.withSizeKeepingCentre(b.getWidth() + doubleMargin, halfHeight * 2).removeFromRight(textWidth);
+        auto const text = String(cnv->objects.index_of(this));
+        auto const indexBounds = b.withSizeKeepingCentre(b.getWidth() + doubleMargin, halfHeight * 2).removeFromRight(6 + text.length() * 4);
 
-        auto const fillColour = nvgColour(colours.objectSelectedOutlineColour);
-        nanovg::nvgDrawRoundedRect(nvg, indexBounds.getX(), indexBounds.getY(), indexBounds.getWidth(), indexBounds.getHeight(), fillColour, fillColour, 2.0f);
-
-        Fonts::drawText(cnv->editor->getNanoLLGC(), text, indexBounds.toFloat(), Fonts::getDefaultFont(8.0f), colours.objectSelectedOutlineColour.contrasting(), Justification::centred);
+        g.setColour(colours.objectSelectedOutlineColour);
+        g.fillRoundedRectangle(indexBounds, 2.0f);
+        Fonts::drawText(g, text, indexBounds, Fonts::getDefaultFont(8.0f), colours.objectSelectedOutlineColour.contrasting(), Justification::centred);
     }
 
-    renderIolets(nvg);
+    renderIolets(g);
 }
 
-void Object::renderIolets(NVGcontext* nvg)
+void Object::renderIolets(VZGraphics& g)
 {
     if (cnv->isGraph)
         return;
 
-    if (getValue<bool>(locked) || !drawIoletExpanded) {
-        auto const clipBounds = getLocalBounds().reduced(Object::margin);
-        nanovg::nvgIntersectScissor(nvg, clipBounds.getX(), clipBounds.getY(), clipBounds.getWidth(), clipBounds.getHeight());
-    } else if (getValue<bool>(patchDownwardsOnly)) {
-        auto const clipBounds = getLocalBounds().reduced(Object::margin);
-        nanovg::nvgIntersectScissor(nvg, clipBounds.getX(), clipBounds.getY(), clipBounds.getWidth(), clipBounds.getHeight() + Object::doubleMargin);
+    {
+        VZGraphics::ScopedSaveState const state(g);
+        auto const clipBounds = getLocalBounds().reduced(margin);
+        if (getValue<bool>(locked) || !drawIoletExpanded)
+            g.reduceClipRegion(clipBounds);
+        else if (getValue<bool>(patchDownwardsOnly))
+            g.reduceClipRegion(clipBounds.withTrimmedBottom(-doubleMargin));
+
+        for (auto* iolet : iolets) {
+            if (!iolet->isTargeted())
+                iolet->render(g);
+        }
     }
 
-    auto lastPosition = Point<int>();
     for (auto* iolet : iolets) {
-        nanovg::nvgTranslate(nvg, iolet->getX() - lastPosition.x, iolet->getY() - lastPosition.y);
-
-        if (iolet->isTargeted()) {
-            nanovg::nvgSave(nvg);
-            nanovg::nvgResetScissor(nvg);
-        }
-
-        iolet->render(nvg);
-        lastPosition = iolet->getPosition();
-
-        if (iolet->isTargeted()) {
-            nanovg::nvgRestore(nvg);
-        }
+        if (iolet->isTargeted())
+            iolet->render(g);
     }
 }
 
-void Object::renderLabel(NVGcontext* nvg)
+void Object::renderLabel(VZGraphics& g)
 {
-    if (gui) {
-        auto& llgc = *cnv->editor->getNanoLLGC();
-        for (auto* label : gui->labels) {
-            NVGScopedState scopedState(nvg);
-            nanovg::nvgTranslate(nvg, label->getX(), label->getY());
-            if (label->isVisible()) {
-                label->render(llgc);
-            }
+    if (!gui)
+        return;
+
+    for (auto* label : gui->labels) {
+        if (label->isVisible()) {
+            VZGraphics::ScopedSaveState const state(g);
+            g.setOrigin(label->getPosition());
+            label->render(g);
         }
     }
 }

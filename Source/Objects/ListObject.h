@@ -159,7 +159,7 @@ public:
         return atomHelper.hasSendSymbol();
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
@@ -167,21 +167,17 @@ public:
         auto const sb = b.reduced(0.5f);
 
         // Draw background
-        nanovg::nvgDrawObjectWithFlag(nvg, sb.getX(), sb.getY(), sb.getWidth(), sb.getHeight(),
-            nvgColour(colours.guiObjectBackgroundColour), nvgColour(colours.guiObjectBackgroundColour), nvgColour(colours.guiObjectBackgroundColour),
-            getPlugDataLook(*this).getObjectCornerRadius(), ObjectFlagType::FlagTopBottom, getPlugDataLook(*this).getUseFlagOutline());
+        PlugDataShaders::fillObjectWithFlag(g, sb, getPlugDataLook(*this).getObjectCornerRadius(), colours.guiObjectBackgroundColour, colours.guiObjectBackgroundColour, colours.guiObjectBackgroundColour, PlugDataShaders::FlagTopBottom, getPlugDataLook(*this).getUseFlagOutline());
 
-        listLabel.render(nvg, cnv->editor->getNanoLLGC());
+        listLabel.render(g);
 
         // Draw outline & flag
         bool const highlighted = editorActive && getValue<bool>(object->locked);
-        auto const flagCol = highlighted ? nvgColour(colours.objectSelectedOutlineColour) : nvgColour(colours.guiObjectInternalOutlineColour);
-        auto const outlineCol = nvgColour(object->isSelected() || editorActive ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+        auto const flagCol = highlighted ? colours.objectSelectedOutlineColour : colours.guiObjectInternalOutlineColour;
+        auto const outlineCol = object->isSelected() || editorActive ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
 
         // Fill the internal of the shape with transparent colour, draw outline & flag with shader
-        nanovg::nvgDrawObjectWithFlag(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(),
-            nanovg::nvgRGBA(0, 0, 0, 0), outlineCol, flagCol,
-            getPlugDataLook(*this).getObjectCornerRadius(), ObjectFlagType::FlagTopBottom, getPlugDataLook(*this).getUseFlagOutline());
+        PlugDataShaders::fillObjectWithFlag(g, b, getPlugDataLook(*this).getObjectCornerRadius(), Colours::transparentBlack, outlineCol, flagCol, PlugDataShaders::FlagTopBottom, getPlugDataLook(*this).getUseFlagOutline());
     }
 
     void lookAndFeelChanged() override

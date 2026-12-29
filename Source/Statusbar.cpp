@@ -401,8 +401,7 @@ private:
 };
 
 Statusbar::Statusbar(PluginEditor* e)
-    : NVGComponent(this)
-    , editor(e)
+    : editor(e)
 {
     zoomSelector = std::make_unique<ZoomLabel>(this);
     addAndMakeVisible(*zoomSelector);

@@ -168,7 +168,7 @@ class LuaObject final : public ObjectBase
 
     int currentTouchIndex = -1;
 
-    UnorderedSegmentedMap<hash32, std::pair<NVGImage, Rectangle<int>>> images;
+    UnorderedSegmentedMap<hash32, VZTexture::Ptr> images;
 
     struct LuaGuiMessage {
         t_symbol* symbol;
@@ -395,25 +395,22 @@ public:
         repaint();
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
-        NVGScopedState scopedState(nvg);
+        VZGraphics::ScopedSaveState const state(g);
 
         frameSwapLock.enter();
         auto frames = currentFrame;
         frameSwapLock.exit();
 
-
-        auto b = getLocalBounds();
-        nanovg::nvgIntersectRoundedScissor(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), getPlugDataLook(*this).getObjectCornerRadius());
+        g.reduceClipRegion(getLocalBounds().toFloat(), getPlugDataLook(*this).getObjectCornerRadius());
 
         for (auto& [layer, layerMessages] : frames) {
-            NVGScopedState layerState(nvg);
+            VZGraphics::ScopedSaveState const layerState(g);
             for (auto& guiMessage : layerMessages) {
-                handleGuiMessage(nvg, layer, guiMessage.symbol, guiMessage.size, guiMessage.data.data());
+                handleGuiMessage(g, guiMessage.symbol, guiMessage.size, guiMessage.data.data());
             }
         }
-
     }
 
     void valueChanged(Value& v) override
@@ -421,114 +418,74 @@ public:
         sendRepaintMessage();
     }
 
-    // Drawing svg with nanovg + nanosvg borrowed from: https://github.com/VCVRack/Rack/blob/v2/src/window/Svg.cpp
-    static void drawSVG(NVGcontext* nvg, char const* svgText)
+    static void drawSVG(VZGraphics& g, char const* svgText)
     {
         std::string svgCopy(svgText);
         auto* svg = nsvgParse(svgCopy.data(), "px", 96);
         if (!svg)
             return;
 
-        auto getNVGColor = [](uint32_t color) -> NVGcolor {
-            return nanovg::nvgRGBA(
-                (color >> 0) & 0xff,
-                (color >> 8) & 0xff,
-                (color >> 16) & 0xff,
-                (color >> 24) & 0xff);
+        auto const setFill = [&g](NSVGpaint const& paint, float const opacity) {
+            auto const getColour = [opacity](uint32_t const colour) {
+                return Colour(static_cast<uint8>(colour), static_cast<uint8>(colour >> 8), static_cast<uint8>(colour >> 16), static_cast<uint8>(colour >> 24)).withMultipliedAlpha(opacity);
+            };
+
+            if (paint.type == NSVG_PAINT_COLOR) {
+                g.setColour(getColour(paint.color));
+                return;
+            }
+
+            auto const& gradient = *paint.gradient;
+            auto const* t = gradient.xform;
+            auto const inverse = AffineTransform(t[0], t[2], t[4], t[1], t[3], t[5]).inverted();
+            auto const start = Point<float>().transformedBy(inverse);
+            bool const isRadial = paint.type == NSVG_PAINT_RADIAL_GRADIENT;
+            auto const end = isRadial ? start.translated(160.0f, 0.0f) : Point<float>(0.0f, 1.0f).transformedBy(inverse);
+            g.setGradientFill(ColourGradient(getColour(gradient.stops[0].color), start, getColour(gradient.stops[gradient.nstops - 1].color), end, isRadial));
         };
 
-        auto getPaint = [&getNVGColor](NVGcontext* nvg, NSVGpaint* p) -> NVGpaint {
-            jassert(p->type == NSVG_PAINT_LINEAR_GRADIENT || p->type == NSVG_PAINT_RADIAL_GRADIENT);
-            NSVGgradient* g = p->gradient;
-            jassert(g->nstops >= 1);
-            NVGcolor icol = getNVGColor(g->stops[0].color);
-            NVGcolor ocol = getNVGColor(g->stops[g->nstops - 1].color);
-
-            float inverse[6];
-            nanovg::nvgTransformInverse(inverse, g->xform);
-
-            Point<float> s, e;
-            // Is it always the case that the gradient should be transformed from (0, 0) to (0, 1)?
-            nanovg::nvgTransformPoint(&s.x, &s.y, inverse, 0, 0);
-            nanovg::nvgTransformPoint(&e.x, &e.y, inverse, 0, 1);
-
-            NVGpaint paint;
-            if (p->type == NSVG_PAINT_LINEAR_GRADIENT)
-                paint = nanovg::nvgLinearGradient(nvg, s.x, s.y, e.x, e.y, icol, ocol);
-            else
-                paint = nanovg::nvgRadialGradient(nvg, s.x, s.y, 0.0, 160, icol, ocol);
-            return paint;
-        };
-
-        int shapeIndex = 0;
-        // Iterate shape linked list
-        for (NSVGshape* shape = svg->shapes; shape; shape = shape->next, shapeIndex++) {
-            // Visibility
+        for (auto const* shape = svg->shapes; shape; shape = shape->next) {
             if (!(shape->flags & NSVG_FLAGS_VISIBLE))
                 continue;
 
-            nanovg::nvgSave(nvg);
-
-            // Opacity
-            if (shape->opacity < 1.0)
-                nanovg::nvgGlobalAlpha(nvg, shape->opacity);
-
-            // Build path
-            nanovg::nvgBeginPath(nvg);
-
-            // Iterate path linked list
-            for (NSVGpath* path = shape->paths; path; path = path->next) {
-                nanovg::nvgMoveTo(nvg, path->pts[0], path->pts[1]);
-                nanovg::nvgPathWinding(nvg, NVG_NONZERO);
-                for (int i = 1; i < path->npts; i += 3) {
-                    float* p = &path->pts[2 * i];
-                    nanovg::nvgBezierTo(nvg, p[0], p[1], p[2], p[3], p[4], p[5]);
+            Path path;
+            for (auto const* subPath = shape->paths; subPath; subPath = subPath->next) {
+                path.startNewSubPath(subPath->pts[0], subPath->pts[1]);
+                for (int i = 1; i < subPath->npts; i += 3) {
+                    auto const* p = &subPath->pts[2 * i];
+                    path.cubicTo(p[0], p[1], p[2], p[3], p[4], p[5]);
                 }
-
-                // Close path
-                if (path->closed)
-                    nanovg::nvgClosePath(nvg);
+                if (subPath->closed)
+                    path.closeSubPath();
             }
 
-            // Fill shape
             if (shape->fill.type) {
-                switch (shape->fill.type) {
-                case NSVG_PAINT_COLOR: {
-                    nanovg::nvgFillColor(nvg, getNVGColor(shape->fill.color));
-                } break;
-                case NSVG_PAINT_LINEAR_GRADIENT:
-                case NSVG_PAINT_RADIAL_GRADIENT: {
-                    nanovg::nvgFillPaint(nvg, getPaint(nvg, &shape->fill));
-                } break;
-                }
-                nanovg::nvgFill(nvg);
+                setFill(shape->fill, shape->opacity);
+                g.fillPath(path);
             }
 
-            // Stroke shape
             if (shape->stroke.type) {
-                nanovg::nvgStrokeWidth(nvg, shape->strokeWidth);
-                // strokeDashOffset, strokeDashArray, strokeDashCount not yet supported
-                nanovg::nvgLineCap(nvg, (NVGlineCap)shape->strokeLineCap);
-                nanovg::nvgLineJoin(nvg, (int)shape->strokeLineJoin);
-
-                switch (shape->stroke.type) {
-                case NSVG_PAINT_COLOR: {
-                    nanovg::nvgStrokeColor(nvg, getNVGColor(shape->stroke.color));
-                } break;
-                case NSVG_PAINT_LINEAR_GRADIENT: {
-                    nanovg::nvgStrokePaint(nvg, getPaint(nvg, &shape->stroke));
-                } break;
-                }
-                nanovg::nvgStroke(nvg);
+                auto const joint = shape->strokeLineJoin == NSVG_JOIN_ROUND ? PathStrokeType::curved : shape->strokeLineJoin == NSVG_JOIN_BEVEL ? PathStrokeType::beveled : PathStrokeType::mitered;
+                auto const cap = shape->strokeLineCap == NSVG_CAP_ROUND ? PathStrokeType::rounded : shape->strokeLineCap == NSVG_CAP_SQUARE ? PathStrokeType::square : PathStrokeType::butt;
+                setFill(shape->stroke, shape->opacity);
+                g.strokePath(path, PathStrokeType(shape->strokeWidth, joint, cap));
             }
-
-            nanovg::nvgRestore(nvg);
         }
 
         nsvgDelete(svg);
     }
 
-    void handleGuiMessage(NVGcontext* nvg, int const layer, t_symbol* sym, int const argc, t_atom* argv)
+    static Path createPath(int const argc, t_atom const* argv)
+    {
+        Path path;
+        for (int i = 0; i + 1 < argc; i += 2) {
+            auto const point = Point<float>(atom_getfloat(argv + i), atom_getfloat(argv + i + 1));
+            i ? path.lineTo(point) : path.startNewSubPath(point);
+        }
+        return path;
+    }
+
+    void handleGuiMessage(VZGraphics& g, t_symbol* sym, int const argc, t_atom* argv)
     {
         auto const& colours = getThemeColours();
 
@@ -542,8 +499,7 @@ public:
                     static_cast<uint8>(clamped(2, 255.0f)));
 
                 currentColour = color.withAlpha(argc >= 4 ? clamped(3, 1.0f) : 1.0f);
-                nanovg::nvgFillColor(nvg, nvgColour(currentColour));
-                nanovg::nvgStrokeColor(nvg, nvgColour(currentColour));
+                g.setColour(currentColour);
             }
             break;
         }
@@ -555,11 +511,7 @@ public:
                 float const y2 = atom_getfloat(argv + 3);
                 float const lineThickness = argc >= 5 ? atom_getfloat(argv + 4) : 1.0f;
 
-                nanovg::nvgStrokeWidth(nvg, lineThickness);
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgMoveTo(nvg, x1, y1);
-                nanovg::nvgLineTo(nvg, x2, y2);
-                nanovg::nvgStroke(nvg);
+                g.drawLine(x1, y1, x2, y2, lineThickness);
             }
             break;
         }
@@ -570,9 +522,7 @@ public:
                 float const w = atom_getfloat(argv + 2);
                 float const h = atom_getfloat(argv + 3);
 
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgEllipse(nvg, x + w / 2, y + h / 2, w / 2, h / 2);
-                nanovg::nvgFill(nvg);
+                g.fillEllipse({ x, y, w, h });
             }
             break;
         }
@@ -584,10 +534,7 @@ public:
                 float const h = atom_getfloat(argv + 3);
                 float const lineThickness = argc >= 5 ? atom_getfloat(argv + 4) : 1.0f;
 
-                nanovg::nvgStrokeWidth(nvg, lineThickness);
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgEllipse(nvg, x + w / 2, y + h / 2, w / 2, h / 2);
-                nanovg::nvgStroke(nvg);
+                g.drawEllipse({ x, y, w, h }, lineThickness);
             }
             break;
         }
@@ -598,7 +545,7 @@ public:
                 float const w = atom_getfloat(argv + 2);
                 float const h = atom_getfloat(argv + 3);
 
-                nanovg::nvgFillRect(nvg, x, y, w, h);
+                g.fillRect(Rectangle<float>(x, y, w, h));
             }
             break;
         }
@@ -610,8 +557,8 @@ public:
                 float const h = atom_getfloat(argv + 3);
                 float const lineThickness = atom_getfloat(argv + 4);
 
-                nanovg::nvgStrokeWidth(nvg, lineThickness);
-                nanovg::nvgStrokeRect(nvg, x, y, w, h);
+                // Rectangles are one device pixel thicker than the width that Lua asks for
+                g.drawRect({ x, y, w, h }, lineThickness + 1.0f / g.getPhysicalPixelScaleFactor());
             }
             break;
         }
@@ -623,7 +570,7 @@ public:
                 float const h = atom_getfloat(argv + 3);
                 float const cornerRadius = atom_getfloat(argv + 4);
 
-                nanovg::nvgFillRoundedRect(nvg, x, y, w, h, cornerRadius);
+                g.fillRoundedRectangle(Rectangle<float>(x, y, w, h), cornerRadius);
             }
             break;
         }
@@ -637,10 +584,7 @@ public:
                 float const cornerRadius = atom_getfloat(argv + 4);
                 float const lineThickness = atom_getfloat(argv + 5);
 
-                nanovg::nvgStrokeWidth(nvg, lineThickness);
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgRoundedRect(nvg, x, y, w, h, cornerRadius);
-                nanovg::nvgStroke(nvg);
+                g.drawRoundedRectangle({ x, y, w, h }, cornerRadius, lineThickness);
             }
             break;
         }
@@ -652,11 +596,7 @@ public:
                 float const y2 = atom_getfloat(argv + 3);
                 float const lineThickness = argc >= 5 ? atom_getfloat(argv + 4) : 1.0f;
 
-                nanovg::nvgStrokeWidth(nvg, lineThickness);
-                nanovg::nvgBeginPath(nvg);
-                nanovg::nvgMoveTo(nvg, x1, y1);
-                nanovg::nvgLineTo(nvg, x2, y2);
-                nanovg::nvgStroke(nvg);
+                g.drawLine(x1, y1, x2, y2, lineThickness);
             }
             break;
         }
@@ -711,10 +651,7 @@ public:
                     break; // TOP
                 }
 
-                auto* llgc = cnv->editor->getNanoLLGC();
-                Graphics g(*llgc);
-                NVGGraphicsContext::ScopedAnchoredDraw anchor(*llgc, getLocalBounds().toFloat());
-                layout.draw(g, Rectangle<float>(ax, ay, w, textH + 5));
+                g.drawTextLayout(layout, Rectangle<float>(ax, ay, w, textH), false);
             }
             break;
         }
@@ -722,100 +659,60 @@ public:
             if (argc < 2)
                 break;
 
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgMoveTo(nvg, atom_getfloat(argv), atom_getfloat(argv + 1));
-            for (int i = 1; i < argc / 2; i++) {
-                float const x = atom_getfloat(argv + i * 2);
-                float const y = atom_getfloat(argv + i * 2 + 1);
-                nanovg::nvgLineTo(nvg, x, y);
-            }
-
-            nanovg::nvgClosePath(nvg);
-            nanovg::nvgFill(nvg);
+            auto path = createPath(argc, argv);
+            path.closeSubPath();
+            g.fillPath(path);
             break;
         }
         case hash("lua_stroke_path"): {
             if (argc < 3)
                 break;
 
-            nanovg::nvgBeginPath(nvg);
-            auto const strokeWidth = atom_getfloat(argv);
-
-            int const numPoints = (argc - 1) / 2;
-            nanovg::nvgMoveTo(nvg, atom_getfloat(argv + 1), atom_getfloat(argv + 2));
-            for (int i = 1; i < numPoints; i++) {
-                float const x = atom_getfloat(argv + i * 2 + 1);
-                float const y = atom_getfloat(argv + i * 2 + 2);
-                nanovg::nvgLineTo(nvg, x, y);
-            }
-
-            nanovg::nvgStrokeWidth(nvg, strokeWidth);
-            nanovg::nvgStroke(nvg);
+            g.strokePath(createPath(argc - 1, argv + 1), PathStrokeType(atom_getfloat(argv)));
             break;
         }
         case hash("lua_fill_all"): {
-            auto const bounds = getLocalBounds();
-            auto const outlineColour = nvgColour(isSelected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+            auto const bounds = getLocalBounds().toFloat();
+            auto const outlineColour = isSelected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
 
-            nanovg::nvgDrawRoundedRect(nvg, bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), nvgColour(currentColour), outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+            g.fillRoundedRectangle(bounds, getPlugDataLook(*this).getObjectCornerRadius(), currentColour, outlineColour);
 
             // Make sure subsequent draw calls cannot render over the outline
-            nanovg::nvgIntersectRoundedScissor(nvg, bounds.getX() + 0.75f, bounds.getY() + 0.75f, bounds.getWidth() - 1.5f, bounds.getHeight() - 1.5f, getPlugDataLook(*this).getObjectCornerRadius());
+            g.reduceClipRegion(bounds.reduced(0.75f), getPlugDataLook(*this).getObjectCornerRadius());
             break;
         }
         case hash("lua_draw_svg"): {
             if (argc >= 3) {
-                float const x = atom_getfloat(argv + 1);
-                float const y = atom_getfloat(argv + 2);
-                nanovg::nvgSave(nvg);
-                nanovg::nvgTranslate(nvg, x, y);
-                drawSVG(nvg, atom_getsymbol(argv)->s_name);
-                nanovg::nvgRestore(nvg);
+                VZGraphics::ScopedSaveState const state(g);
+                g.addTransform(AffineTransform::translation(atom_getfloat(argv + 1), atom_getfloat(argv + 2)));
+                drawSVG(g, atom_getsymbol(argv)->s_name);
             }
             break;
         }
         case hash("lua_draw_image"): {
             if (argc >= 3) {
                 auto* path = atom_getsymbol(argv)->s_name;
-                auto pathHash = hash(path);
-                if (!images.contains(pathHash) || !images.at(pathHash).first.isValid()) {
-                    auto findFile = [this](String const& name) {
-                        if (auto patch = cnv->patch.getPointer()) {
-                            if ((name.startsWith("/") || name.startsWith("./") || name.startsWith("../")) && File(name).existsAsFile()) {
-                                return File(name);
-                            }
-
-                            char dir[MAXPDSTRING];
-                            char* file;
-
-                            int const fd = canvas_open(patch.get(), name.toRawUTF8(), "", dir, &file, MAXPDSTRING, 0);
-                            if (fd >= 0) {
-                                sys_close(fd);
-                                return File(String::fromUTF8(dir)).getChildFile(String::fromUTF8(file));
-                            }
+                auto findFile = [this](String const& name) {
+                    if (auto patch = cnv->patch.getPointer()) {
+                        if ((name.startsWith("/") || name.startsWith("./") || name.startsWith("../")) && File(name).existsAsFile()) {
+                            return File(name);
                         }
-                        return File(name);
-                    };
 
-                    auto file = findFile(String::fromUTF8(path));
-                    if (!file.existsAsFile())
-                        return;
+                        char dir[MAXPDSTRING];
+                        char* file;
 
-                    // JPEGs and opaque PNGs load as RGB on Windows and Linux, which NVGImage can't upload
-                    auto image = ImageFileFormat::loadFrom(file).convertedToFormat(Image::ARGB);
-                    if (!image.isValid())
-                        return;
+                        int const fd = canvas_open(patch.get(), name.toRawUTF8(), "", dir, &file, MAXPDSTRING, 0);
+                        if (fd >= 0) {
+                            sys_close(fd);
+                            return File(String::fromUTF8(dir)).getChildFile(String::fromUTF8(file));
+                        }
+                    }
+                    return File(name);
+                };
 
-                    images[pathHash].first.loadJUCEImage(nvg, image);
-                    images[pathHash].second = image.getBounds();
-                }
-
-                float const x = atom_getfloat(argv + 1);
-                float const y = atom_getfloat(argv + 2);
-                nanovg::nvgSave(nvg);
-                nanovg::nvgTranslate(nvg, x, y);
-                images.at(pathHash).first.render(nvg, images[pathHash].second);
-                nanovg::nvgRestore(nvg);
+                g.drawTexture(images[hash(path)], { atom_getfloat(argv + 1), atom_getfloat(argv + 2) }, [&] {
+                    return ImageFileFormat::loadFrom(findFile(String::fromUTF8(path)));
+                });
             }
             break;
         }
@@ -823,7 +720,7 @@ public:
             if (argc >= 2) {
                 float const tx = atom_getfloat(argv);
                 float const ty = atom_getfloat(argv + 1);
-                nanovg::nvgTranslate(nvg, tx, ty);
+                g.addTransform(AffineTransform::translation(tx, ty));
             }
             break;
         }
@@ -831,13 +728,13 @@ public:
             if (argc >= 2) {
                 float const sx = atom_getfloat(argv);
                 float const sy = atom_getfloat(argv + 1);
-                nanovg::nvgScale(nvg, sx, sy);
+                g.addTransform(AffineTransform::scale(sx, sy));
             }
             break;
         }
         case hash("lua_reset_transform"): {
-            nanovg::nvgRestore(nvg);
-            nanovg::nvgSave(nvg);
+            g.restoreState();
+            g.saveState();
             break;
         }
         default:

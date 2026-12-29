@@ -4,14 +4,10 @@
  // WARRANTIES, see the file, "LICENSE.txt," in this distribution.
  */
 #include <juce_gui_basics/juce_gui_basics.h>
-#include <juce_opengl/juce_opengl.h>
-using namespace juce::gl;
 
 #include <queue>
 
-#include <nanovg_async.h>
 #include "Utility/Config.h"
-#include "Utility/NVGUtils.h"
 #include "Utility/SettingsFile.h"
 
 #include "Connection.h"
@@ -26,8 +22,7 @@ using namespace juce::gl;
 #include "Components/ConnectionMessageDisplay.h"
 
 Connection::Connection(Canvas* parent, Iolet* s, Iolet* e, pd::WeakReference const& oc)
-    : NVGComponent(this)
-    , inlet(s->isInlet() ? s : e)
+    : inlet(s->isInlet() ? s : e)
     , outlet(s->isInlet() ? e : s)
     , inobj(inlet->getObject())
     , outobj(outlet->getObject())
@@ -123,20 +118,16 @@ void Connection::lookAndFeelChanged()
 
     auto const& colours = getThemeColours(*this);
 
-    handleColour = outlet->isSignal() ? nvgColour(colours.dataColour) : nvgColour(colours.signalColour);
-    shadowColour = nvgColour(colours.canvasBackgroundColour.contrasting(0.06f).withAlpha(0.24f));
-    outlineColour = nvgColour(colours.objectOutlineColour);
-
-    if (connectionStyle != getPlugDataLook(*this).getConnectionStyle()) {
-        connectionStyle = getPlugDataLook(*this).getConnectionStyle();
-        cachedPath.clear();
-    }
+    handleColour = outlet->isSignal() ? colours.dataColour : colours.signalColour;
+    shadowColour = colours.canvasBackgroundColour.contrasting(0.06f).withAlpha(0.24f);
+    outlineColour = colours.objectOutlineColour;
+    connectionStyle = getPlugDataLook(*this).getConnectionStyle();
 
     updatePath();
     repaint();
 }
 
-NVGcolor Connection::getConnectionColour() const
+Colour Connection::getConnectionColour() const
 {
     auto const& colours = getThemeColours(*this);
 
@@ -150,70 +141,39 @@ NVGcolor Connection::getConnectionColour() const
             c = colours.dataColour;
         }
     }
-    return nvgColour(isHovering ? c.brighter() : c);
+    return (isHovering ? c.brighter() : c).interpolatedWith(colours.dataColour, activity);
 }
 
-void Connection::render(NVGcontext* nvg)
+void Connection::render(VZGraphics& g)
 {
-    auto connectionColour = getConnectionColour();
-    nanovg::nvgTranslate(nvg, getX(), getY());
+    VZGraphics::ScopedSaveState const state(g);
+    g.setOrigin(getPosition());
 
-    bool isSignalCable = cableType == SignalCable && connectionStyle != PlugDataLook::ConnectionStyleVanilla;
-    auto dashColor = shadowColour;
-    if (isSignalCable) {
-        dashColor.a = 255;
-        dashColor.r *= 0.4f;
-        dashColor.g *= 0.4f;
-        dashColor.b *= 0.4f;
-    }
+    auto const connectionColour = getConnectionColour();
+    auto const cableThickness = getPathWidth();
 
-    float cableThickness = getPathWidth();
-
-    // Draw a fake path dot if the path is less than 1pt in length.
-    // Paths don't draw currently if they have length of zero points
+    // Paths that are shorter than a pixel don't get drawn, so draw a dot
     if (pathLength < 1.0f) {
-        auto pathFromOrigin = getPath();
-        pathFromOrigin.applyTransform(AffineTransform::translation(-getX(), -getY()));
-        auto startPoint = pathFromOrigin.getPointAlongPath(0.0);
-
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgFillColor(nvg, shadowColour);
-        nanovg::nvgCircle(nvg, startPoint.x, startPoint.y, cableThickness * 0.5f); // cableThickness is diameter, while circle is radius
-        nanovg::nvgFill(nvg);
-
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgFillColor(nvg, connectionColour);
-        nanovg::nvgCircle(nvg, startPoint.x, startPoint.y, cableThickness * 0.25f);
-        nanovg::nvgFill(nvg);
+        auto const dot = Rectangle<float>(cableThickness, cableThickness).withCentre(pathFromOrigin->getPointAlongPath(0.0f));
+        g.setColour(shadowColour);
+        g.fillEllipse(dot);
+        g.setColour(connectionColour);
+        g.fillEllipse(dot.reduced(cableThickness * 0.25f));
         return;
     }
 
-    float dashSize = isSignalCable ? numSignalChannels <= 1 ? 2.5f : 1.5f : 0.0f;
-    auto useGradientLook = getPlugDataLook(*this).getUseGradientConnectionLook() && !(isSelected() || isHovering);
-    auto showActivity = cableType == DataCable && cnv->shouldShowConnectionActivity();
-    nanovg::nvgStrokePaint(nvg, nanovg::nvgDoubleStroke(nvg, connectionColour, shadowColour, dashColor, dashSize, useGradientLook, showActivity, offset));
-    nanovg::nvgStrokeWidth(nvg, cableThickness);
-
-    bool cacheHit = cachedPath.stroke();
-    if (!cacheHit) {
-        auto pathFromOrigin = getPath();
-        pathFromOrigin.applyTransform(AffineTransform::translation(-getX(), -getY()));
-
-        setJUCEPath(nvg, pathFromOrigin);
-        nanovg::nvgStroke(nvg);
-        cachedPath.save(nvg);
+    PlugDataShaders::ConnectionCord cord { .thickness = cableThickness, .colour = connectionColour, .outlineColour = shadowColour };
+    cord.hasGradient = getPlugDataLook(*this).getUseGradientConnectionLook() && !(isSelected() || isHovering);
+    if (cableType == SignalCable && connectionStyle != PlugDataLook::ConnectionStyleVanilla) {
+        cord.dashColour = getSignalDashColour(shadowColour);
+        cord.dashLength = numSignalChannels <= 1 ? 2.5f : 1.5f;
     }
+    PlugDataShaders::drawConnectionCord(g, pathFromOrigin, cord);
 
     if (isSelected() && isHovering) {
-        auto expandedStartHandle = isInStartReconnectHandle ? startReconnectHandle.expanded(3.0f) : startReconnectHandle;
-        auto expandedEndHandle = isInEndReconnectHandle ? endReconnectHandle.expanded(3.0f) : endReconnectHandle;
-
-        nanovg::nvgFillColor(nvg, handleColour);
-
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgCircle(nvg, expandedStartHandle.getCentreX() - getX(), expandedStartHandle.getCentreY() - getY(), expandedStartHandle.getWidth() / 2);
-        nanovg::nvgCircle(nvg, expandedEndHandle.getCentreX() - getX(), expandedEndHandle.getCentreY() - getY(), expandedEndHandle.getWidth() / 2);
-        nanovg::nvgFill(nvg);
+        g.setColour(handleColour);
+        g.fillEllipse(startReconnectHandle.expanded(isInStartReconnectHandle ? 3.0f : 0.0f) - getPosition().toFloat());
+        g.fillEllipse(endReconnectHandle.expanded(isInEndReconnectHandle ? 3.0f : 0.0f) - getPosition().toFloat());
     }
 }
 
@@ -222,7 +182,7 @@ bool Connection::isOutletHovered() const
     return cableType == DataCable && outlet && outlet->isHovered();
 }
 
-void Connection::renderConnectionOrder(NVGcontext* nvg, SmallArray<Point<float>>& positions) const
+void Connection::renderConnectionOrder(VZGraphics& g, SmallArray<Point<float>>& positions) const
 {
     constexpr auto radius = 7.0f;
     // Start near the outlet and stagger labels only where the cables are close together.
@@ -238,15 +198,8 @@ void Connection::renderConnectionOrder(NVGcontext* nvg, SmallArray<Point<float>>
     if (!isVisible())
         return;
 
-    nanovg::nvgBeginPath(nvg);
-    nanovg::nvgStrokeColor(nvg, outlineColour);
-    nanovg::nvgFillColor(nvg, getConnectionColour());
-    nanovg::nvgCircle(nvg, pos.x, pos.y, radius);
-    nanovg::nvgStrokeWidth(nvg, 1.0f);
-    nanovg::nvgFill(nvg);
-    nanovg::nvgStroke(nvg);
-
-    Fonts::drawText(cnv->editor->getNanoLLGC(), String(positions.size()), Rectangle<float>(radius, radius).withCentre(pos), Fonts::getDefaultFont(9), getThemeColours(*this).objectSelectedOutlineColour.contrasting(), Justification::centred);
+    g.fillRoundedRectangle(Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(pos).expanded(0.5f), radius + 0.5f, getConnectionColour(), outlineColour);
+    Fonts::drawText(g, String(positions.size()), Rectangle<float>(radius, radius).withCentre(pos), Fonts::getDefaultFont(9), getThemeColours(*this).objectSelectedOutlineColour.contrasting(), Justification::centred);
 }
 
 void Connection::pushPathState(bool const force)
@@ -913,6 +866,10 @@ void Connection::setPath(Path const& newPath)
 {
     path = newPath;
     updateBounds();
+
+    auto movedPath = std::make_shared<Path>(path);
+    movedPath->applyTransform(AffineTransform::translation(-getPosition().toFloat()));
+    pathFromOrigin = std::move(movedPath);
 }
 
 void Connection::updateBounds()
@@ -1016,7 +973,6 @@ void Connection::componentMovedOrResized(Component& component, bool wasMoved, bo
     }
 
     previousPStart = pstart;
-    cachedPath.clear();
 
     if (currentPlan.size() <= 2) {
         updatePath();
@@ -1207,8 +1163,6 @@ void Connection::updatePath()
 
     clipRegion.add(startReconnectHandle.toNearestIntEdges().expanded(4));
     clipRegion.add(endReconnectHandle.toNearestIntEdges().expanded(4));
-
-    cachedPath.clear();
 }
 
 bool Connection::intersectsRectangle(Rectangle<int> const rectToIntersect) const
@@ -1610,7 +1564,7 @@ void Connection::updateDebugSettings()
 {
     if (!cnv->shouldShowConnectionActivity()) {
         updater.reset();
-        offset = 0.0f;
+        activity = 0.0f;
     }
 
     if (!plugdata_debugging_enabled()) {
@@ -1626,9 +1580,9 @@ void Connection::receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& at
     if (cableType == DataCable && cnv->shouldShowConnectionActivity()) {
         if (!updater) {
             updater = std::make_unique<VBlankAnimatorUpdater>(this);
-            updater->addAnimator(activityStateAnimator);
+            updater->addAnimator(activityAnimator);
         }
-        activityStateAnimator.start();
+        activityAnimator.start();
     }
 
     outobj->triggerOverlayActiveState();

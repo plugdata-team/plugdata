@@ -161,50 +161,39 @@ public:
         }
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
         auto const b = getLocalBounds().toFloat();
 
-        auto const outlineColour = nvgColour(object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
+        auto const outlineColour = object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
         bool const theme = getValue<bool>(useTheme);
         auto const backgroundColour = getValue<bool>(transparent) ? Colours::transparentBlack : theme ? colours.guiObjectBackgroundColour : getValue<Colour>(secondaryColour);
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), nvgColour(backgroundColour), outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), backgroundColour, outlineColour);
 
         auto const dx = getWidth() * 0.125f;
         auto const dy = getHeight() * 0.25f;
 
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgStrokeColor(nvg, nvgColour(theme ? colours.guiObjectInternalOutlineColour : getValue<Colour>(gridColour)));
-        nanovg::nvgStrokeWidth(nvg, 1.0f);
-
-        auto xx = dx;
-        for (int i = 0; i < 7; i++) {
-            nanovg::nvgMoveTo(nvg, xx, 1.0f);
-            nanovg::nvgLineTo(nvg, xx, getHeight() - 1.0f);
-            xx += dx;
+        Path grid;
+        for (int i = 1; i < 8; i++) {
+            grid.startNewSubPath(i * dx, 1.0f);
+            grid.lineTo(i * dx, getHeight() - 1.0f);
         }
-
-        auto yy = dy;
-        for (int i = 0; i < 3; i++) {
-            nanovg::nvgMoveTo(nvg, 1.0f, yy);
-            nanovg::nvgLineTo(nvg, getWidth() - 1.0f, yy);
-            yy += dy;
+        for (int i = 1; i < 4; i++) {
+            grid.startNewSubPath(1.0f, i * dy);
+            grid.lineTo(getWidth() - 1.0f, i * dy);
         }
+        g.setColour(theme ? colours.guiObjectInternalOutlineColour : getValue<Colour>(gridColour));
+        g.strokePath(grid, PathStrokeType(1.0f));
 
-        nanovg::nvgStroke(nvg);
-
-        NVGScopedState scopedState(nvg);
-        nanovg::nvgIntersectScissor(nvg, b.getX() + 1.0f, b.getY() + 1.0f, b.getWidth() - 2.0f, b.getHeight() - 2.0f);
+        VZGraphics::ScopedSaveState const state(g);
+        g.reduceClipRegion(b.reduced(1.0f));
         auto const lineColour = theme ? colours.canvasTextColour : getValue<Colour>(primaryColour);
         if (mode && !x_buffer.empty()) {
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgStrokeColor(nvg, nvgColour(lineColour));
-            nanovg::nvgStrokeWidth(nvg, getValue<int>(lineWidth));
-            nanovg::nvgLineJoin(nvg, NVG_MITER);
-            nanovg::nvgLineCap(nvg, NVG_BUTT);
+            Path trace;
+            trace.preallocateSpace(static_cast<int>(x_buffer.size()) * 3);
 
             // Line ends fall outside the scissor, so the trace runs edge to edge
             float const w = getWidth() + 2.0f, h = getHeight() - 2.0f, dt = 1.0f / std::max<size_t>(1, x_buffer.size() - 1);
@@ -212,23 +201,27 @@ public:
             for (size_t i = 0; i < x_buffer.size(); i++) {
                 float const amplitude = normalise(mode == 1 ? x_buffer[i] : y_buffer[i], yMid, ySpan), t = dt * i;
                 auto const p = mode == 1 ? Point(t, amplitude) : mode == 2 ? Point(amplitude, t) : Point(normalise(x_buffer[i], xMid, xSpan), amplitude);
-                (i ? nanovg::nvgLineTo : nanovg::nvgMoveTo)(nvg, p.x * w - 1.0f, (1.0f - p.y) * h + 1.0f);
+                auto const position = Point<float>(p.x * w - 1.0f, (1.0f - p.y) * h + 1.0f);
+                if (i == 0)
+                    trace.startNewSubPath(position);
+                else
+                    trace.lineTo(position);
             }
-            nanovg::nvgStroke(nvg);
+            g.setColour(lineColour);
+            g.strokePath(trace, PathStrokeType(getValue<int>(lineWidth)));
         }
 
-        auto* nvgContext = cnv->editor->getNanoLLGC();
         auto const font = Fonts::getDefaultFont(11);
         if (getValue<bool>(autoFitX) && frequency > 0)
-            Fonts::drawText(nvgContext, String(frequency, frequency < 1000 ? 1 : 0) + " Hz", b.reduced(4, 2), font, lineColour, Justification::bottomLeft);
+            Fonts::drawText(g, String(frequency, frequency < 1000 ? 1 : 0) + " Hz", b.reduced(4, 2), font, lineColour, Justification::bottomLeft);
 
         if (getValue<bool>(autoFitY) && (mode == 1 || mode == 3)) {
             auto const label = [](double v) { // two significant digits, like ELSE
                 return String(v, v == 0 ? 0 : std::clamp(1 - static_cast<int>(std::floor(std::log10(std::abs(v)))), 0, 6));
             };
             auto const half = ySpan / (2 * getValue<float>(yMultiplier) * SCOPE_HEADROOM); // the trace's own range
-            Fonts::drawText(nvgContext, label(yMid + half), b.reduced(4, 2), font, lineColour, Justification::topRight);
-            Fonts::drawText(nvgContext, label(yMid - half), b.reduced(4, 2), font, lineColour, Justification::bottomRight);
+            Fonts::drawText(g, label(yMid + half), b.reduced(4, 2), font, lineColour, Justification::topRight);
+            Fonts::drawText(g, label(yMid - half), b.reduced(4, 2), font, lineColour, Justification::bottomRight);
         }
     }
 

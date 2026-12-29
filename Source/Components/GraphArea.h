@@ -5,9 +5,10 @@
  */
 #pragma once
 
+#include "Utility/PlugDataShaders.h"
+
 // Graph bounds component
 class GraphArea final : public Component
-    , public NVGComponent
     , public Value::Listener
     , public ModifierKeyListener {
     ComponentBoundsConstrainer constrainer;
@@ -19,8 +20,7 @@ class GraphArea final : public Component
 
 public:
     explicit GraphArea(Canvas* parent)
-        : NVGComponent(this)
-        , resizer(this, &constrainer)
+        : resizer(this, &constrainer)
         , canvas(parent)
     {
         addAndMakeVisible(resizer);
@@ -52,16 +52,16 @@ public:
         setVisible(!getValue<bool>(v));
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g)
     {
         auto const& colours = getThemeColours(*this);
 
         auto lineBounds = getLocalBounds().toFloat().reduced(4.0f);
 
-        nanovg::nvgDrawRoundedRect(nvg, lineBounds.getX(), lineBounds.getY(), lineBounds.getWidth(), lineBounds.getHeight(), nanovg::nvgRGBA(0, 0, 0, 0), nvgColour(colours.graphAreaColour), getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(lineBounds, getPlugDataLook(*this).getObjectCornerRadius(), Colours::transparentBlack, colours.graphAreaColour);
 
         if (!getValue<bool>(canvas->locked)) {
-            canvas->renderResizeHandles(nvg, nvgColour(colours.graphAreaColour), lineBounds.expanded(3.0f));
+            PlugDataShaders::drawCornerHandles(g, lineBounds.expanded(3.0f), getPlugDataLook(*this).getObjectCornerRadius(), colours.graphAreaColour);
         }
     }
 

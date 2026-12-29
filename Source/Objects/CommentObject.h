@@ -46,19 +46,12 @@ public:
         updateTextLayout();
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
-        auto const bounds = getLocalBounds();
-
-        auto& llgc = *cnv->editor->getNanoLLGC();
-        if (editor) {
-            llgc.renderComponent(*editor);
-        } else {
-            Graphics g(llgc);
-            auto const textBounds = border.subtractedFrom(bounds).toFloat();
-            NVGGraphicsContext::ScopedAnchoredDraw anchor(llgc, textBounds);
-            layout.draw(g, textBounds);
-        }
+        if (editor)
+            g.drawComponent(*editor);
+        else
+            layout.draw(g, border.subtractedFrom(getLocalBounds()).toFloat());
     }
 
     void mouseEnter(MouseEvent const&) override

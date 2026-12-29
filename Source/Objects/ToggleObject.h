@@ -74,37 +74,28 @@ public:
         setToggleStateFromFloat(value);
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
         auto const b = getLocalBounds().toFloat();
 
-        auto const bgColour = ::getValue<Colour>(iemHelper.secondaryColour);
+        auto const backgroundColour = ::getValue<Colour>(iemHelper.secondaryColour);
+        auto const toggledColour = ::getValue<Colour>(iemHelper.primaryColour);
+        auto const untoggledColour = ::getValue<Colour>(iemHelper.primaryColour).interpolatedWith(backgroundColour, 0.8f);
 
-        auto const backgroundColour = nvgColour(bgColour);
-        auto const toggledColour = nvgColour(::getValue<Colour>(iemHelper.primaryColour));
-        auto const untoggledColour = nvgColour(::getValue<Colour>(iemHelper.primaryColour).interpolatedWith(::getValue<Colour>(iemHelper.secondaryColour), 0.8f));
-        auto const selectedOutlineColour = nvgColour(colours.objectSelectedOutlineColour);
-        auto const outlineColour = nvgColour(colours.objectOutlineColour);
-
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), backgroundColour, object->isSelected() ? selectedOutlineColour : outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), backgroundColour, object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
 
         auto const sizeReduction = std::min(1.0f, getWidth() / 20.0f);
         float const margin = (getWidth() * 0.08f + 4.5f) * sizeReduction;
-        auto const crossBounds = getLocalBounds().toFloat().reduced(margin);
+        auto const crossBounds = b.reduced(margin);
 
         auto const max = std::max(crossBounds.getWidth(), crossBounds.getHeight());
         auto const strokeWidth = std::max(max * 0.15f, 2.0f) * sizeReduction;
 
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgMoveTo(nvg, crossBounds.getX(), crossBounds.getY());
-        nanovg::nvgLineTo(nvg, crossBounds.getRight(), crossBounds.getBottom());
-        nanovg::nvgMoveTo(nvg, crossBounds.getRight(), crossBounds.getY());
-        nanovg::nvgLineTo(nvg, crossBounds.getX(), crossBounds.getBottom());
-        nanovg::nvgStrokeColor(nvg, toggleState ? toggledColour : untoggledColour);
-        nanovg::nvgStrokeWidth(nvg, strokeWidth);
-        nanovg::nvgStroke(nvg);
+        g.setColour(toggleState ? toggledColour : untoggledColour);
+        g.drawLine({ crossBounds.getTopLeft(), crossBounds.getBottomRight() }, strokeWidth);
+        g.drawLine({ crossBounds.getTopRight(), crossBounds.getBottomLeft() }, strokeWidth);
     }
 
     void toggleObject(Point<int> position) override

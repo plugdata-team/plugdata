@@ -9,10 +9,10 @@
 #include "Utility/Config.h"
 #include "Pd/MessageListener.h"
 
+class VZGraphics;
 class PluginProcessor;
 class Canvas;
 class Connection;
-struct NVGcontext;
 
 // Plays the messages that go through visible connections one by one, in the order Pd sent them.
 // A busy patch sends more than we can play: messages are then kept in consecutive runs, with a gap after each run.
@@ -26,7 +26,7 @@ public:
     bool isEnabled() const { return enabled; }
     bool isPaused() const { return getValue<bool>(paused); }
     void step();
-    void render(Canvas const* cnv, NVGcontext* nvg, Rectangle<int> invalidRegion) const;
+    void render(Canvas const* cnv, VZGraphics& g) const;
 
     Value paused = Value(var(false));
 

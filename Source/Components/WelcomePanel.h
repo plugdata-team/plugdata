@@ -5,16 +5,13 @@
 */
 
 #pragma once
-#include "NVGSurface.h"
+#include <vezel/vezel.h>
 #include "Utility/Autosave.h"
 #include "Utility/Fonts.h"
-#include "Utility/NVGGraphicsContext.h"
-#include "Utility/NVGUtils.h"
 #include "Components/BouncingViewport.h"
 #include "Utility/PatchInfo.h"
 
 class WelcomePanel final : public Component
-    , public NVGComponent
     , public AsyncUpdater {
     using PatchSilhouette = SmallArray<Rectangle<int>>;
 
@@ -234,60 +231,17 @@ class WelcomePanel final : public Component
         g.strokePath(footerPath, PathStrokeType(1.0f));
     }
 
-    void updateTileBackgroundCache(NVGGraphicsContext& graphicsContext, Rectangle<int> const tileBounds)
-    {
-        auto* nvg = graphicsContext.getContext();
-        auto const scale = graphicsContext.getPhysicalPixelScaleFactor();
-        auto const logicalWidth = tileBounds.getWidth();
-        auto const logicalHeight = tileBounds.getHeight();
-        auto const logicalSize = Point<int>(logicalWidth, logicalHeight);
-        auto const imageWidth = jmax(1, roundToInt(logicalWidth * scale));
-        auto const imageHeight = jmax(1, roundToInt(logicalHeight * scale));
-
-        auto const cacheNeedsUpdate = tileBackgroundContext != nvg
-            || tileBackgroundSize != logicalSize
-            || !approximatelyEqual(tileBackgroundScale, scale)
-            || tileBackingImage.needsUpdate(imageWidth, imageHeight)
-            || hoveredTileBackingImage.needsUpdate(imageWidth, imageHeight);
-
-        if (!cacheNeedsUpdate)
-            return;
-
-        auto const colours = getThemeColours(*this);
-        auto const imageBounds = Rectangle<int>(logicalWidth, logicalHeight);
-
-        tileBackingImage = NVGImage(nvg, imageWidth, imageHeight, [imageBounds, scale, colours](Graphics& imageGraphics) {
-            imageGraphics.addTransform(AffineTransform::scale(scale));
-            paintTileBacking(imageGraphics, imageBounds, colours, false);
-        });
-
-        hoveredTileBackingImage = NVGImage(nvg, imageWidth, imageHeight, [imageBounds, scale, colours](Graphics& imageGraphics) {
-            imageGraphics.addTransform(AffineTransform::scale(scale));
-            paintTileBacking(imageGraphics, imageBounds, colours, true);
-        });
-
-        tileBackgroundContext = nvg;
-        tileBackgroundSize = logicalSize;
-        tileBackgroundScale = scale;
-    }
-
     void drawTileBacking(Graphics& g, Rectangle<int> const tileBounds, bool const isHovered)
     {
-        if (auto* graphicsContext = dynamic_cast<NVGGraphicsContext*>(&g.getInternalContext())) {
-            updateTileBackgroundCache(*graphicsContext, tileBounds);
-            auto& image = isHovered ? hoveredTileBackingImage : tileBackingImage;
-            image.render(graphicsContext->getContext(), tileBounds);
-            return;
+        auto const imageBounds = tileBounds.withZeroOrigin() * g.getInternalContext().getPhysicalPixelScaleFactor();
+        auto& image = isHovered ? hoveredTileBackingImage : tileBackingImage;
+        if (image.getBounds() != imageBounds) {
+            image = Image(Image::ARGB, imageBounds.getWidth(), imageBounds.getHeight(), true);
+            Graphics imageGraphics(image);
+            imageGraphics.addTransform(RectanglePlacement(RectanglePlacement::stretchToFit).getTransformToFit(tileBounds.toFloat(), imageBounds.toFloat()));
+            paintTileBacking(imageGraphics, tileBounds, getThemeColours(*this), isHovered);
         }
-
-        paintTileBacking(g, tileBounds, getThemeColours(*this), isHovered);
-    }
-
-    void invalidateTileBackgroundCache()
-    {
-        tileBackgroundScale = 0.0f;
-        tileBackingImage.setDirty();
-        hoveredTileBackingImage.setDirty();
+        g.drawImage(image, tileBounds.toFloat());
     }
 
     class WelcomePanelTile final : public Component {
@@ -331,7 +285,7 @@ class WelcomePanel final : public Component
             , thumbnailFile(thumbnail)
             , patchFile(patchFile)
         {
-            setCachedComponentImage(new NVGSurface::CommandBufferCache(*this));
+            setCachedComponentImage(new VZComponentPainter(*this, VZComponentPainter::CacheUntilRepaint));
 
             tileName = patchFile.getFileNameWithoutExtension();
             tileSubtitle = patchAuthor;
@@ -352,7 +306,7 @@ class WelcomePanel final : public Component
             , thumbnailFile(thumbnail)
             , patchFile(patchFile)
         {
-            setCachedComponentImage(new NVGSurface::CommandBufferCache(*this));
+            setCachedComponentImage(new VZComponentPainter(*this, VZComponentPainter::CacheUntilRepaint));
 
             tileName = patchFile.getFileNameWithoutExtension();
 
@@ -625,14 +579,8 @@ class WelcomePanel final : public Component
                     g.setColour(colours.objectSelectedOutlineColour.withAlpha(0.3f));
                     auto const cornerRadius = getPlugDataLook(*this).getObjectCornerRadius();
 
-                    if (auto* graphicsContext = dynamic_cast<NVGGraphicsContext*>(&g.getInternalContext())) {
-                        auto* nvg = graphicsContext->getContext();
-                        for (auto const& rect : patchSilhouette)
-                            nanovg::nvgFillRoundedRect(nvg, rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight(), cornerRadius);
-                    } else {
-                        for (auto const& rect : patchSilhouette)
-                            g.fillRoundedRectangle(rect.toFloat(), cornerRadius);
-                    }
+                    for (auto const& rect : patchSilhouette)
+                        g.fillRoundedRectangle(rect.toFloat(), cornerRadius);
                     g.restoreState();
                 }
             } else {
@@ -724,8 +672,7 @@ public:
     };
 
     explicit WelcomePanel(PluginEditor* pluginEditor)
-        : NVGComponent(this)
-        , editor(pluginEditor)
+        : editor(pluginEditor)
     {
         viewport.setViewedComponent(&contentComponent, false);
         viewport.setScrollBarsShown(true, false, false, false);
@@ -1101,7 +1048,7 @@ public:
 
     void lookAndFeelChanged() override
     {
-        invalidateTileBackgroundCache();
+        tileBackingImage = hoveredTileBackingImage = {};
         if (isVisible()) {
             triggerAsyncUpdate();
         }
@@ -1121,11 +1068,8 @@ public:
     UnorderedMap<String, PatchSilhouette> patchSilhouetteCache;
     ThreadPool silhouetteLoader = ThreadPool(2);
 
-    NVGImage tileBackingImage;
-    NVGImage hoveredTileBackingImage;
-    NVGcontext* tileBackgroundContext = nullptr;
-    Point<int> tileBackgroundSize;
-    float tileBackgroundScale = 0.0f;
+    // All tiles share these, so they only have to draw their shadow once
+    Image tileBackingImage, hoveredTileBackingImage;
 
     // To make the library panel update automatically
     class LibraryFSListener final : public FileSystemWatcher::Listener {

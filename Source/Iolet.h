@@ -4,16 +4,15 @@
 
 #pragma once
 
+class VZGraphics;
 class Connection;
 class Object;
 class Canvas;
-struct NVGcontext;
 
 class Iolet final : public Component
     , public SettableTooltipClient
     , public Value::Listener
-    , public SettingsFileListener
-    , public NVGComponent {
+    , public SettingsFileListener {
 public:
     enum IoletType {
         Data,
@@ -35,7 +34,8 @@ public:
 
     bool hitTest(int x, int y) override;
 
-    void render(NVGcontext* nvg) override;
+    // Draws it in the coordinates of the object
+    void render(VZGraphics& g);
 
     void valueChanged(Value& v) override;
     void settingsChanged(String const& name, var const& value) override;

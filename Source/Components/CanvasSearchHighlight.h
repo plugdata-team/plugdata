@@ -9,16 +9,14 @@
 #include "Canvas.h"
 #include "Object.h"
 
-class CanvasSearchHighlight final : public Component
-    , public NVGComponent {
+class CanvasSearchHighlight final : public Component {
     SafePointer<Object> targetObj;
     Canvas* parentCnv;
     float opacity = 2.0f;
 
 public:
     CanvasSearchHighlight(Canvas* cnv, Object* obj)
-        : NVGComponent(this)
-        , targetObj(obj)
+        : targetObj(obj)
         , parentCnv(cnv)
     {
         setInterceptsMouseClicks(false, false);
@@ -28,20 +26,15 @@ public:
         updater.addAnimator(fade);
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g)
     {
         if (!targetObj) {
             parentCnv->removeCanvasSearchHighlight();
             return;
         }
 
-        auto const oB = targetObj->getBounds().reduced(Object::margin);
-
-        NVGcolor oCol;
-        NVGcolor iCol = oCol = nvgColour(getThemeColours(*this).objectSelectedOutlineColour);
-        iCol.a = opacity > 1.0f ? 150 : 150 * opacity;
-        oCol.a = opacity > 1.0f ? 255 : 255 * opacity;
-        nanovg::nvgDrawRoundedRect(nvg, oB.getX(), oB.getY(), oB.getWidth(), oB.getHeight(), iCol, oCol, getPlugDataLook(*this).getObjectCornerRadius());
+        auto const colour = getThemeColours(*this).objectSelectedOutlineColour.withAlpha(jmin(opacity, 1.0f));
+        g.fillRoundedRectangle(targetObj->getBounds().reduced(Object::margin).toFloat(), getPlugDataLook(*this).getObjectCornerRadius(), colour.withMultipliedAlpha(0.59f), colour);
     }
 
     void chainAnimation(Animator const& previousAnimation)

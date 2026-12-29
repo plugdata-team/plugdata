@@ -7,7 +7,7 @@
 #pragma once
 #include <juce_animation/juce_animation.h>
 #include "Utility/SettingsFile.h"
-#include "NVGSurface.h"
+#include <vezel/vezel.h>
 
 class Object;
 class Canvas;
@@ -25,7 +25,7 @@ public:
 
     void clearIndicators(bool fast);
 
-    void render(NVGcontext* nvg);
+    void render(VZGraphics& g);
 
 private:
     enum Side {

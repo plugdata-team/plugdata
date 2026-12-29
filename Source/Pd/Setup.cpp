@@ -169,7 +169,7 @@ static void plugdata_print(void* object, char const* message)
 extern "C" {
 
 void pd_init();
-extern int sys_defaultfont;
+EXTERN_VAR int sys_defaultfont;
 
 #if ENABLE_GEM
 void Gem_setup(t_symbol* plugin_path);

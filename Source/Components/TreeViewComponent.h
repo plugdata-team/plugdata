@@ -8,7 +8,7 @@
 
 #include "Utility/Fonts.h"
 #include "Utility/CachedStringWidth.h"
-#include "Utility/NVGGraphicsContext.h"
+#include <vezel/vezel.h>
 #include "Components/BouncingViewport.h"
 #include "Utility/SettingsFile.h"
 
@@ -405,11 +405,10 @@ public:
         }
 
         auto colour = colours.sidebarTextColour;
-        auto* nvg = dynamic_cast<NVGGraphicsContext*>(&g.getInternalContext());
-        auto drawText = [&g, nvg](String const& text, Rectangle<int> bounds, Colour textColour, bool useEllipsis = true) {
+        auto drawText = [&g, vz = VZGraphics::from(g)](String const& text, Rectangle<int> bounds, Colour textColour, bool useEllipsis = true) {
             g.setColour(textColour);
-            if (nvg != nullptr)
-                nvg->drawText(text, bounds.toFloat(), Justification::centredLeft, useEllipsis);
+            if (vz)
+                vz->drawText(text, bounds.toFloat(), Justification::centredLeft, useEllipsis);
             else
                 g.drawText(text, bounds, Justification::centredLeft, useEllipsis);
         };

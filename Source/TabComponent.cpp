@@ -6,7 +6,7 @@
 #include "Dialogs/Dialogs.h"
 #include "Utility/Autosave.h"
 #include "Components/TouchPopupMenu.h"
-#include "NVGSurface.h"
+#include <vezel/vezel.h>
 #include "PluginMode.h"
 #include "Standalone/PlugDataWindow.h"
 
@@ -757,7 +757,7 @@ Canvas* TabComponent::createNewWindow(Canvas* cnv)
 
     newWindow->setTopLeftPosition(Desktop::getInstance().getMousePosition() - Point<int>(500, 60));
     newWindow->toFront(true);
-    newEditor->nvgSurface.detachContext();
+    newEditor->vzSurface.releaseContext();
 
     if (SettingsFile::getInstance()->getProperty<bool>("open_patches_in_window")) {
         auto const patchBounds = newCanvas->patch.getBounds() * (SettingsFile::getInstance()->getProperty<float>("default_zoom") / 100.0f);
@@ -1265,8 +1265,6 @@ void TabComponent::closeTab(Canvas* cnv, bool const sendVisMessage)
         return static_cast<TabBarButtonComponent*>(nullptr);
     }();
 
-    cnv->setCachedComponentImage(nullptr); // Clear nanovg invalidation listener, just to be sure
-
     for (int split = 0; split < 2; split++) {
         if (splits[split] != cnv)
             continue;
@@ -1387,7 +1385,7 @@ void TabComponent::setActiveSplit(Canvas* cnv)
             otherCanvas->deselectAll();
 
         activeSplitIndex = cnv == splits[1] ? 1 : 0;
-        editor->nvgSurface.invalidateAll();
+        repaint();
 
         if (auto* s = editor->getSidebarForPanel(Sidebar::PatchSearchPanel))
             s->updateSearch(true);
@@ -1438,7 +1436,7 @@ void TabComponent::itemDropped(SourceDetails const& dragSourceDetails)
     dragSourceDetails.description.getDynamicObject()->setProperty("dropped", true);
     draggingOverTabbar = false;
     splitDropBounds = Rectangle<int>();
-    editor->nvgSurface.invalidateAll();
+    repaint();
 }
 
 void TabComponent::itemDragEnter(SourceDetails const& dragSourceDetails)
@@ -1453,7 +1451,7 @@ void TabComponent::itemDragExit(SourceDetails const& dragSourceDetails)
     }
     splitDropBounds = Rectangle<int>();
     draggingOverTabbar = false;
-    editor->nvgSurface.invalidateAll();
+    repaint();
 }
 
 bool TabComponent::shouldDrawDragImageWhenOver()
@@ -1557,7 +1555,7 @@ void TabComponent::itemDragMove(SourceDetails const& dragSourceDetails)
     }
 
     if (splitDropBounds != oldSplitDropBounds) {
-        editor->nvgSurface.invalidateAll(); // Repaint for updated split drop bounds
+        repaint();
     }
 }
 

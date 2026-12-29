@@ -79,13 +79,7 @@ void ObjectGrid::startLineFadeAnimation(int idx, float ms, float targetAlpha)
                              .withEasing(Easings::createEaseOut())
                              .withValueChangedCallback([this, idx](float v) {
                                  lineAlpha[idx] = makeAnimationLimits(lineAlpha[idx], lineTargetAlpha[idx]).lerp(v);
-                                 auto const lineArea = cnv->editor->nvgSurface.getLocalArea(cnv, Rectangle<int>(lines[idx].getStart(), lines[idx].getEnd()).expanded(2));
-
-                                 cnv->editor->nvgSurface.invalidateArea(lineArea);
-                                 /*
-                                 if(cnv->editor->nvgSurface.getLocalBounds().contains(lineArea)) {
-                                     cnv->editor->nvgSurface.invalidateArea(lineArea);
-                                 } */
+                                 cnv->repaint(Rectangle<int>(lines[idx].getStart(), lines[idx].getEnd()).expanded(2));
                              })
                              .build();
     updater.addAnimator(lineAnimators[idx], [this, idx]() {
@@ -450,38 +444,20 @@ void ObjectGrid::setIndicator(int const idx, Line<int> const line)
         lineTargetAlpha[idx] = 1.0f;
         lineAlpha[idx] = 1.0f;
 
-        auto lineArea = cnv->editor->nvgSurface.getLocalArea(cnv, Rectangle<int>(line.getStart(), line.getEnd()).expanded(2));
-        if (lines[idx].getLength() != 0) {
-            auto const oldLineArea = cnv->editor->nvgSurface.getLocalArea(cnv, Rectangle<int>(lines[idx].getStart(), lines[idx].getEnd()).expanded(2));
-            lineArea = lineArea.getUnion(oldLineArea);
-        }
+        cnv->repaint(Rectangle<int>(line.getStart(), line.getEnd()).expanded(2));
+        if (lines[idx].getLength() != 0)
+            cnv->repaint(Rectangle<int>(lines[idx].getStart(), lines[idx].getEnd()).expanded(2));
 
-        cnv->editor->nvgSurface.invalidateArea(lineArea);
         lines[idx] = line;
     }
 }
 
-void ObjectGrid::render(NVGcontext* nvg)
+void ObjectGrid::render(VZGraphics& g)
 {
-    auto const& colours = getThemeColours(*cnv);
-
-    if (lines[0].getLength() != 0) {
-        nanovg::nvgStrokeColor(nvg, nvgColour(colours.gridLineColour.withAlpha(lineAlpha[0])));
-        nanovg::nvgStrokeWidth(nvg, 1.0f);
-
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgMoveTo(nvg, lines[0].getStartX(), lines[0].getStartY());
-        nanovg::nvgLineTo(nvg, lines[0].getEndX(), lines[0].getEndY());
-        nanovg::nvgStroke(nvg);
-    }
-
-    if (lines[1].getLength() != 0) {
-        nanovg::nvgStrokeColor(nvg, nvgColour(colours.gridLineColour.withAlpha(lineAlpha[1])));
-        nanovg::nvgStrokeWidth(nvg, 1.0f);
-
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgMoveTo(nvg, lines[1].getStartX(), lines[1].getStartY());
-        nanovg::nvgLineTo(nvg, lines[1].getEndX(), lines[1].getEndY());
-        nanovg::nvgStroke(nvg);
+    for (int i = 0; i < 2; i++) {
+        if (lines[i].getLength() != 0) {
+            g.setColour(getThemeColours(*cnv).gridLineColour.withAlpha(lineAlpha[i]));
+            g.drawLine(lines[i].toFloat());
+        }
     }
 }

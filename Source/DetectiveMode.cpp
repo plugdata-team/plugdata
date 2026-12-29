@@ -6,15 +6,13 @@
 
 #include "DetectiveMode.h"
 
-#include <nanovg_async.h>
-
 #include "PluginProcessor.h"
 #include "Canvas.h"
 #include "CanvasViewport.h"
 #include "Connection.h"
 #include "LookAndFeel.h"
 #include "Utility/Fonts.h"
-#include "Utility/NVGGraphicsContext.h"
+#include <vezel/vezel.h>
 
 namespace {
 // In screen pixels: the bubble keeps its size at any zoom
@@ -319,24 +317,21 @@ void DetectiveMode::placeBubble(Bubble& bubble)
     }
 }
 
-void DetectiveMode::render(Canvas const* cnv, NVGcontext* nvg, Rectangle<int> const invalidRegion) const
+void DetectiveMode::render(Canvas const* cnv, VZGraphics& g) const
 {
     for (auto const& bubble : bubbles) {
-        if (bubble.canvas.getComponent() != cnv || bubble.area.isEmpty() || !bubble.area.intersects(invalidRegion))
+        if (bubble.canvas.getComponent() != cnv || bubble.area.isEmpty() || !g.clipRegionIntersects(bubble.area))
             continue;
 
         // Draw in screen pixels, from the dot
         auto const& colours = getThemeColours(*cnv);
-        NVGScopedState scopedState(nvg);
-        nanovg::nvgTranslate(nvg, bubble.dot.x, bubble.dot.y);
-        nanovg::nvgScale(nvg, bubble.scale, bubble.scale);
+        VZGraphics::ScopedSaveState const state(g);
+        g.addTransform(AffineTransform::scale(bubble.scale).translated(bubble.dot));
 
         // A dot on the cable: a halo, and a ring that sets it apart from a cable of the same colour
-        auto const drawDot = [nvg](float const radius, Colour const colour) {
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgFillColor(nvg, nvgColour(colour));
-            nanovg::nvgCircle(nvg, 0.0f, 0.0f, radius);
-            nanovg::nvgFill(nvg);
+        auto const drawDot = [&g](float const radius, Colour const colour) {
+            g.setColour(colour);
+            g.fillEllipse(Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre({}));
         };
         drawDot(dotArea.getWidth() * 0.5f, colours.dataColour.withAlpha(0.25f));
         drawDot(dotRadius + 1.5f, colours.canvasBackgroundColour);
@@ -358,25 +353,15 @@ void DetectiveMode::render(Canvas const* cnv, NVGcontext* nvg, Rectangle<int> co
             auto const left = base - along * (bubbleArrowSize + outline);
             auto const right = base + along * (bubbleArrowSize + outline);
             auto const point = tip - direction * outline * 1.4f;
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgRoundedRect(nvg, outer.getX(), outer.getY(), outer.getWidth(), outer.getHeight(), cornerRadius + outline);
-            nanovg::nvgMoveTo(nvg, left.x, left.y);
-            nanovg::nvgLineTo(nvg, point.x, point.y);
-            nanovg::nvgLineTo(nvg, right.x, right.y);
-            nanovg::nvgClosePath(nvg);
-            nanovg::nvgFillColor(nvg, nvgColour(colour));
-            nanovg::nvgFill(nvg);
+            Path shape;
+            shape.addTriangle(left, point, right);
+            g.setColour(colour);
+            g.fillRoundedRectangle(outer, cornerRadius + outline);
+            g.fillPath(shape);
         };
         drawShape(1.0f, colours.outlineColour);
         drawShape(0.0f, colours.popupMenuBackgroundColour);
 
-        // Text at negative coordinates gets culled
-        nanovg::nvgTranslate(nvg, box.getX(), box.getY());
-        auto const textBounds = box.withZeroOrigin().reduced(bubblePaddingX, bubblePaddingY);
-        if (auto* llgc = cnv->editor->getNanoLLGC(); llgc && !textBounds.isEmpty()) {
-            Graphics g(*llgc);
-            NVGGraphicsContext::ScopedAnchoredDraw anchor(*llgc, textBounds);
-            bubble.layout.draw(g, textBounds);
-        }
+        g.drawTextLayout(bubble.layout, box.reduced(bubblePaddingX, bubblePaddingY));
     }
 }

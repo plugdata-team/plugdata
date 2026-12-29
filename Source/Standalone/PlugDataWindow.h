@@ -465,7 +465,7 @@ public:
         if (name == "native_window") {
             auto* editor = mainComponent->getEditor();
             auto* pdEditor = dynamic_cast<PluginEditor*>(editor);
-            pdEditor->nvgSurface.detachContext();
+            pdEditor->vzSurface.releaseContext();
             updateWindowStyle();
         }
     }
@@ -485,7 +485,8 @@ public:
         auto flags = ComponentPeer::windowHasMinimiseButton | ComponentPeer::windowHasMaximiseButton | ComponentPeer::windowHasCloseButton | ComponentPeer::windowAppearsOnTaskbar | ComponentPeer::windowIsResizable;
 #if JUCE_MAC
         // Disabled for now
-        // flags |= ComponentPeer::windowSkipsCoreGraphicsRendering;
+        // if (auto* pdEditor = dynamic_cast<PluginEditor*>(editor); pdEditor && !pdEditor->vzSurface.usesJUCE())
+        //     flags |= ComponentPeer::windowSkipsCoreGraphicsRendering;
 #else
         flags |= ComponentPeer::windowIsSemiTransparent;
 #endif
@@ -551,7 +552,7 @@ public:
             }
 
             editor->getTabComponent().closeAllTabs(openedEditors.size() == 1, nullptr, [this, editor, &openedEditors] {
-                editor->nvgSurface.detachContext(); // Wayland crashes on close if we don't detach OpenGL first
+                editor->vzSurface.releaseContext(); // Wayland crashes on close if we don't detach OpenGL first
                 removeFromDesktop();
                 openedEditors.removeObject(editor);
             });
@@ -678,7 +679,7 @@ public:
     {
         if (auto* pluginEditor = dynamic_cast<PluginEditor*>(editor)) {
             pluginEditor->updateStandaloneWindowControls();
-            pluginEditor->nvgSurface.invalidateAll();
+            pluginEditor->repaint();
         }
 
         repaint();

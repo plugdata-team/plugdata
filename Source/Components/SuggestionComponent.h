@@ -11,7 +11,7 @@ extern "C" {
 #include "PluginEditor.h"
 #include "Objects/ObjectBase.h"
 #include "Heavy/CompatibleObjects.h"
-#include "Utility/NVGGraphicsContext.h"
+#include <vezel/vezel.h>
 #include "Components/BouncingViewport.h"
 #include "Dialogs/Dialogs.h"
 #include "CanvasViewport.h"
@@ -60,12 +60,10 @@ struct SuggestionQueryResult {
 //  the current top suggestion.
 class AutoCompleteComponent final
     : public Component
-    , public NVGComponent
     , public ComponentListener {
 public:
     AutoCompleteComponent(TextEditor* e, Canvas* c)
-        : NVGComponent(this)
-        , cnv(c)
+        : cnv(c)
         , editor(e)
     {
         setAlwaysOnTop(true);
@@ -140,11 +138,11 @@ public:
         repaint();
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g)
     {
-        NVGScopedState scopedState(nvg);
-        nanovg::nvgTranslate(nvg, getX(), getY());
-        cnv->editor->getNanoLLGC()->renderComponent(*this);
+        VZGraphics::ScopedSaveState const state(g);
+        g.setOrigin(getPosition());
+        g.drawComponent(*this);
     }
 
 private:
@@ -916,10 +914,10 @@ public:
         return autoCompleteComponent ? autoCompleteComponent->getCompletedText() : String();
     }
 
-    void renderAutocompletion(NVGcontext* nvg)
+    void renderAutocompletion(VZGraphics& g)
     {
         if (autoCompleteComponent)
-            autoCompleteComponent->render(nvg);
+            autoCompleteComponent->render(g);
     }
 
     void updateSuggestions(String const& currentText)

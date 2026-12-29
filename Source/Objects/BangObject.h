@@ -18,8 +18,8 @@ class BangObject final : public ObjectBase
 
     IEMHelper iemHelper;
 
-    NVGcolor bgCol;
-    NVGcolor fgCol;
+    Colour bgCol;
+    Colour fgCol;
 
 public:
     BangObject(pd::WeakReference const& obj, Object* parent)
@@ -27,8 +27,8 @@ public:
         , iemHelper(obj, parent, this)
     {
         iemHelper.iemColourChangedCallback = [this] {
-            bgCol = nvgColour(getValue<Colour>(iemHelper.secondaryColour));
-            fgCol = nvgColour(getValue<Colour>(iemHelper.primaryColour));
+            bgCol = getValue<Colour>(iemHelper.secondaryColour);
+            fgCol = getValue<Colour>(iemHelper.primaryColour);
         };
 
         objectParameters.addParamSize(&sizeProperty, true);
@@ -117,13 +117,13 @@ public:
         trigger();
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
         auto b = getLocalBounds().toFloat();
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), bgCol, object->isSelected() ? nvgColour(colours.objectSelectedOutlineColour) : nvgColour(colours.objectOutlineColour), getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), bgCol, object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
 
         b = b.reduced(1);
         auto const width = std::max(b.getWidth(), b.getHeight());
@@ -135,16 +135,14 @@ public:
 
         auto const outerCircleBounds = b.reduced((width - circleOuter) * sizeReduction);
 
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgCircle(nvg, b.getCentreX(), b.getCentreY(), outerCircleBounds.getWidth() / 2.0f);
-        nanovg::nvgStrokeColor(nvg, nvgColour(colours.guiObjectInternalOutlineColour));
-        nanovg::nvgStrokeWidth(nvg, circleThickness);
-        nanovg::nvgStroke(nvg);
+        g.setColour(colours.guiObjectInternalOutlineColour);
+        g.drawEllipse(outerCircleBounds.withSizeKeepingCentre(outerCircleBounds.getWidth(), outerCircleBounds.getWidth()), circleThickness);
 
         // Fill ellipse if bangState is true
         if (bangState) {
             auto const iCB = b.reduced((width - circleOuter + circleThickness) * sizeReduction);
-            nanovg::nvgDrawRoundedRect(nvg, iCB.getX(), iCB.getY(), iCB.getWidth(), iCB.getHeight(), fgCol, fgCol, iCB.getWidth() * 0.5f);
+            g.setColour(fgCol);
+            g.fillRoundedRectangle(iCB, iCB.getWidth() * 0.5f);
         }
     }
 

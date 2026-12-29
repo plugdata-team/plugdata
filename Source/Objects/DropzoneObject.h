@@ -21,22 +21,17 @@ public:
 
     ~DropzoneObject() override = default;
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
         auto const b = getLocalBounds().toFloat();
-        auto const fillColour = nvgColour(Colours::transparentBlack);
-        auto const outlineColour = nvgColour(object->isSelected() && !cnv->isGraph ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), fillColour, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+        auto const outlineColour = object->isSelected() && !cnv->isGraph ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), Colours::transparentBlack, outlineColour);
 
         if (isDraggingOver) {
-            auto const hoverBounds = getLocalBounds().reduced(1.5f).toFloat();
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgRoundedRect(nvg, hoverBounds.getX(), hoverBounds.getY(), hoverBounds.getWidth(), hoverBounds.getHeight(), getPlugDataLook(*this).getObjectCornerRadius());
-            nanovg::nvgStrokeWidth(nvg, 3.0f);
-            nanovg::nvgStrokeColor(nvg, outlineColour);
-            nanovg::nvgStroke(nvg);
+            g.setColour(outlineColour);
+            g.drawRoundedRectangle(getLocalBounds().reduced(1.5f).toFloat(), getPlugDataLook(*this).getObjectCornerRadius(), 3.0f);
         }
     }
 

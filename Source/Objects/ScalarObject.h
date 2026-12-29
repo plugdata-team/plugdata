@@ -19,8 +19,7 @@
 // This prevents that with a separation layer.
 
 class DrawableTemplate : public pd::MessageListener
-    , public AsyncUpdater
-    , public NVGComponent {
+    , public AsyncUpdater {
 
 public:
     pd::Instance* pd;
@@ -33,8 +32,7 @@ public:
     bool mouseWasDown = false;
 
     DrawableTemplate(t_scalar* object, t_word* scalarData, t_template* scalarTemplate, t_template* parentTemplate, Canvas* cnv, t_float const x, t_float const y)
-        : NVGComponent(cnv)
-        , pd(cnv->pd)
+        : pd(cnv->pd)
         , canvas(cnv)
         , baseX(x)
         , baseY(y)
@@ -65,6 +63,7 @@ public:
     }
 
     virtual void update() = 0;
+    virtual void render(VZGraphics& g) = 0;
 
     t_float xToPixels(t_float const xval) const
     {
@@ -222,24 +221,19 @@ public:
         };
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
-        Path const p = getPath();
-        setJUCEPath(nvg, p);
+        if (!g.clipRegionIntersects(getBounds()))
+            return;
 
+        auto p = getPath();
         if (closed) {
-            nanovg::nvgClosePath(nvg);
-
-            nanovg::nvgFillColor(nvg, nvgColour(getFill().colour));
-            nanovg::nvgFill(nvg);
-            nanovg::nvgStrokeWidth(nvg, getStrokeType().getStrokeThickness());
-            nanovg::nvgStrokeColor(nvg, nvgColour(getStrokeFill().colour));
-            nanovg::nvgStroke(nvg);
-        } else {
-            nanovg::nvgStrokeWidth(nvg, getStrokeType().getStrokeThickness());
-            nanovg::nvgStrokeColor(nvg, nvgColour(getStrokeFill().colour));
-            nanovg::nvgStroke(nvg);
+            p.closeSubPath();
+            g.setColour(getFill().colour);
+            g.fillPath(p);
         }
+        g.setColour(getStrokeFill().colour);
+        g.strokePath(p, getStrokeType());
     }
 
     void update() override
@@ -415,19 +409,11 @@ public:
         typeBuffer = "";
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
-        auto const bounds = getBoundingBox().getBoundingBox().toNearestInt();
-        NVGScopedState scopedState(nvg);
-        nanovg::nvgTranslate(nvg, bounds.getX(), bounds.getY());
-
-        auto& llgc = *canvas->editor->getNanoLLGC();
-        Graphics g(llgc);
-        auto const textBounds = bounds.withZeroOrigin().toFloat();
-        NVGGraphicsContext::ScopedAnchoredDraw anchor(llgc, textBounds);
         g.setFont(Fonts::getDefaultFont(15 * fontScale));
         g.setColour(getColour());
-        g.drawText(getText(), textBounds, Justification::centredLeft);
+        g.drawText(getText(), getBoundingBox().getBoundingBox(), Justification::centredLeft);
     }
 
     void handleMouseDown(MouseEvent const& e)
@@ -613,22 +599,21 @@ public:
 
     ~DrawablePlot() override
     {
-        for (auto* subplot : subplots) {
-            canvas->drawables.remove_one(dynamic_cast<NVGComponent*>(subplot));
+        for (auto* subplot : subplots)
             canvas->removeChildComponent(subplot);
-        }
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
-        Path const p = getPath();
-        setJUCEPath(nvg, p);
+        if (g.clipRegionIntersects(getBounds())) {
+            g.setColour(getFill().colour);
+            g.fillPath(getPath());
+            g.setColour(getStrokeFill().colour);
+            g.strokePath(getPath(), getStrokeType());
+        }
 
-        nanovg::nvgFillColor(nvg, nvgColour(getFill().colour));
-        nanovg::nvgFill(nvg);
-        nanovg::nvgStrokeWidth(nvg, getStrokeType().getStrokeThickness());
-        nanovg::nvgStrokeColor(nvg, nvgColour(getStrokeFill().colour));
-        nanovg::nvgStroke(nvg);
+        for (auto* subplot : subplots)
+            dynamic_cast<DrawableTemplate*>(subplot)->render(g);
     }
 
     static int readOwnerTemplate(t_fake_plot* x,
@@ -1019,17 +1004,14 @@ public:
                 auto* symbol = new DrawableSymbol(s, y, subdata, elemtemplate, canvas, xloc, yloc, templ);
                 subplots.add(symbol);
                 canvas->addAndMakeVisible(subplots.getLast());
-                canvas->drawables.add(symbol);
             } else if (name == "drawpolygon" || name == "drawcurve" || name == "filledpolygon" || name == "filledcurve") {
                 auto* curve = new DrawableCurve(s, y, subdata, elemtemplate, canvas, xloc, yloc, templ);
                 subplots.add(curve);
                 canvas->addAndMakeVisible(subplots.getLast());
-                canvas->drawables.add(curve);
             } else if (name == "plot") {
                 auto* plot = new DrawablePlot(s, y, subdata, elemtemplate, canvas, xloc, yloc, templ);
                 subplots.add(plot);
                 canvas->addAndMakeVisible(subplots.getLast());
-                canvas->drawables.add(plot);
             }
         };
 
@@ -1072,6 +1054,7 @@ struct ScalarObject final : public ObjectBase {
     {
         setInterceptsMouseClicks(false, false);
         updateDrawables();
+        cnv->numScalars++;
     }
 
     // Collects the drawing instructions of a template and of its array element templates
@@ -1104,9 +1087,6 @@ struct ScalarObject final : public ObjectBase {
                 return;
             drawObjects = current;
 
-            int const drawIndex = templates.isEmpty() ? 0 : cnv->drawables.index_of(dynamic_cast<NVGComponent*>(templates.getFirst()));
-            for (auto* drawable : templates)
-                cnv->drawables.remove_one(dynamic_cast<NVGComponent*>(drawable));
             templates.clear();
 
             auto* templ = template_findbyname(scalar->sc_template);
@@ -1129,21 +1109,13 @@ struct ScalarObject final : public ObjectBase {
                 if (name == "drawtext" || name == "drawnumber" || name == "drawsymbol") {
                     auto* symbol = templates.add(new DrawableSymbol(scalar.get(), y, data, templ, cnv, static_cast<int>(baseX), static_cast<int>(baseY)));
                     cnv->addAndMakeVisible(symbol);
-                    cnv->drawables.add(dynamic_cast<NVGComponent*>(symbol));
                 } else if (name == "drawpolygon" || name == "drawcurve" || name == "filledpolygon" || name == "filledcurve") {
                     auto* curve = templates.add(new DrawableCurve(scalar.get(), y, data, templ, cnv, static_cast<int>(baseX), static_cast<int>(baseY)));
                     cnv->addAndMakeVisible(curve);
-                    cnv->drawables.add(dynamic_cast<NVGComponent*>(curve));
                 } else if (name == "plot") {
                     auto* plot = new DrawablePlot(scalar.get(), y, data, templ, cnv, static_cast<int>(baseX), static_cast<int>(baseY));
                     cnv->addAndMakeVisible(templates.add(plot));
-                    cnv->drawables.add(plot);
                 }
-            }
-
-            // TODO: this is very inefficient!
-            for (int i = templates.size() - 1; i >= 0; i--) {
-                cnv->drawables.move(cnv->drawables.index_of(dynamic_cast<NVGComponent*>(templates[i])), drawIndex);
             }
         }
     }
@@ -1165,10 +1137,9 @@ struct ScalarObject final : public ObjectBase {
 
     ~ScalarObject() override
     {
-        for (auto* drawable : templates) {
-            cnv->drawables.remove_one(dynamic_cast<NVGComponent*>(drawable));
+        cnv->numScalars--;
+        for (auto* drawable : templates)
             cnv->removeChildComponent(drawable);
-        }
     }
 
     void updateDrawables() override
@@ -1181,8 +1152,10 @@ struct ScalarObject final : public ObjectBase {
         }
     }
 
-    void render(NVGcontext* nvg) override
+    void renderDrawables(VZGraphics& g) override
     {
+        for (auto* drawable : templates)
+            dynamic_cast<DrawableTemplate*>(drawable)->render(g);
     }
 
     void moved() override

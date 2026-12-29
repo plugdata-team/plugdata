@@ -11,15 +11,9 @@
 #include <juce_animation/juce_animation.h>
 #include "Utility/SettingsFile.h"
 #include "Utility/RateReducer.h"
-#include "Utility/NVGUtils.h"
+#include <vezel/vezel.h>
 #include "Pd/WeakReference.h"
 #include "Iolet.h"
-
-#include <nanovg_async.h>
-#ifdef NANOVG_GL_IMPLEMENTATION
-#    include <juce_opengl/juce_opengl.h>
-using namespace juce::gl;
-#endif
 
 struct ObjectDragState;
 class ObjectBase;
@@ -30,7 +24,6 @@ class Connection;
 class Object final : public Component
     , public Value::Listener
     , public KeyListener
-    , public NVGComponent
     , public SettingsFileListener
     , private TextEditor::Listener {
 public:
@@ -77,10 +70,10 @@ public:
     void mouseEnter(MouseEvent const& e) override;
     void mouseExit(MouseEvent const& e) override;
 
-    void render(NVGcontext* nvg) override;
-    void performRender(NVGcontext* nvg);
-    void renderIolets(NVGcontext* nvg);
-    void renderLabel(NVGcontext* nvg);
+    // On the GPU, this keeps the drawing commands until the object gets repainted
+    void render(VZGraphics& g);
+
+    void renderLabel(VZGraphics& g);
 
     void mouseMove(MouseEvent const& e) override;
     void mouseDown(MouseEvent const& e) override;
@@ -157,10 +150,12 @@ private:
     bool isHvccCompatible : 1 = true;
     bool isGemObject : 1 = false;
     bool isObjectMouseActive : 1 = false;
-        
-    bool commandBufferDirty : 1 = true;
-    nanovg::CommandBuffer commandBuffer;
 
+    void performRender(VZGraphics& g);
+    void renderIolets(VZGraphics& g);
+
+    // Belongs to the component
+    VZComponentPainter* const painter = new VZComponentPainter(*this, VZComponentPainter::CacheUntilRepaint, [this](VZGraphics& g) { performRender(g); });
 
     ObjectDragState& ds;
 

@@ -402,7 +402,13 @@ inline juce::Image loadImage(Resource resource) {{
 
 inline juce::Typeface::Ptr loadFont(Resource resource) {{
     auto font = getResource(resource);
-    return juce::Typeface::createSystemTypefaceFor(font.data(), font.size());
+    auto typeface = juce::Typeface::createSystemTypefaceFor(font.data(), font.size());
+#if JUCE_WINDOWS
+    // Direct2D uses the thinnest weight of a variable font, unless we ask for the default settings
+    if (auto defaultTypeface = typeface->cloneWithVariableSettings({{}}))
+        return defaultTypeface;
+#endif
+    return typeface;
 }}
 
 }} // namespace BinaryData

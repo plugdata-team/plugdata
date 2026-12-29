@@ -6,8 +6,6 @@
 
 #pragma once
 
-#include <bit>
-#include <nanovg_async.h>
 #include "Utility/Config.h"
 #include "Utility/Fonts.h"
 #include "Utility/SettingsFile.h"
@@ -52,11 +50,6 @@ struct PlugDataColours {
     Colour gridLineColour;
     Colour caretColour;
 };
-
-static inline NVGcolor nvgColour(Colour const& c)
-{
-    return std::bit_cast<NVGcolor>(c); // Both store as BGRA internally
-}
 
 inline UnorderedMap<PlugDataColour, std::tuple<String, String, String>> const PlugDataColourNames = {
 

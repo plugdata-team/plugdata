@@ -16,9 +16,8 @@ class PictureObject final : public ObjectBase
     Value receiveSymbol = SynchronousValue();
 
     File imageFile;
-    Image img;
-    NVGImage imageBuffer;
-    bool imageNeedsReload = false;
+    Image img; // only until it gets drawn
+    VZTexture::Ptr texture;
     int offsetX = 0, offsetY = 0;
 
 public:
@@ -137,49 +136,26 @@ public:
         return sSymbol.isNotEmpty() && sSymbol != "empty";
     }
 
-    void updateImage(NVGcontext* nvg)
-    {
-        if (!img.isValid() && File(imageFile).existsAsFile()) {
-            img = ImageFileFormat::loadFrom(imageFile).convertedToFormat(Image::ARGB);
-        }
-
-        if (img.isValid()) {
-            imageBuffer.deleteImage();
-            imageBuffer.loadJUCEImage(nvg, img, false, true);
-        }
-
-        img = Image(); // Clear image from CPU memory after upload
-
-        imageNeedsReload = false;
-    }
-
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
         handleUpdateNowIfNeeded();
 
-        if (imageNeedsReload || !imageBuffer.isValid())
-            updateImage(nvg);
-
         auto const b = getLocalBounds().toFloat();
 
-        NVGScopedState scopedState(nvg);
-        nanovg::nvgIntersectScissor(nvg, 0, 0, getWidth(), getHeight());
+        VZGraphics::ScopedSaveState const state(g);
+        g.reduceClipRegion(getLocalBounds());
 
-        if (!imageBuffer.isValid()) {
-            Fonts::drawText(cnv->editor->getNanoLLGC(), "?", b, Fonts::getDefaultFont(20), colours.canvasTextColour, Justification::centred);
-        } else {
-            NVGScopedState scopedState(nvg);
-            nanovg::nvgTranslate(nvg, offsetX, offsetY);
-            imageBuffer.render(nvg, getLocalBounds());
-        }
+        auto const loadImage = [this] { return img.isValid() ? std::exchange(img, Image()) : ImageFileFormat::loadFrom(imageFile); };
+        if (!g.drawTexture(texture, Point<int>(offsetX, offsetY).toFloat(), loadImage))
+            Fonts::drawText(g, "?", b, Fonts::getDefaultFont(20), colours.canvasTextColour, Justification::centred);
 
         bool const selected = object->isSelected() && !cnv->isGraph;
         auto const outlineColour = selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
 
         if (getValue<bool>(outline)) {
-            nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), nanovg::nvgRGBA(0, 0, 0, 0), nvgColour(outlineColour), getPlugDataLook(*this).getObjectCornerRadius());
+            g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), Colours::transparentBlack, outlineColour);
         }
     }
 
@@ -285,11 +261,11 @@ public:
             width = static_cast<int>(ByteOrder::bigEndianInt(header + 16));
             height = static_cast<int>(ByteOrder::bigEndianInt(header + 20));
         } else {
-            img = ImageFileFormat::loadFrom(imageFile).convertedToFormat(Image::ARGB);
+            img = ImageFileFormat::loadFrom(imageFile);
             width = img.getWidth();
             height = img.getHeight();
         }
-        imageNeedsReload = true;
+        texture = nullptr;
 
         if (auto pic = ptr.get<t_fake_pic>()) {
             pic->x_filename = pd->generateSymbol(location);

@@ -22,7 +22,7 @@ jobs:
           - name: macOS-Legacy
             runner: macos-15
             artifact: plugdata-macOS-Legacy.pkg
-            cmake_args: -DNANOVG_METAL_IMPLEMENTATION=0 -DMACOS_LEGACY=1
+            cmake_args: -DVEZEL_METAL=0 -DMACOS_LEGACY=1
 
     steps:
       - uses: actions/checkout@v7
@@ -225,28 +225,28 @@ jobs:
             os: ubuntu:24.04
             pacman: apt
             aws_arch: aarch64
-            nanovg_gles: true
+            vezel_gles: true
 
           - name: Ubuntu-26.04-aarch64
             runner: ubuntu-24.04-arm
             os: ubuntu:26.04
             pacman: apt
             aws_arch: aarch64
-            nanovg_gles: true
+            vezel_gles: true
 
           - name: Debian-aarch64
             runner: ubuntu-24.04-arm
             os: debian
             pacman: apt
             aws_arch: aarch64
-            nanovg_gles: true
+            vezel_gles: true
 
           - name: Raspberry-Pi-OS-aarch64
             runner: ubuntu-24.04-arm
             os: debian:trixie
             pacman: apt
             aws_arch: aarch64
-            nanovg_gles: true
+            vezel_gles: true
             raspios: trixie
 
           - name: Fedora-44-aarch64
@@ -254,28 +254,28 @@ jobs:
             os: fedora:44
             pacman: dnf
             aws_arch: aarch64
-            nanovg_gles: true
+            vezel_gles: true
 
           - name: Fedora-45-aarch64
             runner: ubuntu-24.04-arm
             os: fedora:45
             pacman: dnf
             aws_arch: aarch64
-            nanovg_gles: true
+            vezel_gles: true
 
           - name: OpenSUSE-Tumbleweed-aarch64
             runner: ubuntu-24.04-arm
             os: opensuse/tumbleweed
             pacman: zypper
             aws_arch: aarch64
-            nanovg_gles: true
+            vezel_gles: true
 
           - name: Arch-aarch64
             runner: ubuntu-24.04-arm
             os: agners/archlinuxarm
             pacman: pacman
             aws_arch: aarch64
-            nanovg_gles: true
+            vezel_gles: true
 
     steps:
       - name: Install Dependencies (dnf)
@@ -349,8 +349,8 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
           EXTRA_ARGS=""
-          if [ "${{ matrix.nanovg_gles }}" = "true" ]; then
-            EXTRA_ARGS="-DNANOVG_GLES_IMPLEMENTATION=1"
+          if [ "${{ matrix.vezel_gles }}" = "true" ]; then
+            EXTRA_ARGS="-DVEZEL_GLES=1"
           fi
 
           CXX=g++ cmake -Bbuild -GNinja \

@@ -79,7 +79,7 @@ public:
         setLabelColour(getThemeColours(*this).canvasTextColour);
     }
 
-    void renderLabel(NVGGraphicsContext& llgc) override
+    void renderLabel(VZGraphics& g) override
     {
         if (!isVisible())
             return;
@@ -87,7 +87,7 @@ public:
         auto const font = getLabelFont();
         auto const colour = getThemeColours(*this).canvasTextColour;
         forEachLabel((graphBounds - getPosition()).toFloat(), [&](String const& text, Rectangle<float> const area, Justification const align) {
-            Fonts::drawText(&llgc, text, area, font, colour, align);
+            Fonts::drawText(g, text, area, font, colour, align);
         });
     }
 
@@ -155,26 +155,19 @@ public:
         }
     }
 
-    void render(NVGcontext* nvg, Rectangle<float> const b) const
+    void render(VZGraphics& g, Rectangle<float> const b) const
     {
         t_float const y1 = b.getY(), y2 = b.getBottom(), x1 = b.getX(), x2 = b.getRight();
-        auto const drawLine = [nvg](float const fromX, float const fromY, float const toX, float const toY) {
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgMoveTo(nvg, fromX, fromY);
-            nanovg::nvgLineTo(nvg, toX, toY);
-            nanovg::nvgStroke(nvg);
-        };
-
         forEachTick(xTicksPerBig, xTickPoint, xTickInc, gl_x1, gl_x2, [&](float const f, int const tickpix) {
             auto const xpos = jmap<float>(f, gl_x1, gl_x2, x1, x2);
-            drawLine(xpos, y2, xpos, y2 - tickpix);
-            drawLine(xpos, y1, xpos, y1 + tickpix);
+            g.drawLine(xpos, y2, xpos, y2 - tickpix);
+            g.drawLine(xpos, y1, xpos, y1 + tickpix);
         });
 
         forEachTick(yTicksPerBig, yTickPoint, yTickInc, gl_y1, gl_y2, [&](float const f, int const tickpix) {
             auto const ypos = jmap<float>(f, gl_y1, gl_y2, y1, y2);
-            drawLine(x1, ypos, x1 + tickpix, ypos);
-            drawLine(x2, ypos, x2 - tickpix, ypos);
+            g.drawLine(x1, ypos, x1 + tickpix, ypos);
+            g.drawLine(x2, ypos, x2 - tickpix, ypos);
         });
     }
 };
@@ -191,7 +184,6 @@ class GraphOnParent final : public ObjectBase {
     pd::Patch::Ptr subpatch;
     std::unique_ptr<Canvas> canvas;
 
-    NVGImage openInGopBackground;
     std::unique_ptr<TextEditor> editor;
 
     bool isLocked : 1 = false;
@@ -518,76 +510,60 @@ public:
         canvas->updateDrawables();
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
         // Strangly, the title goes below the graph content in pd
         if (!getValue<bool>(hideNameAndArgs)) {
-            auto& llgc = *cnv->editor->getNanoLLGC();
             if (editor && editor->isVisible()) {
-                llgc.renderComponent(*editor);
+                g.drawComponent(*editor);
             } else {
                 auto const text = getText().toString();
                 if (text != "graph" && text.isNotEmpty()) {
-                    Graphics g(llgc);
                     auto const font = Fonts::getDefaultFont(13 * cnv->getPatchFontScale());
-                    auto const textBounds = Rectangle<float>(5, 1, getWidth() - 5, font.getHeight() + 3);
-                    NVGGraphicsContext::ScopedAnchoredDraw anchor(llgc, textBounds);
                     g.setFont(font);
                     g.setColour(colours.canvasTextColour);
-                    g.drawText(text, textBounds, Justification::centredLeft);
+                    g.drawText(text, { 5.0f, 1.0f, getWidth() - 5.0f, font.getHeight() + 3.0f }, Justification::centredLeft);
                 }
             }
         }
 
         auto const b = getLocalBounds().toFloat();
         if (canvas) {
-            NVGScopedState scopedState(nvg);
-            nanovg::nvgIntersectRoundedScissor(nvg, b.getX() + 0.75f, b.getY() + 0.75f, b.getWidth() - 1.5f, b.getHeight() - 1.5f, getPlugDataLook(*this).getObjectCornerRadius());
-            nanovg::nvgTranslate(nvg, canvas->getX(), canvas->getY());
-            canvas->performRender(nvg, getLocalBounds().withPosition(-canvas->getPosition()));
+            VZGraphics::ScopedSaveState const state(g);
+            g.reduceClipRegion(b.reduced(0.75f), getPlugDataLook(*this).getObjectCornerRadius());
+            g.setOrigin(canvas->getPosition());
+            canvas->render(g);
         }
 
         if (isOpenedInSplitView) {
-            auto width = getWidth();
-            auto height = getHeight();
+            {
+                VZGraphics::ScopedSaveState const state(g);
+                g.reduceClipRegion(b, getPlugDataLook(*this).getObjectCornerRadius());
+                g.setColour(colours.guiObjectBackgroundColour);
+                g.fillRect(b);
 
-            if (openInGopBackground.needsUpdate(width, height)) {
-                auto bgColour = colours.guiObjectBackgroundColour;
-
-                openInGopBackground = NVGImage(nvg, width, height, [width, height, bgColour](Graphics& g) {
-                    AffineTransform rotate;
-                    rotate = rotate.rotated(MathConstants<float>::pi / 4.0f);
-                    g.fillAll(bgColour);
-                    g.addTransform(rotate);
-                    float const diagonalLength = std::sqrt(width * width + height * height);
-                    g.setColour(bgColour.contrasting(0.5f).withAlpha(0.12f));
-                    auto constexpr stripeWidth = 20.0f;
-                    for (float x = -diagonalLength; x < diagonalLength; x += stripeWidth * 2) {
-                        g.fillRect(x, -diagonalLength, stripeWidth, diagonalLength * 2);
-                    }
-                    g.addTransform(rotate.inverted());
-                });
+                constexpr auto stripeWidth = 20.0f;
+                auto const diagonalLength = std::hypot(b.getWidth(), b.getHeight());
+                g.addTransform(AffineTransform::rotation(MathConstants<float>::pi / 4.0f));
+                g.setColour(colours.guiObjectBackgroundColour.contrasting(0.5f).withAlpha(0.12f));
+                for (float x = -diagonalLength; x < diagonalLength; x += stripeWidth * 2)
+                    g.fillRect(Rectangle<float>(x, -diagonalLength, stripeWidth, diagonalLength * 2));
             }
-            auto const imagePaint = nanovg::nvgImagePattern(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), 0.0f, openInGopBackground.getImageId(), 1.0f);
-            nanovg::nvgBeginPath(nvg);
-            nanovg::nvgRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), getPlugDataLook(*this).getObjectCornerRadius());
-            nanovg::nvgFillPaint(nvg, imagePaint);
-            nanovg::nvgFill(nvg);
 
             auto const errorText = String("Graph open in split view");
 
             auto const stringLength = Fonts::getStringWidth(errorText, 12);
             if (stringLength < getWidth() - Object::doubleMargin - 20 /* 20 is a hack for now */ && getHeight() > 12) {
-                Fonts::drawText(canvas->editor->getNanoLLGC(), errorText, b, Fonts::getDefaultFont(12), colours.commentTextColour, Justification::centred);
+                Fonts::drawText(g, errorText, b, Fonts::getDefaultFont(12), colours.commentTextColour, Justification::centred);
             }
         }
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), nanovg::nvgRGBA(0, 0, 0, 0), nvgColour(object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour), getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), Colours::transparentBlack, object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
 
-        nanovg::nvgStrokeColor(nvg, nvgColour(colours.guiObjectInternalOutlineColour));
-        getTicks()->render(nvg, b);
+        g.setColour(colours.guiObjectInternalOutlineColour);
+        getTicks()->render(g, b);
     }
 
     std::unique_ptr<ComponentBoundsConstrainer> createConstrainer() override

@@ -10,12 +10,10 @@
 #include "Canvas.h"
 #include "Standalone/PlugDataWindow.h"
 
-class PluginMode final : public Component
-    , public NVGComponent {
+class PluginMode final : public Component {
 public:
     explicit PluginMode(PluginEditor* editor, pd::Patch::Ptr patch)
-        : NVGComponent(this)
-        , patchPtr(patch)
+        : patchPtr(patch)
         , pluginModeLnf(createPluginModeLookAndFeel(editor))
         , cnv(std::make_unique<Canvas>(editor, patch, this))
         , editor(editor)
@@ -50,7 +48,7 @@ public:
             editor->getTopLevelComponent()->sendLookAndFeelChange();
         }
 
-        editor->nvgSurface.invalidateAll();
+        editor->repaint();
         patch->openInPluginMode = true;
 
         // Titlebar
@@ -140,6 +138,9 @@ public:
 #endif
         addAndMakeVisible(titleBar);
         cnv->connectionLayer.setVisible(false);
+
+        // render() draws the canvas with everything inside it, so JUCE shouldn't paint it again
+        cnv->setCachedComponentImage(new VZComponentPainter(*cnv, VZComponentPainter::NoCaching, [](VZGraphics&) { }));
     }
 
     ~PluginMode() override
@@ -208,29 +209,26 @@ public:
         }
         Timer::callAfterDelay(100, [_editor = SafePointer(editor)] {
             if (_editor) {
-                _editor->nvgSurface.invalidateAll();
+                _editor->repaint();
             }
         });
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g)
     {
-        NVGScopedState scopedState(nvg);
+        VZGraphics::ScopedSaveState const state(g);
         auto const scale = pluginModeScale;
 
-        nanovg::nvgScissor(nvg, 0, 0, getWidth(), getHeight());
-        nanovg::nvgFillColor(nvg, nvgColour(getThemeColours(*this).canvasBackgroundColour));
-        nanovg::nvgFillRect(nvg, 0, 0, editor->getWidth(), editor->getHeight());
+        g.setColour(getThemeColours(*this).canvasBackgroundColour);
+        g.fillAll();
 
 #if !JUCE_IOS
         if (isWindowFullscreen())
 #endif
-            nanovg::nvgScissor(nvg, scaledPatchBounds.getX(), scaledPatchBounds.getY(), scaledPatchBounds.getWidth(), scaledPatchBounds.getHeight());
+            g.reduceClipRegion(scaledPatchBounds);
 
-        nanovg::nvgScale(nvg, scale, scale);
-        nanovg::nvgTranslate(nvg, cnv->getX(), cnv->getY());
-
-        cnv->performRender(nvg, cnv->getLocalArea(editor, editor->nvgSurface.getInvalidArea()));
+        g.addTransform(AffineTransform::translation(cnv->getPosition().toFloat()).scaled(scale));
+        cnv->render(g);
     }
 
     void closePluginMode()
@@ -272,14 +270,11 @@ public:
         if (!cnv)
             return;
 
-        if (ProjectInfo::isStandalone && isWindowFullscreen()) {
-            // Fill background for Fullscreen / Kiosk Mode
-            g.fillAll(colours.canvasBackgroundColour);
-            render(editor->getNanoLLGC()->getContext());
-            return;
-        }
+        if (auto* vz = VZGraphics::from(g))
+            render(*vz);
 
-        render(editor->getNanoLLGC()->getContext());
+        if (isWindowFullscreen())
+            return;
 
         auto const baseColour = colours.toolbarBackgroundColour;
         if (editor->wantsRoundedCorners()) {

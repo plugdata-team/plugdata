@@ -25,8 +25,8 @@ class PopMenu final : public ObjectBase {
     Value keepContents = SynchronousValue();
     Value outline = SynchronousValue();
 
-    NVGcolor fgCol;
-    NVGcolor bgCol;
+    Colour fgCol;
+    Colour bgCol;
 
     StringArray items;
     String currentText;
@@ -66,8 +66,8 @@ public:
 
     void updateColours()
     {
-        bgCol = nvgColour(getValue<Colour>(secondaryColour));
-        fgCol = nvgColour(getValue<Colour>(primaryColour));
+        bgCol = getValue<Colour>(secondaryColour);
+        fgCol = getValue<Colour>(primaryColour);
         repaint();
     }
 
@@ -214,44 +214,35 @@ public:
         repaint();
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
         auto b = getLocalBounds().toFloat();
 
         auto const showOutline = getValue<bool>(outline) || !getValue<bool>(cnv->locked) || object->isSelected();
-        auto const outlineColour = showOutline ? nvgColour(object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour) : bgCol;
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), bgCol, outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+        auto const outlineColour = showOutline ? object->isSelected() ? colours.objectSelectedOutlineColour : colours.objectOutlineColour : bgCol;
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), bgCol, outlineColour);
 
         auto textBounds = getLocalBounds().reduced(2).translated(2, 0).withTrimmedRight(16);
         if (!textBounds.isEmpty()) {
             auto const text = currentItem >= 0 ? currentText : getValue<String>(labelNoSelection);
-            auto const colour = Colour(fgCol.r, fgCol.g, fgCol.b, fgCol.a);
-            auto const font = Fonts::getDefaultFont(getValue<int>(fontSize) * 1.5f);
-
-            auto& llgc = *cnv->editor->getNanoLLGC();
-            Graphics g(llgc);
-            NVGGraphicsContext::ScopedAnchoredDraw anchor(llgc, textBounds.toFloat());
-            g.setFont(font);
-            g.setColour(colour);
+            g.setFont(Fonts::getDefaultFont(getValue<int>(fontSize) * 1.5f));
+            g.setColour(fgCol);
             g.drawText(text, textBounds.toFloat(), Justification::centredLeft);
         }
 
         auto const triangleBounds = b.removeFromRight(20).withSizeKeepingCentre(20, std::min(getHeight(), 12));
 
-        nanovg::nvgStrokeColor(nvg, fgCol);
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgMoveTo(nvg, triangleBounds.getCentreX() - 3, triangleBounds.getY() + 3);
-        nanovg::nvgLineTo(nvg, triangleBounds.getCentreX(), triangleBounds.getY());
-        nanovg::nvgLineTo(nvg, triangleBounds.getCentreX() + 3, triangleBounds.getY() + 3);
-        nanovg::nvgStroke(nvg);
-
-        nanovg::nvgBeginPath(nvg);
-        nanovg::nvgMoveTo(nvg, triangleBounds.getCentreX() - 3, triangleBounds.getBottom() - 3);
-        nanovg::nvgLineTo(nvg, triangleBounds.getCentreX(), triangleBounds.getBottom());
-        nanovg::nvgLineTo(nvg, triangleBounds.getCentreX() + 3, triangleBounds.getBottom() - 3);
-        nanovg::nvgStroke(nvg);
+        Path triangles;
+        triangles.startNewSubPath(triangleBounds.getCentreX() - 3, triangleBounds.getY() + 3);
+        triangles.lineTo(triangleBounds.getCentreX(), triangleBounds.getY());
+        triangles.lineTo(triangleBounds.getCentreX() + 3, triangleBounds.getY() + 3);
+        triangles.startNewSubPath(triangleBounds.getCentreX() - 3, triangleBounds.getBottom() - 3);
+        triangles.lineTo(triangleBounds.getCentreX(), triangleBounds.getBottom());
+        triangles.lineTo(triangleBounds.getCentreX() + 3, triangleBounds.getBottom() - 3);
+        g.setColour(fgCol);
+        g.strokePath(triangles, PathStrokeType(1.0f));
     }
 
     void propertyChanged(Value& value) override

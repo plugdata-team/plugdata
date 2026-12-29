@@ -153,16 +153,16 @@ public:
         editor.setReadOnly(!locked);
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
         bool const selected = object->isSelected() && !cnv->isGraph;
         auto const outlineColour = selected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour;
         auto const backgroundColour = getValue<bool>(useTheme) ? colours.guiObjectBackgroundColour : getValue<Colour>(secondaryColour);
-        nanovg::nvgDrawRoundedRect(nvg, 0, 0, getWidth(), getHeight(), nvgColour(backgroundColour), nvgColour(outlineColour), getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), getPlugDataLook(*this).getObjectCornerRadius(), backgroundColour, outlineColour);
 
-        cnv->editor->getNanoLLGC()->renderComponent(editor);
+        g.drawComponent(editor);
     }
 
     void receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms) override

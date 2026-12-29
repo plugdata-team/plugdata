@@ -203,32 +203,23 @@ public:
         return 0.0f;
     }
 
-    void render(NVGcontext* nvg) override
+    void render(VZGraphics& g) override
     {
         auto const& colours = getThemeColours();
 
         auto const b = getLocalBounds().toFloat();
         bool const isSelected = object->isSelected() && !cnv->isGraph;
-        auto const selectedOutlineColour = nvgColour(colours.objectSelectedOutlineColour);
-        auto const outlineColour = nvgColour(colours.objectOutlineColour);
 
-        nanovg::nvgDrawRoundedRect(nvg, b.getX(), b.getY(), b.getWidth(), b.getHeight(), nvgColour(iemHelper.getBackgroundColour()), isSelected ? selectedOutlineColour : outlineColour, getPlugDataLook(*this).getObjectCornerRadius());
+        g.fillRoundedRectangle(b, getPlugDataLook(*this).getObjectCornerRadius(), iemHelper.getBackgroundColour(), isSelected ? colours.objectSelectedOutlineColour : colours.objectOutlineColour);
 
         float const size = isVertical ? static_cast<float>(getHeight()) / numItems : static_cast<float>(getWidth()) / numItems;
-        nanovg::nvgStrokeColor(nvg, nvgColour(colours.guiObjectInternalOutlineColour));
-        nanovg::nvgStrokeWidth(nvg, 1.0f);
-
-        nanovg::nvgBeginPath(nvg);
+        g.setColour(colours.guiObjectInternalOutlineColour);
+        Path separators;
         for (int i = 1; i < numItems; i++) {
-            if (isVertical) {
-                nanovg::nvgMoveTo(nvg, 1, i * size);
-                nanovg::nvgLineTo(nvg, size - 0.5, i * size);
-            } else {
-                nanovg::nvgMoveTo(nvg, i * size, 1);
-                nanovg::nvgLineTo(nvg, i * size, size - 0.5);
-            }
+            separators.startNewSubPath(isVertical ? 1 : i * size, isVertical ? i * size : 1);
+            separators.lineTo(isVertical ? size - 0.5f : i * size, isVertical ? i * size : size - 0.5f);
         }
-        nanovg::nvgStroke(nvg);
+        g.strokePath(separators, PathStrokeType(1.0f));
 
         auto const bgColour = ::getValue<Colour>(iemHelper.secondaryColour);
 
@@ -237,8 +228,8 @@ public:
             float const hoverX = isVertical ? 0 : hoverIdx * size;
             float const hoverY = isVertical ? hoverIdx * size : 0;
             auto const hoverBounds = Rectangle<float>(hoverX, hoverY, size, size).reduced(jmin<int>(size * 0.25f, 5));
-            nanovg::nvgFillColor(nvg, nvgColour(hoverColour));
-            nanovg::nvgFillRoundedRect(nvg, hoverBounds.getX(), hoverBounds.getY(), hoverBounds.getWidth(), hoverBounds.getHeight(), getPlugDataLook(*this).getObjectCornerRadius() / 2.0f);
+            g.setColour(hoverColour);
+            g.fillRoundedRectangle(hoverBounds, getPlugDataLook(*this).getObjectCornerRadius() / 2.0f);
         }
 
         float const selectionX = isVertical ? 0 : selected * size;
@@ -247,8 +238,8 @@ public:
         float const sizeH = isVertical ? getWidth() : getHeight();
         auto const selectionBounds = Rectangle<float>(selectionX, selectionY, sizeW, sizeH).reduced(jmin<float>(size * 0.25f, 5));
 
-        nanovg::nvgFillColor(nvg, nvgColour(::getValue<Colour>(iemHelper.primaryColour)));
-        nanovg::nvgFillRoundedRect(nvg, selectionBounds.getX(), selectionBounds.getY(), selectionBounds.getWidth(), selectionBounds.getHeight(), getPlugDataLook(*this).getObjectCornerRadius() / 2.0f);
+        g.setColour(::getValue<Colour>(iemHelper.primaryColour));
+        g.fillRoundedRectangle(selectionBounds, getPlugDataLook(*this).getObjectCornerRadius() / 2.0f);
     }
 
     void updateAspectRatio()

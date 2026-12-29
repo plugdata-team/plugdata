@@ -159,6 +159,8 @@ private:
         { "grid_size", var(25) },
         { "native_window", var(false) },
         { "native_file_dialog", var(true) },
+        { "render_backend", var(1) },
+        { "show_performance_overlay", var(false) },
         { "autoconnect", var(true) },
         { "global_scale", var(1.0f) },
         { "default_zoom", var(100.0f) },

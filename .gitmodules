@@ -28,9 +28,9 @@
 [submodule "Libraries/ghc_filesystem"]
 	path = Libraries/ghc_filesystem
 	url = https://github.com/gulrak/filesystem.git
-[submodule "Libraries/nanovg"]
-	path = Libraries/nanovg
-	url = https://github.com/timothyschoen/nanovg.git
+[submodule "Libraries/Vezel"]
+	path = Libraries/Vezel
+	url = https://github.com/plugdata-team/Vezel.git
 [submodule "Libraries/pd-cyclone"]
 	path = Libraries/pd-cyclone
 	url = https://github.com/timothyschoen/pd-cyclone
