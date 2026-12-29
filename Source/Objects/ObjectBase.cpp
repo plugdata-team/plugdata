@@ -18,7 +18,6 @@ extern "C" {
 #include <g_canvas.h>
 #include <m_imp.h>
 #include <g_all_guis.h>
-#include <g_undo.h>
 
 #if _MSC_VER
 __declspec(dllimport) void canvas_setgraph(t_glist* x, int flag, int nogoprect);

@@ -10,7 +10,6 @@
 #include <juce_animation/juce_animation.h>
 
 #include <nanovg_async.h>
-#include <utility>
 
 #include "Object.h"
 #include "Objects/ObjectBase.h"
@@ -22,8 +21,7 @@
 #include "Utility/SettingsFile.h"
 
 class CanvasViewport : public Component
-    , public NVGComponent
-    , public Timer {
+    , public NVGComponent {
     class Minimap final : public Component
         , public AsyncUpdater {
     public:
@@ -597,20 +595,6 @@ public:
             nanovg::nvgTranslate(nvg, hbar.getX(), hbar.getY());
             hbar.render(nvg);
         }
-    }
-
-    void timerCallback() override
-    {
-        stopTimer();
-        cnv->isZooming = false;
-
-        // Cached geometry can look thicker/thinner at different zoom scales, so we update all cached connections when zooming is done
-        if (scaleChanged) {
-            NVGCachedPath::resetAll();
-        }
-
-        scaleChanged = false;
-        editor->nvgSurface.invalidateAll();
     }
 
     void setViewPositionAnimated(Point<float> const pos, float targetScale = -1.0f)

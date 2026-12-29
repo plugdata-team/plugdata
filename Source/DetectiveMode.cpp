@@ -9,7 +9,6 @@
 #include <nanovg_async.h>
 
 #include "PluginProcessor.h"
-#include "PluginEditor.h"
 #include "Canvas.h"
 #include "CanvasViewport.h"
 #include "Connection.h"

@@ -5,7 +5,6 @@
 */
 
 #include <juce_gui_basics/juce_gui_basics.h>
-#include <juce_animation/juce_animation.h>
 
 #include "Utility/Config.h"
 #include "Utility/Fonts.h"

@@ -16,16 +16,13 @@
 #include "Components/SuggestionComponent.h"
 #include "Connection.h"
 #include "Iolet.h"
-#include "Constants.h"
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
-#include "Sidebar/Sidebar.h"
 #include "ObjectGrid.h"
 #include "Objects/ObjectBase.h"
 #include "Objects/TextObject.h"
 
 #include "Dialogs/Dialogs.h"
-#include "Heavy/CompatibleObjects.h"
 
 #include "Pd/Patch.h"
 

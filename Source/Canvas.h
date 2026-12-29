@@ -15,14 +15,12 @@ using namespace juce::gl;
 #include "ObjectGrid.h"          // move to impl
 #include "Utility/RateReducer.h" // move to impl
 #include "Utility/ModifierKeyListener.h"
-#include "Components/CheckedTooltip.h"
 #include "Pd/MessageListener.h"
 #include "Pd/Patch.h"
 #include "Constants.h"
 #include "Objects/ObjectParameters.h"
 #include "NVGSurface.h"
 #include "Utility/NVGUtils.h"
-#include "Utility/GlobalMouseListener.h"
 
 namespace pd {
 class Patch;

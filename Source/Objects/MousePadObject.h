@@ -5,6 +5,8 @@
  */
 #pragma once
 
+#include "Utility/GlobalMouseListener.h"
+
 // ELSE mousepad
 class MousePadObject final : public ObjectBase {
     bool isPressed = false;

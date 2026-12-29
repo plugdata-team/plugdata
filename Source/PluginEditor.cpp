@@ -6,10 +6,8 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_processors/juce_audio_processors.h>
-#include <juce_animation/juce_animation.h>
 
 #include "Utility/Config.h"
-#include "Utility/Fonts.h"
 #include "Utility/OSUtils.h"
 
 #include "PluginEditor.h"
@@ -19,10 +17,8 @@
 
 #include "LookAndFeel.h"
 #include "Sidebar/Palettes.h"
-#include "Utility/Autosave.h"
 
 #include "Utility/RateReducer.h"
-#include "Utility/StackShadow.h"
 
 #include "Canvas.h"
 #include "Connection.h"

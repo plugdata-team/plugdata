@@ -8,12 +8,9 @@
 #include "Utility/Config.h"
 #include "Utility/Fonts.h"
 
-#include "Pd/Instance.h"
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
-#include "Canvas.h"
 
-#include "Components/SearchEditor.h"
 #include "Components/WelcomePanel.h"
 #include "Utility/NVGGraphicsContext.h"
 #include "Sidebar.h"

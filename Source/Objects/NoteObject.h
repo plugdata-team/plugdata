@@ -146,8 +146,6 @@ public:
         cnv->editor->getNanoLLGC()->renderComponent(noteEditor);
     }
 
-    void paint(Graphics& g) override { }
-
     void update() override
     {
         auto const fontState = [this] { return VarArray { font.getValue(), fontSize.getValue(), bold.getValue(), italic.getValue(), underline.getValue() }; };

@@ -165,8 +165,6 @@ public:
         cnv->editor->getNanoLLGC()->renderComponent(editor);
     }
 
-    void paint(Graphics& g) override { }
-
     void receiveObjectMessage(hash32 const symbol, SmallArray<pd::Atom> const& atoms) override
     {
         switch (symbol) {

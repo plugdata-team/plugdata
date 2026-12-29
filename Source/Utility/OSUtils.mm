@@ -11,7 +11,6 @@
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 #include <Carbon/Carbon.h>
-#import <string>
 #include <raw_keyboard_input/raw_keyboard_input.mm>
 
 

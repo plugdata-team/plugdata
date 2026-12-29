@@ -8,7 +8,6 @@ extern "C" {
 #include <g_all_guis.h>
 }
 
-#include <juce_gui_extra/juce_gui_extra.h>
 #include "PluginEditor.h"
 #include "Objects/ObjectBase.h"
 #include "Heavy/CompatibleObjects.h"

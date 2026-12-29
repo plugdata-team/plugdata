@@ -33,7 +33,6 @@
 #include "Utility/StackShadow.h"
 #include "Utility/OSUtils.h"
 #include "Utility/SettingsFile.h"
-#include "Utility/RateReducer.h"
 #include "../PluginEditor.h"
 #include "../CanvasViewport.h"
 #include "Dialogs/Dialogs.h"

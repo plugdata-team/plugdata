@@ -10,12 +10,10 @@
 #include <m_pd.h>
 
 #include <readerwriterqueue.h>
-#include "Constants.h"
 #include "Iolet.h"       // Move to impl
 #include "Pd/Instance.h" // Move to impl
 #include "Pd/MessageListener.h"
 #include "Utility/RateReducer.h"
-#include "Utility/ModifierKeyListener.h"
 #include "Utility/NVGUtils.h"
 #include "LookAndFeel.h"
 
