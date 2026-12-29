@@ -114,9 +114,6 @@ public:
     {
         auto const& colours = getThemeColours(*this);
 
-        g.setColour(colours.panelBackgroundColour);
-        g.fillRoundedRectangle(getLocalBounds().reduced(1).toFloat(), Corners::windowCornerRadius);
-
         auto const titlebarBounds = getLocalBounds().removeFromTop(toolbarHeight).toFloat();
 
         Path p;
