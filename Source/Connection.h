@@ -161,7 +161,7 @@ private:
     Value locked;
     Value presentationMode;
 
-    Colour handleColour, shadowColour, outlineColour;
+    Colour handleColour, shadowColour, outlineColour, activityColour;
 
     RectangleList<int> clipRegion;
 

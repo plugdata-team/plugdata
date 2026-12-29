@@ -121,6 +121,12 @@ void Connection::lookAndFeelChanged()
     handleColour = outlet->isSignal() ? colours.dataColour : colours.signalColour;
     shadowColour = colours.canvasBackgroundColour.contrasting(0.06f).withAlpha(0.24f);
     outlineColour = colours.objectOutlineColour;
+
+    // Some themes use the same colour for cables and data
+    auto const cable = colours.connectionColour, data = colours.dataColour;
+    auto const contrast = std::hypot(data.getFloatRed() - cable.getFloatRed(), data.getFloatGreen() - cable.getFloatGreen(), data.getFloatBlue() - cable.getFloatBlue());
+    activityColour = contrast < 0.2f ? cable.contrasting(0.5f) : data;
+
     connectionStyle = getPlugDataLook(*this).getConnectionStyle();
 
     updatePath();
@@ -141,7 +147,7 @@ Colour Connection::getConnectionColour() const
             c = colours.dataColour;
         }
     }
-    return (isHovering ? c.brighter() : c).interpolatedWith(colours.dataColour, activity);
+    return (isHovering ? c.brighter() : c).interpolatedWith(activityColour, activity);
 }
 
 void Connection::render(VZGraphics& g)
