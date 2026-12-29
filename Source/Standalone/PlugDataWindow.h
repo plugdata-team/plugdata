@@ -484,7 +484,8 @@ public:
     {
         auto flags = ComponentPeer::windowHasMinimiseButton | ComponentPeer::windowHasMaximiseButton | ComponentPeer::windowHasCloseButton | ComponentPeer::windowAppearsOnTaskbar | ComponentPeer::windowIsResizable;
 #if JUCE_MAC
-        flags |= ComponentPeer::windowSkipsCoreGraphicsRendering;
+        // Disabled for now
+        // flags |= ComponentPeer::windowSkipsCoreGraphicsRendering;
 #else
         flags |= ComponentPeer::windowIsSemiTransparent;
 #endif
