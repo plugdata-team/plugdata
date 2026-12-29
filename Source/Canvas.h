@@ -48,6 +48,7 @@ struct ObjectDragState {
     bool wasSelectedOnMouseDown : 1 = false;
     bool wasResized : 1 = false;
     bool wasDuplicated : 1 = false;
+    bool wasMovedSinceDuplicate : 1 = false;
     Point<int> canvasDragStartPosition = { 0, 0 };
     Component::SafePointer<Object> componentBeingDragged;
     Component::SafePointer<Object> objectSnappingInbetween;

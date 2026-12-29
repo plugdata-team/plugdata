@@ -1567,8 +1567,10 @@ bool Canvas::keyPressed(KeyPress const& key)
         arrowMoveOffset += move;
         patch.moveObjects(pdObjects, move.x, move.y);
 
-        if (dragState.wasDuplicated)
-            dragState.duplicateOffset = (dragState.duplicateOffset == dragState.lastDuplicateOffset ? Point<int>() : dragState.duplicateOffset) + move;
+        if (dragState.wasDuplicated) {
+            dragState.duplicateOffset = (dragState.wasMovedSinceDuplicate ? dragState.duplicateOffset : Point<int>()) + move;
+            dragState.wasMovedSinceDuplicate = true;
+        }
 
         // Update object bounds and store the total bounds of the selection
         auto totalBounds = Rectangle<int>();
@@ -1811,8 +1813,9 @@ void Canvas::duplicateSelection()
 
     // If we previously duplicated and dragged before, and then drag again, the new offset should be relative
     // to the offset we already applied with the previous drag
-    if (dragState.lastDuplicateOffset != dragState.duplicateOffset) {
+    if (dragState.wasMovedSinceDuplicate) {
         dragState.duplicateOffset += dragState.lastDuplicateOffset;
+        dragState.wasMovedSinceDuplicate = false;
     }
 
     dragState.lastDuplicateOffset = dragState.duplicateOffset;

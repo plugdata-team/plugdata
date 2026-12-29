@@ -1045,6 +1045,7 @@ void Object::mouseDrag(MouseEvent const& e)
         if (ds.componentBeingDragged) {
             dragDistance = cnv->objectGrid.performMove(this, dragDistance);
             ds.duplicateOffset = ds.wasDuplicated ? dragDistance : Point<int>(0, 0);
+            ds.wasMovedSinceDuplicate = ds.wasDuplicated;
         }
 
         // alt+drag will duplicate selection
