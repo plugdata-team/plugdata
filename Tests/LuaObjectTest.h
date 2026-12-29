@@ -1,5 +1,6 @@
 #include "Objects/TextObject.h"
 #include "Objects/LuaObject.h"
+#include <vezel/vezel.h>
 
 // Exercises the pdlua graphical object (LuaObject.h).
 //
@@ -16,6 +17,8 @@
 //  - a script with an error in initialize(): the object must still construct
 //  - canvas:watch() on is_selected follows plugdata's selection, also when a
 //    tab with a selected object closes
+//  - repaints are combined until a frame is drawn, and an object that's visible
+//    in two places ends up with the last state in both
 //  - destruction while a repaint/draw is in flight: repaint is queued, then
 //    the patch is closed before the message thread processes it
 //
@@ -104,6 +107,19 @@ private:
         dir.getChildFile("plugdata_test_select.pd_lua").replaceWithText(selectScript.replace("NAME", "plugdata_test_select"));
         dir.getChildFile("plugdata_test_selectgui.pd_lua").replaceWithText(selectScript.replace("NAME", "plugdata_test_selectgui")
             + "function S:paint(g) g:fill_all() end\n");
+
+        // Draws its state as the width of a rectangle, and counts how often it paints
+        dir.getChildFile("plugdata_test_repaint.pd_lua").replaceWithText(
+            "local R = pd.Class:new():register(\"plugdata_test_repaint\")\n"
+            "function R:initialize(sel, atoms) self.inlets = 1 self.state = 1 self.paints = 0 return true end\n"
+            "function R:in_1_float(f) self.state = f self:repaint() end\n"
+            "function R:in_1_layer(atoms) self.state = atoms[1] self:repaint(2) end\n"
+            "function R:paint(g)\n"
+            "  self.paints = self.paints + 1\n"
+            "  pd.setvalue(\"plugdata_test_paints\", self.paints)\n"
+            "  g:fill_rect(0, 0, self.state, 11)\n"
+            "end\n"
+            "function R:paint_layer_2(g) g:fill_rect(0, 0, self.state, 22) end\n");
 
         patchFile = dir.getChildFile("plugdata_lua_patch.pd");
         patchFile.replaceWithText(
@@ -241,10 +257,15 @@ private:
 
     float selectionValue(char const* key)
     {
+        return getValue(String("plugdata_test_sel_") + key);
+    }
+
+    float getValue(String const& name)
+    {
         t_float f = -2;
         editor->pd->lockAudioThread();
         editor->pd->setThis();
-        value_getfloat(gensym((String("plugdata_test_sel_") + key).toRawUTF8()), &f);
+        value_getfloat(gensym(name.toRawUTF8()), &f);
         editor->pd->unlockAudioThread();
         return f;
     }
@@ -300,7 +321,7 @@ private:
                 expectEquals(selectionValue("text"), 0.0f, "deselecting a text object must reach its watch");
                 expectEquals(selectionValue("gui"), 0.0f, "deselecting a graphical object must reach its watch");
                 expectEquals(selectionValue("sub"), 0.0f, "closing the tab of a selected object must deselect it");
-                testDestructionDuringCallback();
+                testRepaints();
             });
         });
     }
@@ -317,6 +338,93 @@ private:
         if (settled || waitedMs >= 3000)
             return then();
         Timer::callAfterDelay(20, [this, expected, then, waitedMs] { whenSelectionIs(expected, then, waitedMs + 20); });
+    }
+
+    void testRepaints()
+    {
+        beginTest("Lua repaints are combined, and reach every view");
+
+        auto const file = dir.getChildFile("plugdata_lua_repaint.pd");
+        file.replaceWithText(
+            "#N canvas 100 100 500 400 12;\n"
+            "#N canvas 0 50 450 300 graph 0;\n"
+            "#X obj 10 30 plugdata_test_repaint;\n"
+            "#X obj 10 10 r plugdata_test_state;\n"
+            "#X connect 1 0 0 0;\n"
+            "#X coords 0 -1 1 1 200 140 2 0 0;\n"
+            "#X restore 40 40 pd graph;\n"
+            "#X obj 300 40 value plugdata_test_paints;\n");
+
+        auto& tabbar = editor->getTabComponent();
+        auto* parentCnv = tabbar.openPatch(editor->pd->loadPatch(URL(file)));
+        parentCnv->performSynchronise();
+        auto* graph = parentCnv->objects[0]->gui.get();
+        Canvas* innerCnv = nullptr;
+        for (auto* child : graph->getChildren()) {
+            if (auto* canvas = dynamic_cast<Canvas*>(child))
+                innerCnv = canvas;
+        }
+        auto* graphCnv = tabbar.openPatch(graph->getPatch());
+        if (!innerCnv || !graphCnv) {
+            expect(false, "graph must open in its parent and in a tab");
+            return testDestructionDuringCallback();
+        }
+
+        innerCnv->performSynchronise();
+        graphCnv->performSynchronise();
+        auto* first = innerCnv->objects[0]->gui.get();
+        auto* second = graphCnv->objects[0]->gui.get();
+
+        // Let both views draw until there is nothing left to paint
+        for (int i = 0; i < 5; i++) {
+            editor->pd->sendMessagesFromQueue();
+            draw(first);
+            draw(second);
+        }
+
+        auto send = [this](char const* selector, std::initializer_list<float> states) {
+            for (auto state : states)
+                editor->pd->sendMessage("plugdata_test_state", selector, { state });
+        };
+
+        auto paints = getValue("plugdata_test_paints");
+        send("float", { 31, 32, 33 });
+        expectEquals(getValue("plugdata_test_paints"), paints + 1, "only the first repaint may paint before a view has drawn it");
+        expect(draw(first).contains("width=\"31\""), "a view must draw the first repaint");
+        editor->pd->sendMessagesFromQueue();
+        expectEquals(getValue("plugdata_test_paints"), paints + 2, "missed repaints must be combined into one");
+        expect(draw(first).contains("width=\"33\"") && draw(second).contains("width=\"33\""), "both views must draw the last state");
+        editor->pd->sendMessagesFromQueue();
+        expectEquals(getValue("plugdata_test_paints"), paints + 2, "nothing may paint after the last state is drawn");
+
+        // The second view doesn't draw, like a view in a hidden tab
+        for (float state = 41; state < 44; state++) {
+            send("float", { state });
+            expect(draw(first).contains("width=\"" + String(state, 0) + "\""), "a view that doesn't draw may not hold up the other one");
+            editor->pd->sendMessagesFromQueue();
+        }
+        expect(draw(second).contains("width=\"43\""), "a view must draw the last state once it's visible again");
+
+        paints = getValue("plugdata_test_paints");
+        send("layer", { 51, 52 });
+        draw(first);
+        editor->pd->sendMessagesFromQueue();
+        auto const drawing = draw(first);
+        expect(drawing.contains("width=\"43\"") && drawing.contains("width=\"52\""), "only the second layer may change");
+        expectEquals(getValue("plugdata_test_paints"), paints, "repainting the second layer may not paint the first one");
+
+        // The remaining view has to keep working. Closing the tab can also cause a repaint, so draw that first
+        tabbar.closeTab(graphCnv);
+        draw(first);
+        send("float", { 61 });
+        expect(draw(first).contains("width=\"61\""), "closing a view may not affect the other one");
+
+        testDestructionDuringCallback();
+    }
+
+    static String draw(ObjectBase* gui)
+    {
+        return VZGraphics::createSVG(gui->getLocalBounds(), [gui](VZGraphics& g) { gui->render(g); });
     }
 
     void testDestructionDuringCallback()

@@ -189,7 +189,7 @@ private:
         auto const args = message.fromFirstOccurrenceOf(" ", false, false);
 
         // pdlua objects get messages from a patch through a proxy for their first inlet
-        if (dynamic_cast<LuaObject*>(obj->gui.get())) {
+        if (dynamic_cast<LuaGUIObject*>(obj->gui.get())) {
             if (auto lua = obj->gui->ptr.get<t_pdlua>(); lua && lua->inlets > 0) {
                 editor->pd->sendDirectMessage(lua->proxy_in, selector.toRawUTF8(), pd::Atom::atomsFromString(args));
                 return;

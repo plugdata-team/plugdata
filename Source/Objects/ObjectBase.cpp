@@ -531,6 +531,8 @@ void ObjectBase::sendFloatValue(float const newValue)
     }
 }
 
+extern t_plugdata_graphics const* const plugdataGraphics = &GraphicsObject::graphics;
+
 ObjectBase* ObjectBase::createGui(pd::WeakReference const& ptr, Object* parent)
 {
     parent->cnv->pd->setThis();
@@ -539,23 +541,26 @@ ObjectBase* ObjectBase::createGui(pd::WeakReference const& ptr, Object* parent)
     hash32 name;
     bool isNonPatchable = false;
     bool isLuaObject = false;
-    bool hasLuaGui = false;
+    bool paintsItself = false;
     if (auto checked = ptr.get<t_gobj>()) {
         name = hash(pd::Interface::getObjectClassName(checked.cast<t_pd>()));
         isNonPatchable = !pd::Interface::checkObject(checked.get());
         // Check the class itself, not its name: other libraries can have a class with the same name as a lua class
         isLuaObject = pdlua_is_lua_object(checked.cast<t_pd>());
-        hasLuaGui = isLuaObject && checked.cast<t_pdlua>()->has_gui;
+        paintsItself = zgetfn(checked.cast<t_pd>(), gensym("__paint__"));
     } else {
         return nullptr;
     }
 
     if (isLuaObject) {
-        if (hasLuaGui) {
-            return new LuaObject(ptr, parent);
+        if (paintsItself) {
+            return new LuaGUIObject(ptr, parent);
         } else {
             return new LuaTextObject(ptr, parent);
         }
+    }
+    if (paintsItself) {
+        return new GraphicsObject(ptr, parent);
     }
     // check if object is a patcher object, or something else
     if (isNonPatchable && name != hash("scalar")) {

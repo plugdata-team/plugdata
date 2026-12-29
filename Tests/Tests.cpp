@@ -29,6 +29,7 @@
 #include "EditWorkflowTest.h"
 #include "UndoRedoTest.h"
 #include "AutopatchTest.h"
+#include "GraphicsObjectTest.h"
 #include "LuaObjectTest.h"
 #include "GuiPropertyTest.h"
 #include "StoreDekenTest.h"
@@ -172,6 +173,7 @@ void runTests(PluginEditor* editor)
         EditWorkflowTest editWorkflowTest(editor);
         UndoRedoTest undoRedoTest(editor);
         AutopatchTest autopatchTest(editor);
+        GraphicsObjectTest graphicsObjectTest(editor);
         LuaObjectTest luaObjectTest(editor);
         StoreDekenTest storeDekenTest(editor);
         DraggableNumberTest draggableNumberTest(editor);
@@ -212,6 +214,7 @@ void runTests(PluginEditor* editor)
             &editWorkflowTest,
             &undoRedoTest,
             &autopatchTest,
+            &graphicsObjectTest,
             &luaObjectTest,
             &storeDekenTest,
             &draggableNumberTest,

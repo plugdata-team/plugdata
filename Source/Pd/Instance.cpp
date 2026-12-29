@@ -32,6 +32,7 @@ extern "C" {
 #include "Setup.h"
 
 EXTERN int sys_load_lib(t_canvas* canvas, char const* classname);
+extern t_plugdata_graphics const* const plugdataGraphics;
 
 namespace pd {
 
@@ -748,14 +749,7 @@ void Instance::initialisePd(String& pdlua_version)
         auto const extra = ProjectInfo::appDataDir.getChildFile("Extra");
         StackArray<char, 1000> vers;
         vers[0] = 0;
-        pd::Setup::initialisePdLua(extra.getFullPathName().getCharPointer(), vers.data(), 1000, [](int const size, char const* text, float* width, float* height) {
-            auto const font = Fonts::getDefaultFont(size * 1.21f);
-            auto const lines = StringArray::fromLines(String::fromUTF8(text));
-            *width = 0;
-            for (auto const& line : lines)
-                *width = std::max(*width, Fonts::getStringWidth(line, font));
-            *height = font.getHeight() * std::max(1, lines.size());
-        });
+        pd::Setup::initialisePdLua(extra.getFullPathName().getCharPointer(), vers.data(), 1000, plugdataGraphics);
         if (vers[0])
             pdlua_version = vers.data();
     }

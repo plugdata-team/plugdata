@@ -9,6 +9,7 @@
 extern "C" {
 #include <z_libpd.h>
 #include <s_stuff.h>
+#include <plugdata_graphics.h>
 }
 
 typedef void (*t_plugdata_banghook)(void* ptr, char const* recv);
@@ -32,7 +33,7 @@ struct Setup {
 
     static void parseArguments(char const** args, size_t argc, t_namelist** sys_openlist, t_namelist** sys_messagelist);
 
-    static void initialisePdLua(char const* datadir, char* vers, int vers_len, void (*textBounds)(int, char const*, float*, float*));
+    static void initialisePdLua(char const* datadir, char* vers, int vers_len, t_plugdata_graphics const* graphics);
     static void initialisePdInstance();
     static void initialiseELSE();
     static void initialiseCyclone();
