@@ -319,7 +319,7 @@ public:
         float cableThickness;
         switch (connectionStyle) {
         case PlugDataLook::ConnectionStyleVanilla:
-            cableThickness = iolet->isSignal() ? 4.5f : 2.5f;
+            cableThickness = iolet && iolet->isSignal() ? 4.5f : 2.5f;
             break;
         case PlugDataLook::ConnectionStyleThin:
             cableThickness = 3.0f;
