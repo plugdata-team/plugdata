@@ -40,6 +40,7 @@ public:
     void valueChanged(Value& v) override;
     void settingsChanged(String const& name, var const& value) override;
 
+    static void targetNearestIolet(Canvas* cnv, Point<int> position);
     static Iolet* findNearestIolet(Canvas* cnv, Point<int> position, bool inlet, Object const* boxToExclude = nullptr);
 
     void createConnection();

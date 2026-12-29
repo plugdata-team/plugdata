@@ -273,19 +273,37 @@ private:
 
             auto const start = objectsArea.getTopLeft().toFloat() - Point<float>(20, 20);
             auto const end = objectsArea.getBottomRight().toFloat() + Point<float>(20, 20);
-            auto const event = [this](Point<float> pos, Point<float> down, bool dragged) {
-                return MouseEvent(Desktop::getInstance().getMainMouseSource(), pos, ModifierKeys::leftButtonModifier,
+            auto const event = [this](Point<float> pos, Point<float> down, bool dragged, int modifiers = 0) {
+                return MouseEvent(Desktop::getInstance().getMainMouseSource(), pos, ModifierKeys::leftButtonModifier | modifiers,
                                   0.0f, 0.0f, 0.0f, 0.0f, 0.0f, cnv, cnv,
                                   Time::getCurrentTime(), down, Time::getCurrentTime(), 1, dragged);
             };
 
-            // Down/drag/up synchronously: JUCE's LassoComponent is synchronous,
-            // and keeping it in one step avoids any inter-step state change.
+            // Down/drag/up in one step avoids any inter-step state change.
             cnv->mouseDown(event(start, start, false));
             cnv->mouseDrag(event(end, start, true));
             cnv->mouseUp(event(end, start, true));
 
-            expect(!cnv->getSelectionOfType<Object>().empty(), "a lasso over the objects must select them");
+            auto const numSelected = cnv->getSelectionOfType<Object>().size();
+            expect(numSelected > 0, "a lasso over the objects must select them");
+
+            // canvasRateReducer ignores a second drag that comes too soon
+            Thread::sleep(20);
+            auto const emptySpot = start - Point<float>(50, 50);
+            cnv->mouseDown(event(emptySpot, emptySpot, false, ModifierKeys::shiftModifier));
+            cnv->mouseDrag(event(end, emptySpot, true, ModifierKeys::shiftModifier));
+            expect(cnv->getSelectionOfType<Object>().empty(), "a lasso with shift must deselect what was selected");
+
+            Thread::sleep(20);
+            cnv->mouseDrag(event(emptySpot + Point<float>(10, 10), emptySpot, true, ModifierKeys::shiftModifier));
+            cnv->mouseUp(event(emptySpot + Point<float>(10, 10), emptySpot, true, ModifierKeys::shiftModifier));
+            expect(cnv->getSelectionOfType<Object>().size() == numSelected, "making the lasso smaller must select them again");
+
+            Thread::sleep(20);
+            cnv->mouseDown(event(emptySpot, emptySpot, false));
+            cnv->mouseDrag(event(emptySpot + Point<float>(10, 10), emptySpot, true));
+            cnv->mouseUp(event(emptySpot + Point<float>(10, 10), emptySpot, true));
+            expect(cnv->getSelectionOfType<Object>().empty(), "a lasso over nothing must deselect everything");
         });
     }
 

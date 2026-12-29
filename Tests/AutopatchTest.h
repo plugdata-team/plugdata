@@ -243,14 +243,12 @@ private:
             if (auto* obj = find(text))
                 cnv->setSelected(obj, true);
         }
-        cnv->selectedComponents.sendSynchronousChangeMessage();
     }
 
     void selectConnection(String const& from, String const& to)
     {
         if (auto* c = findConnection(from, to))
             cnv->setSelected(c, true);
-        cnv->selectedComponents.sendSynchronousChangeMessage();
     }
 
     void type(Object* obj, String const& text)

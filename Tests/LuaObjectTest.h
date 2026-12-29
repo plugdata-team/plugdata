@@ -285,8 +285,6 @@ private:
         selectCnv->setSelected(text, true);
         selectCnv->setSelected(gui, true);
         subCnv->setSelected(subCnv->objects[0], true);
-        selectCnv->selectedComponents.sendSynchronousChangeMessage();
-        subCnv->selectedComponents.sendSynchronousChangeMessage();
 
         whenSelectionIs(1.0f, [this] {
             expectEquals(selectionValue("text"), 1.0f, "selecting a text object must reach its watch");
@@ -294,7 +292,6 @@ private:
             expectEquals(selectionValue("sub"), 1.0f, "selecting in a subpatch tab must reach its watch");
             if (selectCnv) {
                 selectCnv->deselectAll();
-                selectCnv->selectedComponents.sendSynchronousChangeMessage();
             }
             if (subCnv)
                 editor->getTabComponent().closeTab(subCnv);

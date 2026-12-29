@@ -369,13 +369,13 @@ public:
     {
         setSelected(false);
         if (parentCanvas)
-            parentCanvas->selectedComponents.removeChangeListener(this);
+            parentCanvas->objectLayer.removeChangeListener(this);
     }
 
     void update() override
     {
         if (parentCanvas)
-            parentCanvas->selectedComponents.removeChangeListener(this);
+            parentCanvas->objectLayer.removeChangeListener(this);
 
         t_canvas const* owner = nullptr;
         if (auto selected = ptr.get<t_fake_canvas_selected>(); selected && selected->x_canvas) {
@@ -385,7 +385,7 @@ public:
 
         parentCanvas = owner ? getMainCanvas(owner) : nullptr;
         if (parentCanvas)
-            parentCanvas->selectedComponents.addChangeListener(this);
+            parentCanvas->objectLayer.addChangeListener(this);
 
         changeListenerCallback(nullptr);
     }

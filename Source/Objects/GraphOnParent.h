@@ -70,7 +70,11 @@ public:
     void updateLabel(Object* object)
     {
         graphBounds = object->getBounds().reduced(Object::margin);
-        setBounds(graphBounds.expanded(getSizeOfTicksAndLabels()));
+        auto bounds = graphBounds.expanded(getSizeOfTicksAndLabels());
+        forEachLabel(graphBounds.toFloat(), [&bounds](String const&, Rectangle<float> const area, Justification) {
+            bounds = bounds.getUnion(area.getSmallestIntegerContainer());
+        });
+        setBounds(bounds);
         setVisible(xLabels.size() > 0 || yLabels.size() > 0);
         setLabelColour(getThemeColours(*this).canvasTextColour);
     }
@@ -80,14 +84,19 @@ public:
         if (!isVisible())
             return;
 
-        auto const localGraphBounds = graphBounds.translated(-getX(), -getY());
-        auto const y1 = static_cast<float>(localGraphBounds.getY());
-        auto const y2 = static_cast<float>(localGraphBounds.getBottom());
-        auto const x1 = static_cast<float>(localGraphBounds.getX());
-        auto const x2 = static_cast<float>(localGraphBounds.getRight());
-
         auto const font = getLabelFont();
         auto const colour = getThemeColours(*this).canvasTextColour;
+        forEachLabel((graphBounds - getPosition()).toFloat(), [&](String const& text, Rectangle<float> const area, Justification const align) {
+            Fonts::drawText(&llgc, text, area, font, colour, align);
+        });
+    }
+
+    template<typename Callback>
+    void forEachLabel(Rectangle<float> const graph, Callback const& callback) const
+    {
+        auto const y1 = graph.getY(), y2 = graph.getBottom();
+        auto const x1 = graph.getX(), x2 = graph.getRight();
+        auto const font = getLabelFont();
 
         auto anchor = [&font](String const& text, Point<float> const pos, Justification const align) {
             auto const w = Fonts::getStringWidth(text, font) + 2.0f;
@@ -112,14 +121,14 @@ public:
             auto const xpos = jmap<float>(text.getFloatValue(), gl_x1, gl_x2, x1, x2);
             auto const ypos = jmap<float>(xLabelY, gl_y1, gl_y2, y1, y2);
             auto const align = xLabelY > 0.5f * (gl_y1 + gl_y2) ? Justification::centredBottom : Justification::centredTop;
-            Fonts::drawText(&llgc, text, anchor(text, { xpos, ypos }, align), font, colour, align);
+            callback(text, anchor(text, { xpos, ypos }, align), align);
         }
 
         for (auto const& text : yLabels) {
             auto const xpos = jmap<float>(yLabelX, gl_x1, gl_x2, x1, x2);
             auto const ypos = jmap<float>(text.getFloatValue(), gl_y1, gl_y2, y1, y2);
             auto const align = yLabelX > 0.5f * (gl_x1 + gl_x2) ? Justification::centredLeft : Justification::centredRight;
-            Fonts::drawText(&llgc, text, anchor(text, { xpos, ypos }, align), font, colour, align);
+            callback(text, anchor(text, { xpos, ypos }, align), align);
         }
     }
 
@@ -240,7 +249,7 @@ public:
             if (!isGraph) {
                 auto* object = _this->object;
                 _this->canvas->isGraphChild = false;
-                if (_this->cnv->getLassoSelection().isSelected(object)) {
+                if (object->isSelected()) {
                     if (auto* s = object->editor->getSidebarForPanel(Sidebar::InspectorPanel))
                         s->hideParameters();
                 }

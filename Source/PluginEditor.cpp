@@ -2138,8 +2138,8 @@ Object* PluginEditor::highlightSearchTarget(void* target, bool const openNewTabI
     }
 
     if (cnv && found) {
-        cnv->deselectAll(false);
-        cnv->setSelected(found, true, true, false);
+        cnv->deselectAll();
+        cnv->setSelected(found, true);
 
         auto* viewport = cnv->viewport.get();
 

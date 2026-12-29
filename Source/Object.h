@@ -29,7 +29,6 @@ class Connection;
 
 class Object final : public Component
     , public Value::Listener
-    , public ChangeListener
     , public KeyListener
     , public NVGComponent
     , public SettingsFileListener
@@ -43,8 +42,6 @@ public:
 
     void settingsChanged(String const& name, var const& value) override;
     void valueChanged(Value& v) override;
-
-    void changeListenerCallback(ChangeBroadcaster* source) override;
 
     void moved() override;
     void resized() override;
@@ -66,6 +63,7 @@ public:
     SmallString getType(bool withOriginPrefix = true) const;
 
     Rectangle<int> getSelectableBounds() const;
+    Rectangle<int> getRenderBounds() const;
     Rectangle<int> getObjectBounds() const;
     void setObjectBounds(Rectangle<int> bounds);
 
@@ -125,6 +123,7 @@ public:
 
     Rectangle<int> originalBounds;
 
+    void setSelected(bool shouldBeSelected);
     bool isSelected() const;
 
     void hideHandles(bool const shouldHide)
@@ -148,8 +147,6 @@ private:
     void updateTooltips();
 
     void openNewObjectEditor();
-
-    void setSelected(bool shouldBeSelected);
 
     bool selectedFlag : 1 = false;
     bool showHandles : 1 = true;

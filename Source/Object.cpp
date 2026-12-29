@@ -67,9 +67,7 @@ Object::Object(pd::WeakReference const& object, Canvas* parent)
 Object::~Object()
 {
     hideEditor(); // Make sure the editor is not still open, that could lead to issues with listeners attached to the editor (i.e. suggestioncomponent)
-    cnv->selectedComponents.removeChangeListener(this);
-    if (selectedFlag && gui)
-        gui->selectionChanged(false);
+    cnv->objectLayer.setSelected(this, false);
 }
 
 Rectangle<int> Object::getObjectBounds() const
@@ -86,6 +84,16 @@ Rectangle<int> Object::getSelectableBounds() const
     return getBounds().reduced(margin);
 }
 
+Rectangle<int> Object::getRenderBounds() const
+{
+    auto bounds = getBounds();
+    if (gui) {
+        for (auto const* label : gui->labels)
+            bounds = bounds.getUnion(label->getBounds());
+    }
+    return bounds;
+}
+
 void Object::setObjectBounds(Rectangle<int> const bounds)
 {
     setBounds(bounds.expanded(margin) + cnv->canvasOrigin);
@@ -98,8 +106,6 @@ void Object::initialise()
     }));
 
     cnv->objectLayer.addAndMakeVisible(this);
-
-    cnv->selectedComponents.addChangeListener(this);
 
     // Updates lock/unlock mode
     locked.referTo(cnv->locked);
@@ -116,12 +122,6 @@ void Object::initialise()
     originalBounds.setBounds(0, 0, 0, 0);
 
     setAccessible(false);
-}
-
-void Object::changeListenerCallback(ChangeBroadcaster* source)
-{
-    if (auto const selectedItems = dynamic_cast<SelectedItemSet<WeakReference<Component>>*>(source))
-        setSelected(selectedItems->isSelected(this));
 }
 
 void Object::setSelected(bool const shouldBeSelected)
@@ -829,6 +829,8 @@ void Object::mouseDown(MouseEvent const& e)
         ds.wasDuplicated = false;
     }
 
+    if (!selectedFlag)
+        selectionStateChanged = true;
     cnv->setSelected(this, true);
 
     ds.componentBeingDragged = this;
@@ -861,10 +863,6 @@ void Object::mouseDown(MouseEvent const& e)
     repaint();
 
     ds.canvasDragStartPosition = -cnv->viewport->getViewPositionUnscaled().roundToInt();
-
-    if (!selectedFlag) {
-        selectionStateChanged = true;
-    }
 
     cnv->updateSidebarSelection();
 }
@@ -909,8 +907,11 @@ void Object::mouseUp(MouseEvent const& e)
 
             // Don't run normal deselectAll, that would clear the sidebar inspector as well
             // We'll update sidebar selection later in this function
-            cnv->selectedComponents.deselectAll();
-
+            for (auto* object : cnv->getSelectionOfType<Object>()) {
+                if (object != this)
+                    cnv->setSelected(object, false, false);
+            }
+            cnv->connectionLayer.deselectAll();
             cnv->setSelected(this, true);
         }
 

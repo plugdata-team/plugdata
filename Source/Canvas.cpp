@@ -209,13 +209,10 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
     , graphArea(nullptr)
     , parameters(this)
 {
-    selectedComponents.addChangeListener(this);
+    objectLayer.addChangeListener(this);
 
     addAndMakeVisible(objectLayer);
     addAndMakeVisible(connectionLayer);
-
-    objectLayer.setInterceptsMouseClicks(false, true);
-    connectionLayer.setInterceptsMouseClicks(false, true);
 
     Rectangle<int> patchBounds;
     if (auto patchPtr = patch.getPointer()) {
@@ -294,10 +291,6 @@ Canvas::Canvas(PluginEditor* parent, pd::Patch::Ptr p, Component* parentGraph)
         graphArea->setAlwaysOnTop(true);
     }
 
-    // Add lasso component
-    addAndMakeVisible(&lasso);
-    lasso.setAlwaysOnTop(true);
-
     setWantsKeyboardFocus(true);
 
     if (!isGraph) {
@@ -363,27 +356,12 @@ Canvas::~Canvas()
             patch.setVisible(false);
     }
 
-    selectedComponents.removeChangeListener(this);
+    objectLayer.removeChangeListener(this);
 }
 
-void Canvas::changeListenerCallback(ChangeBroadcaster* c)
+void Canvas::changeListenerCallback(ChangeBroadcaster*)
 {
-    if (c == &selectedComponents) {
-        auto isSelectedDifferent = [](SelectedItemSet<WeakReference<Component>> const& set1, SelectedItemSet<WeakReference<Component>> const& set2) -> bool {
-            if (set1.getNumSelected() != set2.getNumSelected())
-                return true;
-            for (int i = 0; i < set1.getNumSelected(); i++) {
-                if (!set2.isSelected(set1.getSelectedItem(i)))
-                    return true;
-            }
-            return false; // identical
-        };
-
-        if (isSelectedDifferent(selectedComponents, previousSelectedComponents)) {
-            previousSelectedComponents = selectedComponents;
-            editor->updateSelection(this);
-        }
-    }
+    editor->updateSelection(this);
 }
 
 void Canvas::lookAndFeelChanged()
@@ -664,11 +642,8 @@ void Canvas::performRender(NVGcontext* nvg, Rectangle<int> invalidRegion)
 
     objectGrid.render(nvg);
 
-    if (viewport && lasso.isVisible() && !lasso.getBounds().isEmpty()) {
-        auto lassoBounds = lasso.getBounds();
-        lassoBounds = lassoBounds.withSize(jmax(lasso.getWidth(), 2), jmax(lasso.getHeight(), 2));
-        nanovg::nvgDrawRoundedRect(nvg, lassoBounds.getX(), lassoBounds.getY(), lassoBounds.getWidth(), lassoBounds.getHeight(), nvgColour(colours.objectSelectedOutlineColour.withAlpha(0.075f)), nvgColour(colours.canvasBackgroundColour.interpolatedWith(colours.objectSelectedOutlineColour, 0.65f)), 0.0f);
-    }
+    if (viewport && !lasso.isEmpty())
+        nanovg::nvgDrawRoundedRect(nvg, lasso.getX(), lasso.getY(), lasso.getWidth(), lasso.getHeight(), nvgColour(colours.objectSelectedOutlineColour.withAlpha(0.075f)), nvgColour(colours.canvasBackgroundColour.interpolatedWith(colours.objectSelectedOutlineColour, 0.65f)), 0.0f);
 
     if (suggestor)
         suggestor->renderAutocompletion(nvg);
@@ -694,19 +669,17 @@ void Canvas::performRender(NVGcontext* nvg, Rectangle<int> invalidRegion)
 
 void Canvas::renderAllObjects(NVGcontext* nvg, Rectangle<int> const area)
 {
-    for (auto* obj : objects) {
-        {
-            auto b = obj->getBounds();
-            if (b.intersects(area) && obj->isVisible()) {
-                NVGScopedState scopedState(nvg);
-                nanovg::nvgTranslate(nvg, b.getX(), b.getY());
-                obj->render(nvg);
-            }
+    objectLayer.forEachInArea(area, [&](Object* obj) {
+        auto const b = obj->getBounds();
+        if (b.intersects(area) && obj->isVisible()) {
+            NVGScopedState scopedState(nvg);
+            nanovg::nvgTranslate(nvg, b.getX(), b.getY());
+            obj->render(nvg);
         }
 
         // Draw label in canvas coordinates
         obj->renderLabel(nvg);
-    }
+    });
 }
 
 void Canvas::renderObjectsAndConnections(NVGcontext* nvg, Rectangle<int> const area)
@@ -721,7 +694,7 @@ void Canvas::renderObjectsAndConnections(NVGcontext* nvg, Rectangle<int> const a
     SmallArray<Connection*> connectionsToDrawSelected;
     Connection* hovered = nullptr;
 
-    for (auto* connection : connections) {
+    connectionLayer.forEachInArea(area.expanded(8), [&](Connection* connection) {
         NVGScopedState scopedState(nvg);
         auto const drawOrder = showOrder || connection->isOutletHovered();
         if (connection->isVisible() && connection->intersectsRectangle(drawOrder ? area.expanded(8) : area)) {
@@ -734,7 +707,7 @@ void Canvas::renderObjectsAndConnections(NVGcontext* nvg, Rectangle<int> const a
             if (drawOrder && connection->outlet)
                 orderOutlets.add_unique(connection->outlet.get());
         }
-    }
+    });
     if (connectionsBehind)
         renderAllObjects(nvg, area);
 
@@ -1156,6 +1129,10 @@ void Canvas::performSynchronise()
         }
     }
 
+    // The order of the objects and connections can change without their bounds changing
+    objectLayer.invalidate();
+    connectionLayer.invalidate();
+
     if (!isGraph) {
         viewport->updateCanvasTransform();
     }
@@ -1331,7 +1308,10 @@ void Canvas::mouseDown(MouseEvent const& e)
             }
 
             if (!(e.source.isTouch() && e.source.getIndex() != 0) && !getValue<bool>(locked)) {
-                lasso.beginLasso(e.getEventRelativeTo(this), this);
+                lassoStart = e.getEventRelativeTo(this).getMouseDownPosition();
+                selectedBeforeLasso.clear();
+                selectedBeforeLasso.insert(objectLayer.getSelection().begin(), objectLayer.getSelection().end());
+                selectedBeforeLasso.insert(connectionLayer.getSelection().begin(), connectionLayer.getSelection().end());
                 isDraggingLasso = true;
             }
         }
@@ -1370,19 +1350,14 @@ void Canvas::mouseDrag(MouseEvent const& e)
 
     if (panningModifierDown() || (viewport && viewport->isPerformingGesture())) {
         if (isDraggingLasso) {
-            lasso.endLasso();
+            setLasso({});
             isDraggingLasso = false;
         }
         return;
     }
 
-    if (connectingWithDrag) {
-        for (auto* obj : objects) {
-            for (auto const& iolet : obj->iolets) {
-                iolet->mouseDrag(e.getEventRelativeTo(iolet));
-            }
-        }
-    }
+    if (connectingWithDrag)
+        Iolet::targetNearestIolet(this, e.getEventRelativeTo(this).getPosition());
 
     // Ignore on graphs or when locked
     if ((isGraph || locked == var(true) || commandLocked == var(true)) && !ObjectBase::isBeingEdited()) {
@@ -1417,10 +1392,30 @@ void Canvas::mouseDrag(MouseEvent const& e)
     }
 
     // Drag lasso
-    if (!(e.source.isTouch() && e.source.getIndex() != 0)) {
-        lasso.dragLasso(e);
-        lasso.setBounds(lasso.getBounds().withWidth(jmax(2, lasso.getWidth())).withHeight(jmax(2, lasso.getHeight())));
+    if (isDraggingLasso && !(e.source.isTouch() && e.source.getIndex() != 0)) {
+        auto const area = Rectangle<int>(lassoStart, e.getPosition());
+        setLasso(area.withSize(jmax(2, area.getWidth()), jmax(2, area.getHeight())));
+
+        bool anyObjects = false;
+        for (auto* object : objects) {
+            bool const inLasso = !altDown && lasso.intersects(object->getSelectableBounds()); // Alt enable connection only mode
+            objectLayer.setSelected(object, inLasso != selectedBeforeLasso.contains(object));
+            anyObjects |= inLasso;
+        }
+
+        bool const selectConnections = !anyObjects || e.mods.isCommandDown();
+        for (auto* connection : connections) {
+            bool const inLasso = selectConnections && lasso.intersects(connection->getBounds()) && connection->intersects(lasso.toFloat());
+            connectionLayer.setSelected(connection, inLasso != selectedBeforeLasso.contains(connection));
+        }
     }
+}
+
+void Canvas::setLasso(Rectangle<int> const area)
+{
+    repaint(lasso);
+    lasso = area;
+    repaint(lasso);
 }
 
 bool Canvas::autoscroll(MouseEvent const& e)
@@ -1481,7 +1476,7 @@ void Canvas::mouseUp(MouseEvent const& e)
 
     editor->updateCommandStatus();
 
-    lasso.endLasso();
+    setLasso({});
     isDraggingLasso = false;
     for (auto* object : objects)
         object->originalBounds = Rectangle<int>(0, 0, 0, 0);
@@ -1642,22 +1637,13 @@ bool Canvas::keyPressed(KeyPress const& key)
     return false;
 }
 
-void Canvas::deselectAll(bool const broadcastChange)
+void Canvas::deselectAll()
 {
-    if (!broadcastChange)
-        selectedComponents.removeChangeListener(this);
-
-    selectedComponents.deselectAll();
+    objectLayer.deselectAll();
+    connectionLayer.deselectAll();
     if (!isGraph) {
         if (auto* s = editor->getSidebarForPanel(Sidebar::InspectorPanel))
             s->hideParameters();
-    }
-
-    if (!broadcastChange) {
-        MessageManager::callAsync([_this = SafePointer(this)] {
-            if (_this)
-                _this->selectedComponents.addChangeListener(_this);
-        });
     }
 }
 
@@ -2773,34 +2759,18 @@ void Canvas::hideSuggestions()
         suggestor->removeCalloutBox();
 }
 
-// Makes component selected
-void Canvas::setSelected(Component* component, bool const shouldNowBeSelected, bool const updateCommandStatus, bool const broadcastChange)
+void Canvas::setSelected(Object* object, bool const shouldBeSelected, bool const updateCommandStatus)
 {
-    if (!broadcastChange) {
-        selectedComponents.removeChangeListener(this);
-    }
-
-    if (!shouldNowBeSelected) {
-        selectedComponents.deselect(component);
-    } else {
-        selectedComponents.addToSelection(component);
-    }
-
-    if (updateCommandStatus) {
+    objectLayer.setSelected(object, shouldBeSelected);
+    if (updateCommandStatus)
         editor->updateCommandStatus();
-    }
-
-    if (!broadcastChange) {
-        MessageManager::callAsync([_this = SafePointer(this)] {
-            if (_this)
-                _this->selectedComponents.addChangeListener(_this);
-        });
-    }
 }
 
-SelectedItemSet<WeakReference<Component>>& Canvas::getLassoSelection()
+void Canvas::setSelected(Connection* connection, bool const shouldBeSelected, bool const updateCommandStatus)
 {
-    return selectedComponents;
+    connectionLayer.setSelected(connection, shouldBeSelected);
+    if (updateCommandStatus)
+        editor->updateCommandStatus();
 }
 
 bool Canvas::checkPanDragMode()
@@ -2830,40 +2800,6 @@ bool Canvas::isPointOutsidePluginArea(Point<int> const point) const
     auto const pluginBounds = Rectangle<int>(pos.x, pos.y, borderWidth, borderHeight);
 
     return !pluginBounds.contains(point);
-}
-
-void Canvas::findLassoItemsInArea(Array<WeakReference<Component>>& itemsFound, Rectangle<int> const& area)
-{
-    auto const lassoBounds = area.withWidth(jmax(2, area.getWidth())).withHeight(jmax(2, area.getHeight()));
-
-    if (!altDown) { // Alt enable connection only mode
-        for (auto* object : objects) {
-            if (lassoBounds.intersects(object->getSelectableBounds())) {
-                itemsFound.add(object);
-            } else if (!ModifierKeys::getCurrentModifiers().isAnyModifierKeyDown()) {
-                setSelected(object, false, false);
-            }
-        }
-    }
-
-    auto const anyModifiersDown = ModifierKeys::getCurrentModifiers().isAnyModifierKeyDown();
-    auto const canSelectConnections = itemsFound.isEmpty() || anyModifiersDown;
-
-    for (auto const& connection : connections) {
-        // If total bounds don't intersect, there can't be an intersection with the line
-        // This is cheaper than checking the path intersection, so do this first
-        if (!connection->getBounds().intersects(lassoBounds)) {
-            setSelected(connection, false, false);
-            continue;
-        }
-
-        // Check if path intersects with lasso
-        if (canSelectConnections && connection->intersects(lassoBounds.toFloat())) {
-            itemsFound.add(connection);
-        } else if (!anyModifiersDown) {
-            setSelected(connection, false, false);
-        }
-    }
 }
 
 ObjectParameters& Canvas::getInspectorParameters()
@@ -3016,3 +2952,16 @@ void Canvas::removeCanvasSearchHighlight()
     if (canvasSearchHighlight)
         canvasSearchHighlight.reset(nullptr);
 }
+
+template<typename T>
+bool Canvas::Layer<T>::hitTest(int const x, int const y)
+{
+    bool hit = false;
+    forEachInArea({ x, y, 1, 1 }, [&hit, x, y](Component* item) {
+        hit = hit || (item->isVisible() && item->getBounds().contains(x, y) && item->hitTest(x - item->getX(), y - item->getY()));
+    });
+    return hit;
+}
+
+template class Canvas::Layer<Object>;
+template class Canvas::Layer<Connection>;

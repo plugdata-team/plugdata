@@ -22,7 +22,6 @@ using PathPlan = SmallArray<Point<float>>;
 class Canvas;
 class Connection final : public Component
     , public ComponentListener
-    , public ChangeListener
     , public pd::MessageListener
     , public NVGComponent {
 public:
@@ -49,6 +48,7 @@ public:
     void setSegmented(bool segmented);
 
     bool intersectsRectangle(Rectangle<int> rectToIntersect) const;
+    Rectangle<int> getRenderBounds() const { return getBounds().expanded(2); } // The reconnect handles can stick out a bit
 
     void render(NVGcontext* nvg) override;
     void renderConnectionOrder(NVGcontext* nvg, SmallArray<Point<float>>& positions) const;
@@ -60,8 +60,6 @@ public:
     void forceUpdate();
 
     void lookAndFeelChanged() override;
-
-    void changeListenerCallback(ChangeBroadcaster* source) override;
 
     bool hitTest(int x, int y) override;
     bool containsPoint(Point<float> position) const;
@@ -108,6 +106,7 @@ public:
 
     void receiveMessage(t_symbol* symbol, SmallArray<pd::Atom> const& atoms) override;
 
+    void setSelected(bool shouldBeSelected);
     bool isSelected() const;
 
     bool isMouseHovering() const { return isHovering; }
@@ -140,8 +139,6 @@ private:
     int getNumSignalChannels() const;
 
     NVGcolor getConnectionColour() const;
-
-    void setSelected(bool shouldBeSelected);
 
     // Recomputes the component bounds to enclose the current path, expanded by the
     // stroke thickness. Used for hit detection and drawing the reconnect handles.

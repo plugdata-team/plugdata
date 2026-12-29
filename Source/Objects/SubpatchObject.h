@@ -37,7 +37,7 @@ public:
                 if (glist->gl_isgraph) {
                     auto* object = _this->object;
                     _this->setParameterExcludingListener(_this->isGraphChild, true); // for destructor check
-                    if (_this->cnv->getLassoSelection().isSelected(object)) {
+                    if (object->isSelected()) {
                         if (auto* s = object->editor->getSidebarForPanel(Sidebar::InspectorPanel))
                             s->hideParameters();
                     }

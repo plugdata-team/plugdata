@@ -60,7 +60,7 @@ private:
                 if (cnv->objects.size() > 64) {
                     cnv->deselectAll();
                     for (auto* object : cnv->objects)
-                        cnv->setSelected(object, true, false, false);
+                        cnv->setSelected(object, true, false);
                     cnv->removeSelection();
                     cnv->performSynchronise();
                 }

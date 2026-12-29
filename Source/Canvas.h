@@ -60,7 +60,6 @@ struct ObjectDragState {
 class Canvas final : public Component
     , public Value::Listener
     , public SettingsFileListener
-    , public LassoSource<WeakReference<Component>>
     , public ModifierKeyListener
     , public pd::MessageListener
     , public AsyncUpdater
@@ -161,17 +160,14 @@ public:
     bool autoscroll(MouseEvent const& e);
 
     // Multi-dragger functions
-    void deselectAll(bool broadcastChange = true);
-    void setSelected(Component* component, bool shouldNowBeSelected, bool updateCommandStatus = true, bool broadcastChange = true);
-
-    SelectedItemSet<WeakReference<Component>>& getLassoSelection() override;
+    void deselectAll();
+    void setSelected(Object* object, bool shouldBeSelected, bool updateCommandStatus = true);
+    void setSelected(Connection* connection, bool shouldBeSelected, bool updateCommandStatus = true);
 
     bool checkPanDragMode();
     bool setPanDragMode(bool shouldPan);
 
     bool isPointOutsidePluginArea(Point<int> point) const;
-
-    void findLassoItemsInArea(Array<WeakReference<Component>>& itemsFound, Rectangle<int> const& area) override;
 
     void updateSidebarSelection();
 
@@ -190,15 +186,12 @@ public:
     void removeCanvasSearchHighlight();
 
     template<typename T>
-    SmallArray<T*> getSelectionOfType()
+    SmallArray<T*> getSelectionOfType() const
     {
-        SmallArray<T*> result;
-        for (auto const& obj : selectedComponents) {
-            if (auto* objOfType = dynamic_cast<T*>(obj.get())) {
-                result.add(objOfType);
-            }
-        }
-        return result;
+        if constexpr (std::is_same_v<T, Object>)
+            return objectLayer.getSelection();
+        else
+            return connectionLayer.getSelection();
     }
 
     std::unique_ptr<CanvasViewport> viewport;
@@ -218,8 +211,85 @@ public:
 
     SmallArray<juce::WeakReference<NVGComponent>> drawables;
 
-    // Needs to be allocated before object and connection so they can deselect themselves in the destructor
-    SelectedItemSet<WeakReference<Component>> selectedComponents;
+    // Keeps the bounds of its items packed together, so that finding the ones in an area doesn't visit every component.
+    // Sends a change message when the selection changes
+    template<typename T>
+    class Layer final : public Component
+        , public ChangeBroadcaster {
+    public:
+        explicit Layer(PooledPtrArray<T>& layerItems)
+            : items(layerItems)
+        {
+            setInterceptsMouseClicks(false, true);
+        }
+
+        void invalidate() { outdated = true; }
+
+        template<typename F>
+        void forEachInArea(Rectangle<int> const area, F&& callback)
+        {
+            if (outdated || itemBounds.size() != items.size()) {
+                itemBounds.clear();
+                for (auto* item : items) {
+                    auto const bounds = item->getRenderBounds();
+                    itemBounds.add({ bounds.getX(), bounds.getY(), bounds.getRight(), bounds.getBottom() });
+                }
+                outdated = false;
+            }
+
+            for (size_t i = 0; i < itemBounds.size(); i++) {
+                auto const& [left, top, right, bottom] = itemBounds[i];
+                // Uses & instead of &&, because this is faster in large patches without branches
+                if ((left < area.getRight()) & (right > area.getX()) & (top < area.getBottom()) & (bottom > area.getY()))
+                    callback(items[i]);
+            }
+        }
+
+        bool hitTest(int x, int y) override;
+
+        void setSelected(T* item, bool const shouldBeSelected)
+        {
+            if (item->isSelected() == shouldBeSelected)
+                return;
+
+            item->setSelected(shouldBeSelected);
+            if (shouldBeSelected)
+                selection.add(item);
+            else
+                selection.remove_one(item);
+            sendChangeMessage();
+        }
+
+        void deselectAll()
+        {
+            if (selection.empty())
+                return;
+
+            for (auto* item : std::exchange(selection, {}))
+                item->setSelected(false);
+            sendChangeMessage();
+        }
+
+        SmallArray<T*> const& getSelection() const { return selection; }
+
+    private:
+        void childBoundsChanged(Component*) override { invalidate(); }
+        void childrenChanged() override { invalidate(); }
+
+        struct Bounds {
+            int left, top, right, bottom;
+        };
+
+        PooledPtrArray<T>& items;
+        SmallArray<Bounds> itemBounds;
+        SmallArray<T*> selection; // in the order in which they got selected
+        bool outdated = true;
+    };
+
+    // Need to be allocated before object and connection so they can deselect and remove themselves in the destructor
+    Layer<Object> objectLayer { objects };
+    Layer<Connection> connectionLayer { connections };
+
     PooledPtrArray<Object> objects;
     PooledPtrArray<Connection> connections;
     PooledPtrArray<ConnectionBeingCreated> connectionsBeingCreated;
@@ -270,9 +340,6 @@ public:
 
     static constexpr int infiniteCanvasSize = 128000;
 
-    Component objectLayer;
-    Component connectionLayer;
-
     NVGImage presentationShadowImage;
     NVGImage resizeHandleImage;
     NVGFramebuffer dotsLargeImage;
@@ -284,17 +351,23 @@ private:
 
     void changeListenerCallback(ChangeBroadcaster* c) override;
 
-    SelectedItemSet<WeakReference<Component>> previousSelectedComponents;
-
     void lookAndFeelChanged() override;
 
     void parentHierarchyChanged() override;
+
+    // The labels of objects are children of the canvas
+    void childBoundsChanged(Component*) override { objectLayer.invalidate(); }
+    void childrenChanged() override { objectLayer.invalidate(); }
 
     void repaintIndices();
     void clearInspectedConnection();
     SafePointer<Connection> inspectedConnection;
 
-    LassoComponent<WeakReference<Component>> lasso;
+    void setLasso(Rectangle<int> area);
+
+    Rectangle<int> lasso;
+    Point<int> lassoStart;
+    UnorderedSet<Component*> selectedBeforeLasso; // with shift, the lasso toggles these
 
     RateReducer canvasRateReducer = RateReducer(90);
 

@@ -34,8 +34,6 @@ Connection::Connection(Canvas* parent, Iolet* s, Iolet* e, pd::WeakReference con
     , cnv(parent)
     , ptr(parent->pd)
 {
-    cnv->selectedComponents.addChangeListener(this);
-
     locked.referTo(parent->locked);
     presentationMode.referTo(parent->presentationMode);
 
@@ -99,7 +97,7 @@ Connection::~Connection()
         cnv->pd->connectionListener.load()->setConnection(nullptr);
 
     cnv->pd->unregisterMessageListener(this);
-    cnv->selectedComponents.removeChangeListener(this);
+    cnv->connectionLayer.setSelected(this, false);
 
     if (outlet) {
         outlet->repaint();
@@ -116,12 +114,6 @@ Connection::~Connection()
     if (inobj) {
         inobj->removeComponentListener(this);
     }
-}
-
-void Connection::changeListenerCallback(ChangeBroadcaster* source)
-{
-    if (auto const selectedItems = dynamic_cast<SelectedItemSet<WeakReference<Component>>*>(source))
-        setSelected(selectedItems->isSelected(this));
 }
 
 void Connection::lookAndFeelChanged()
@@ -544,12 +536,13 @@ void Connection::mouseDown(MouseEvent const& e)
     }
     cnv->editor->connectionMessageDisplay->setConnection(nullptr);
 
+    wasSelected = selectedFlag;
+
     // Deselect all other connection if shift or command is not down
     if (!e.mods.isCommandDown() && !e.mods.isShiftDown() && !e.mods.isPopupMenu()) {
         cnv->deselectAll();
     }
 
-    wasSelected = selectedFlag;
     cnv->setSelected(this, true);
     repaint();
 

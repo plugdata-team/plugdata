@@ -142,10 +142,15 @@ void Iolet::mouseDrag(MouseEvent const& e)
             }
         });
     }
-    if (cnv->connectingWithDrag && !cnv->connectionsBeingCreated.empty()) {
+    if (cnv->connectingWithDrag)
+        targetNearestIolet(cnv, e.getEventRelativeTo(cnv).getPosition());
+}
 
+void Iolet::targetNearestIolet(Canvas* cnv, Point<int> const position)
+{
+    if (!cnv->connectionsBeingCreated.empty()) {
         if (auto const* connectingIolet = cnv->connectionsBeingCreated[0]->getIolet()) {
-            auto* nearest = findNearestIolet(cnv, e.getEventRelativeTo(cnv).getPosition(), !connectingIolet->inlet, connectingIolet->getObject());
+            auto* nearest = findNearestIolet(cnv, position, !connectingIolet->inlet, connectingIolet->getObject());
 
             if (nearest && cnv->nearestIolet != nearest) {
                 nearest->setTargeted(true);
@@ -354,28 +359,18 @@ SmallArray<Connection*> Iolet::getConnections() const
 
 Iolet* Iolet::findNearestIolet(Canvas* cnv, Point<int> const position, bool const inlet, Object const* objectToExclude)
 {
-    // Find all potential iolets
-    SmallArray<Iolet*> allIolets;
-    for (auto* object : cnv->objects) {
-        for (auto& iolet : object->iolets) {
-            if (iolet->inlet == inlet && iolet->getObject() != objectToExclude) {
-                allIolets.add(iolet);
-            }
-        }
-    }
-
     Iolet* nearestIolet = nullptr;
-    for (auto& iolet : allIolets) {
-        auto bounds = iolet->getCanvasBounds().expanded(20);
-        if (bounds.contains(position)) {
-            if (!nearestIolet)
-                nearestIolet = iolet;
+    cnv->objectLayer.forEachInArea(Rectangle<int>(position.x, position.y, 1, 1).expanded(20), [&](Object* object) {
+        if (object == objectToExclude)
+            return;
 
-            auto oldPos = nearestIolet->getCanvasBounds().getCentre();
-            auto newPos = bounds.getCentre();
-            nearestIolet = newPos.getDistanceFrom(position) < oldPos.getDistanceFrom(position) ? iolet : nearestIolet;
+        for (auto* iolet : object->iolets) {
+            auto const bounds = iolet->getCanvasBounds();
+            if (iolet->inlet == inlet && bounds.expanded(20).contains(position)
+                && (!nearestIolet || bounds.getCentre().getDistanceFrom(position) < nearestIolet->getCanvasBounds().getCentre().getDistanceFrom(position)))
+                nearestIolet = iolet;
         }
-    }
+    });
 
     return nearestIolet;
 }

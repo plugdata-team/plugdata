@@ -97,10 +97,6 @@ private:
             beginTest("Resize a GUI object by its corner");
             cnv->deselectAll();
             cnv->setSelected(objects[4].getComponent(), true);
-            // Objects cache their selected state via an async change broadcast,
-            // which mouseMove needs to arm the resize zone. Flush it synchronously
-            // so the zone arms deterministically on the next step.
-            cnv->selectedComponents.sendSynchronousChangeMessage();
         });
         steps.add([this] {
             auto* obj = objects[4].getComponent();
@@ -209,7 +205,6 @@ private:
             beginTest("Resize on the absolute grid");
             cnv->deselectAll();
             cnv->setSelected(objects[4].getComponent(), true);
-            cnv->selectedComponents.sendSynchronousChangeMessage();
         });
         // For both corners, the first resize puts the edges on the grid
         steps.add([this] { resizeObject(true, { 10.0f, 10.0f }); });

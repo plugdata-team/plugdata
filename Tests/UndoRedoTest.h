@@ -98,7 +98,6 @@ private:
         for (auto const& text : texts)
             if (auto* obj = find(text))
                 cnv->setSelected(obj, true);
-        cnv->selectedComponents.sendSynchronousChangeMessage();
     }
 
     static MouseEvent makeEvent(Component* c, Point<float> pos, Point<float> downPos, ModifierKeys mods = ModifierKeys::leftButtonModifier, int clicks = 1)
@@ -270,7 +269,6 @@ private:
             if (auto* c = findConnection("*~ 0.5", "dac~")) {
                 cnv->deselectAll();
                 cnv->setSelected(c, true);
-                cnv->selectedComponents.sendSynchronousChangeMessage();
                 cnv->removeSelection();
             }
         });
