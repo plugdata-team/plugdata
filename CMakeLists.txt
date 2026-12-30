@@ -435,6 +435,9 @@ endif()
 
 add_compile_definitions(VEZEL_METAL=$<BOOL:${VEZEL_METAL}>)
 
+# Faster approximations for overlapping shapes in layers and irregular clip regions
+add_compile_definitions(VEZEL_ACCURATE_LAYERS=0 VEZEL_ACCURATE_CLIPS=0)
+
 # JUCE only has this choice on Linux and BSD. NEEDS_OPENGL_ES doesn't work on this target, so this does the same
 if(VEZEL_GLES AND UNIX AND NOT APPLE)
 target_compile_definitions(juce PRIVATE JUCE_OPENGL_ES=1)

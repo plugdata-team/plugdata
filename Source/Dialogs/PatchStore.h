@@ -426,9 +426,11 @@ public:
 
     void paint(Graphics& g) override
     {
-        // Create a rounded rectangle to use as a mask
+        // Sides without round corners stick out of the component, because a normal rounded rectangle is faster to clip to
+        constexpr auto cornerSize = Corners::largeCornerRadius;
+        auto const area = getLocalBounds().toFloat().withTrimmedTop(roundTop ? 0.0f : -cornerSize).withTrimmedBottom(roundBottom ? 0.0f : -cornerSize);
         Path roundedRectanglePath;
-        roundedRectanglePath.addRoundedRectangle(0, 0, getWidth(), getHeight(), Corners::largeCornerRadius, Corners::largeCornerRadius, roundTop, roundTop, roundBottom, roundBottom);
+        roundedRectanglePath.addRoundedRectangle(area, cornerSize);
 
         if (!image.isValid()) {
             g.setColour(getThemeColours(*this).panelForegroundColour);
