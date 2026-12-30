@@ -154,6 +154,12 @@ set(ENABLE_GEM OFF)
 set(ENABLE_SFIZZ OFF)
 endif()
 
+# Gem only works with desktop OpenGL
+if(VEZEL_GLES)
+message(STATUS "Disabled Gem")
+set(ENABLE_GEM OFF)
+endif()
+
 function(get_all_targets var)
     set(targets)
     get_all_targets_recursive(targets ${CMAKE_CURRENT_SOURCE_DIR})

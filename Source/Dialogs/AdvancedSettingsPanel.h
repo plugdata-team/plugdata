@@ -168,6 +168,9 @@ public:
 
         PropertiesArray renderingProperties;
         renderingProperties.add(new RenderBackendComponent(settingsFile->getPropertyAsValue("render_backend")));
+#if !JUCE_IOS
+        renderingProperties.add(new PropertiesPanel::BoolComponent("Enable vsync", settingsFile->getPropertyAsValue("vsync"), { "No", "Yes" }));
+#endif
         renderingProperties.add(new PropertiesPanel::BoolComponent("Show GUI performance overlay", settingsFile->getPropertyAsValue("show_performance_overlay"), { "No", "Yes" }));
 
         propertiesPanel.addSection("Interface", interfaceProperties);

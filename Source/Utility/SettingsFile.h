@@ -160,6 +160,7 @@ private:
         { "native_window", var(false) },
         { "native_file_dialog", var(true) },
         { "render_backend", var(1) },
+        { "vsync", var(VEZEL_METAL != 0) },
         { "show_performance_overlay", var(false) },
         { "autoconnect", var(true) },
         { "global_scale", var(1.0f) },

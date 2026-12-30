@@ -7,8 +7,7 @@
 
 #include "PluginEditor.h"
 
-// Eyedropper samples the editor's rendered framebuffer, so it can pick colours
-// from anywhere in the (GPU-rendered) app UI
+// Picks a colour from anywhere in the editor
 class Eyedropper final : public Timer
     , public MouseListener {
     class EyedropperDisplayComponent final : public Component {
@@ -162,10 +161,7 @@ private:
         if (!editor)
             return;
 
-        // The whole editor is rendered through OpenGL/Metal, so an ordinary
-        // component snapshot comes back empty. Sample the rendered framebuffer
-        // instead. We only read a small region around the cursor to keep the
-        // per-tick GPU read-back cheap.
+        // This draws the editor again on the CPU, so only do that for a small region around the cursor
         auto const positionInEditor = editor->getLocalPoint(topLevel, positionInTopLevel);
 
         constexpr int regionSize = 48;

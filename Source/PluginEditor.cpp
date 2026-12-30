@@ -307,6 +307,7 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     ObjectThemeManager::get()->updateTheme(pd, colours);
 
     vzSurface.setPreferredRenderer(static_cast<VZSurface::RendererType>(settings->getProperty<int>("render_backend") - 1));
+    vzSurface.setVsyncEnabled(settings->getProperty<bool>("vsync"));
     vzSurface.setFrameTimeOverlayVisible(settings->getProperty<bool>("show_performance_overlay"));
 #if JUCE_LINUX || JUCE_BSD
     // A host can hide its plugin window by unmapping it, and X doesn't tell the windows inside it
@@ -1085,6 +1086,9 @@ void PluginEditor::settingsChanged(String const& name, var const& value)
         if (auto* window = findParentComponentOfClass<PlugDataWindow>(); window && usedJUCE != vzSurface.usesJUCE())
             window->updateWindowStyle();
 #endif
+    }
+    else if (name == "vsync") {
+        vzSurface.setVsyncEnabled(static_cast<bool>(value));
     }
     else if (name == "show_performance_overlay") {
         vzSurface.setFrameTimeOverlayVisible(static_cast<bool>(value));
